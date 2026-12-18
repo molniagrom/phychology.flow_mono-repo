@@ -1,0 +1,25 @@
+# Local migration backups (contain Git history and local configuration)
+/.migration-backups/
+
+# Dependencies and generated output in both projects
+node_modules/
+dist/
+dist-ssr/
+coverage/
+.node-gyp/
+.npm-cache/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.test.example
+*.local
+http-client.private.env.json
+*.cookie
+*.log
+
+# Editor and OS files
+.idea/
+.DS_Store
+Thumbs.db

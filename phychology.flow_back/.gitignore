@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.node-gyp/
+.npm-cache/
+.env
+.env.*
+!.env.example
+!.env.test.example
+http-client.private.env.json
+*.cookie

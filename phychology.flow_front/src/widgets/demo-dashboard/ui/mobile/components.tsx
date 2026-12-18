@@ -1,0 +1,12 @@
+import { Icon } from '@/shared/ui'
+import type { MobileCopy } from '../../model/mobileCopy'
+import type { Client, Task } from '../../model/types'
+export function Gem() {
+  return <svg className="mobile-gem" fill="none" stroke="currentColor" viewBox="0 0 48 48" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true"><path d="M6 16 14 8H26L34 16 20 34ZM6 16H34M14 8 20 16 26 8M20 16V34M30 36 38 28H42L36 38Z"/><path d="M10 40C14 44 22 44 26 40M38 6C40 10 40 14 36 18" stroke="#4450d8"/></svg>
+}
+export function ClientList({ clients, copy, edit, locale }: { clients: Client[]; copy: MobileCopy; edit: (client: Client) => void; locale: string }) {
+  return <div className="mobile-card mobile-list">{clients.map(c => <button key={c.id} className="mobile-row mobile-client" onClick={() => edit(c)}><span className="mobile-avatar" aria-hidden="true">{c.name[0]}</span><span className="mobile-meta"><strong>{c.name}</strong><span className="mobile-label">{copy.next}: {c.session ? new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${c.session}T12:00:00Z`)) : copy.unscheduled}</span><progress value={c.progress} max={100} aria-label={`${c.name}: ${c.progress}%`} /></span><b className="mobile-percent">{c.progress}%</b><Icon name="chevron" /></button>)}{!clients.length && <p className="mobile-empty">{copy.empty}</p>}</div>
+}
+export function TaskList({ tasks, clients, copy, busy, toggle, edit, checkboxes }: { tasks: Task[]; clients: Client[]; copy: MobileCopy; busy: boolean; toggle: (task: Task) => void; edit: (task: Task) => void; checkboxes: boolean }) {
+  return <div className="mobile-card mobile-list">{tasks.map(t => <div key={t.id} className="mobile-row mobile-task">{checkboxes && <input type="checkbox" checked={t.completed} disabled={busy} aria-label={`${t.title}: ${copy.completed}`} onChange={() => toggle(t)} />}<span className="mobile-tile"><Icon name={t.icon} /></span><button className="mobile-meta mobile-task-open" onClick={() => edit(t)}><strong className={t.completed ? 'mobile-completed' : ''}>{t.title}</strong><span className="mobile-label">{clients.find(c => c.id === t.clientId)?.name}</span></button><span className={`mobile-chip ${t.completed ? 'done' : t.day}`}>{t.completed ? copy.completed : t.day === 'today' ? copy.today : copy.tomorrow}</span></div>)}{!tasks.length && <p className="mobile-empty">{copy.empty}</p>}</div>
+}

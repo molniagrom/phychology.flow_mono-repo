@@ -1,0 +1,721 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "phychology.flow API",
+    "version": "0.0.0",
+    "description": "Current HTTP contract for the psychologist authentication API. Auth responses use Cache-Control: no-store. Every auth POST requires an Origin header exactly matching the configured APP_ORIGIN. Browser clients send Origin and HttpOnly cookies automatically."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Database-backed readiness check"
+    },
+    {
+      "name": "Authentication",
+      "description": "Psychologist registration and server-side sessions"
+    }
+  ],
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Check API and database availability",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "PostgreSQL is available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthyStatus"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PostgreSQL is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnavailableStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Register a psychologist",
+        "description": "Creates an account with the PSYCHOLOGIST role. Registration does not sign the user in or set a session cookie. Email is trimmed and lowercased; displayName is trimmed; password is not normalized. Unknown request fields, including role, are rejected. The Origin header must exactly match APP_ORIGIN.",
+        "operationId": "registerPsychologist",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/UserCreated"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/EmailTaken"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Sign in a psychologist",
+        "description": "Verifies the password, stores a session for 24 hours, and sets an HttpOnly pf_session cookie only after the database transaction commits. A valid previous cookie for the same user is revoked when replaced. Email is trimmed and lowercased; password is not normalized. The Origin header must exactly match APP_ORIGIN.",
+        "operationId": "loginPsychologist",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/LoginSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidCredentials"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Get the signed-in psychologist",
+        "description": "The server hashes the pf_session cookie and checks that its database session exists, has not been revoked, and has not expired.",
+        "operationId": "getCurrentPsychologist",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/UserSuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Sign out of the presented session",
+        "description": "The pf_session cookie is optional. If a valid-format cookie is present, the server revokes any matching active session. The cookie is cleared and repeated logout succeeds with 204. No request body is required. The Origin header must exactly match APP_ORIGIN.",
+        "operationId": "logoutPsychologist",
+        "security": [
+          {},
+          {
+            "PfSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Session revoked when present; no response body",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "Set-Cookie": {
+                "$ref": "#/components/headers/ClearedSessionCookie"
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "PfSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "pf_session",
+        "description": "Opaque 64-character hexadecimal session token set by login. The cookie is HttpOnly, SameSite=Lax, Path=/, and Secure in production. Browsers send it automatically."
+      }
+    },
+    "headers": {
+      "NoStore": {
+        "description": "Auth responses are not cached",
+        "schema": {
+          "type": "string",
+          "const": "no-store"
+        }
+      },
+      "SessionCookie": {
+        "description": "Sets pf_session for 24 hours. HttpOnly; SameSite=Lax; Path=/; Secure in production. The raw token is not returned in JSON.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ClearedSessionCookie": {
+        "description": "Clears pf_session using the same cookie scope",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "RetryAfter": {
+        "description": "Time before another attempt is allowed",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "HealthyStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          }
+        }
+      },
+      "UnavailableStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unavailable"
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "role"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "role": {
+            "type": "string",
+            "const": "PSYCHOLOGIST"
+          }
+        }
+      },
+      "UserResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "displayName",
+          "email",
+          "password"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Trimmed before validation"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "description": "Trimmed and lowercased before validation"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "minLength": 15,
+            "maxLength": 128,
+            "description": "Kept exactly as submitted"
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "description": "Trimmed and lowercased before validation"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Kept exactly as submitted"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "INVALID_JSON",
+                  "INVALID_CREDENTIALS",
+                  "UNAUTHENTICATED",
+                  "ORIGIN_FORBIDDEN",
+                  "FORBIDDEN",
+                  "EMAIL_TAKEN",
+                  "PAYLOAD_TOO_LARGE",
+                  "UNSUPPORTED_MEDIA_TYPE",
+                  "VALIDATION_ERROR",
+                  "RATE_LIMITED",
+                  "INTERNAL_ERROR"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "object",
+                "description": "Optional validation messages for known form fields",
+                "additionalProperties": false,
+                "properties": {
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "UserCreated": {
+        "description": "Psychologist account created; no session cookie is set",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UserResponse"
+            }
+          }
+        }
+      },
+      "UserSuccess": {
+        "description": "Current psychologist",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UserResponse"
+            }
+          }
+        }
+      },
+      "LoginSuccess": {
+        "description": "Signed in; session cookie set",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          },
+          "Set-Cookie": {
+            "$ref": "#/components/headers/SessionCookie"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UserResponse"
+            }
+          }
+        }
+      },
+      "InvalidJson": {
+        "description": "Malformed JSON (INVALID_JSON)",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "INVALID_JSON",
+                "message": "Некорректный JSON"
+              }
+            }
+          }
+        }
+      },
+      "InvalidCredentials": {
+        "description": "Unknown email or wrong password (INVALID_CREDENTIALS)",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "INVALID_CREDENTIALS",
+                "message": "Неверный email или пароль"
+              }
+            }
+          }
+        }
+      },
+      "Unauthenticated": {
+        "description": "Missing, malformed, expired, or revoked session (UNAUTHENTICATED)",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "UNAUTHENTICATED",
+                "message": "Необходимо войти"
+              }
+            }
+          }
+        }
+      },
+      "OriginForbidden": {
+        "description": "Missing or nonmatching Origin header (ORIGIN_FORBIDDEN)",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "ORIGIN_FORBIDDEN",
+                "message": "Запрос отклонён"
+              }
+            }
+          }
+        }
+      },
+      "RoleForbidden": {
+        "description": "Session user does not have the PSYCHOLOGIST role (FORBIDDEN)",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "FORBIDDEN",
+                "message": "Доступ запрещён"
+              }
+            }
+          }
+        }
+      },
+      "EmailTaken": {
+        "description": "Normalized email is already registered (EMAIL_TAKEN)",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "EMAIL_TAKEN",
+                "message": "Этот email уже зарегистрирован"
+              }
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "Request body exceeds 16 KiB (PAYLOAD_TOO_LARGE)",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "PAYLOAD_TOO_LARGE",
+                "message": "Тело запроса слишком большое"
+              }
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "Content-Type is not application/json (UNSUPPORTED_MEDIA_TYPE)",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "UNSUPPORTED_MEDIA_TYPE",
+                "message": "Ожидается application/json"
+              }
+            }
+          }
+        }
+      },
+      "ValidationError": {
+        "description": "Request does not satisfy the input schema (VALIDATION_ERROR)",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "VALIDATION_ERROR",
+                "message": "Проверьте поля формы",
+                "fields": {
+                  "email": "Проверьте адрес почты"
+                }
+              }
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "More than 20 attempts in 15 minutes for this endpoint and IP (RATE_LIMITED)",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          },
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "RATE_LIMITED",
+                "message": "Слишком много попыток. Попробуйте позже"
+              }
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Unexpected server or database failure (INTERNAL_ERROR)",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "INTERNAL_ERROR",
+                "message": "Внутренняя ошибка сервера"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

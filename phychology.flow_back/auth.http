@@ -1,0 +1,30 @@
+### Register a psychologist (no session is created)
+POST http://localhost:3000/api/v1/auth/register
+Origin: http://localhost:5173
+Content-Type: application/json
+
+{
+  "displayName": "Учебный психолог",
+  "email": "psychologist@example.test",
+  "password": "{{authPassword}}"
+}
+
+### Log in (WebStorm's cookie jar stores pf_session)
+POST http://localhost:3000/api/v1/auth/login
+Origin: http://localhost:5173
+Content-Type: application/json
+
+{
+  "email": "psychologist@example.test",
+  "password": "{{authPassword}}"
+}
+
+### Current psychologist
+GET http://localhost:3000/api/v1/auth/me
+
+### Log out
+POST http://localhost:3000/api/v1/auth/logout
+Origin: http://localhost:5173
+
+### Confirm the old session is revoked (401)
+GET http://localhost:3000/api/v1/auth/me
