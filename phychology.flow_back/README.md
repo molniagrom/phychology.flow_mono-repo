@@ -64,6 +64,26 @@ transaction. A failed audit write rolls the operation back.
 Run `npm test` against the isolated local test database. The admin integration test
 requires an empty admin_accounts table and removes only its own synthetic fixtures.
 
+## Administrative session infrastructure (BACK-03)
+
+`adminSessions(pool)` implements session creation/rotation, read-only lookup,
+activity updates and idempotent revocation. Creation rechecks the verified password
+hash under the same account row lock as password reset. Sessions expire after eight
+hours or fifteen idle minutes, using database wall-clock time. Rotation revokes only
+the previous session belonging to the same administrator, in the insert transaction.
+All admin session operations use transaction-local lock (5s) and statement (10s)
+timeouts. The shared API pool bounds connection acquisition at 10s; these are
+individual limits, not an end-to-end HTTP deadline.
+
+`requireAdmin` updates activity; `requireAdminReadOnly` checks without extending idle
+lifetime (for future `/me`). Both accept only `pf_admin_session`, return public admin
+fields in `res.locals.admin`, and reject psychologist sessions. Cookie options use
+HttpOnly, SameSite=Strict, Secure in production and Path=/api/v1/admin. Setting adds
+`maxAge: adminMaxAge`; clearing uses the base options without maxAge.
+
+No admin HTTP routes are mounted yet: password verification, cookie responses and
+CSRF/rate-limit wiring belong to BACK-04. See [implementation and verification](../docs/admin-backend/BACK-03.md).
+
 ## Exercise auth before the UI
 
 Open `auth.http` in WebStorm. Create a private HTTP-client environment value named `authPassword`; do not commit it or a cookie jar. Run register, login, `/me`, logout, and `/me` in order. The example account uses a synthetic `.test` email.
