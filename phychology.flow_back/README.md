@@ -37,6 +37,33 @@ npm run dev
 
 The dev server checks PostgreSQL before listening on port 3000. Verify `http://localhost:3000/api/v1/health` returns `{"status":"ok"}`. `NODE_ENV=production` requires HTTPS for the session cookie.
 
+## Manage local administrators (BACK-02)
+
+Use an interactive PowerShell terminal in this directory with Node.js 24 and the
+BACK-01 migrations applied. Check that the effective DATABASE_URL targets the intended
+local database. An existing environment variable takes precedence over the value in .env.
+
+```powershell
+node -v
+npm run admin:create
+```
+
+Enter a display name (1–100 characters), email, and password (15–128 characters)
+twice when prompted for the password. All input, including name and email, is hidden
+to keep buffered multiline pastes from echoing secrets. Ctrl+C or end-of-input cancels
+input. Unexpected command-line arguments are rejected.
+Repeat for a second email. The command allows at most two administrators per database.
+Never put passwords in shell arguments. The commands require database access and do
+not create a browser session or expose an HTTP endpoint.
+
+To reset one administrator's password, run `npm run admin:reset-password` and enter
+the email and new password twice when prompted. A successful reset revokes that
+administrator's sessions. Creation and reset each write a SYSTEM event in the same
+transaction. A failed audit write rolls the operation back.
+
+Run `npm test` against the isolated local test database. The admin integration test
+requires an empty admin_accounts table and removes only its own synthetic fixtures.
+
 ## Exercise auth before the UI
 
 Open `auth.http` in WebStorm. Create a private HTTP-client environment value named `authPassword`; do not commit it or a cookie jar. Run register, login, `/me`, logout, and `/me` in order. The example account uses a synthetic `.test` email.

@@ -2,18 +2,12 @@ import * as argon2 from 'argon2'
 import { AuthError } from './auth.errors.js'
 import { createPsychologist, findUserByEmail, replaceSession, type UserDto } from './auth.repository.js'
 import { hashSessionToken, newSessionToken, SESSION_TTL_MS } from './session.js'
+import { hashPassword } from './password.js'
 
-const passwordOptions = {
-  type: argon2.argon2id,
-  memoryCost: 19456,
-  timeCost: 2,
-  parallelism: 1,
-} as const
-
-const dummyPasswordHash = argon2.hash('not-a-real-account-password', passwordOptions)
+const dummyPasswordHash = hashPassword('not-a-real-account-password')
 
 export async function register(input: { displayName: string; email: string; password: string }): Promise<UserDto> {
-  const passwordHash = await argon2.hash(input.password, passwordOptions)
+  const passwordHash = await hashPassword(input.password)
   return createPsychologist(input, passwordHash)
 }
 
