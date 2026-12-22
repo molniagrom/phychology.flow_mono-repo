@@ -6,6 +6,7 @@ import { hashSessionToken, isSessionToken } from '../auth/session.js'
 import { adminSessions } from './admin.repository.js'
 import { adminAuth } from './admin.service.js'
 import { adminCookie, adminCookieOptions, adminMaxAge } from './admin.session.js'
+import { setAuditActor } from '../audit/audit.middleware.js'
 
 const auth = adminAuth(pool)
 const sessions = adminSessions(pool)
@@ -23,6 +24,7 @@ export const login: RequestHandler = async (req, res) => {
   const previousCookie: unknown = req.cookies?.[adminCookie]
   const previousHash = isSessionToken(previousCookie) ? hashSessionToken(previousCookie) : undefined
   const result = await auth.login(parsed.data, previousHash)
+  setAuditActor(res, 'ADMIN', result.admin.id)
   res.cookie(adminCookie, result.token, { ...adminCookieOptions, maxAge: adminMaxAge })
   res.status(200).json({ admin: result.admin })
 }
@@ -34,7 +36,12 @@ export const me: RequestHandler = (_req, res) => {
 
 export const logout: RequestHandler = async (req, res) => {
   const token: unknown = req.cookies?.[adminCookie]
-  if (isSessionToken(token)) await sessions.revokeAdminSession(hashSessionToken(token))
+  if (isSessionToken(token)) {
+    const hash = hashSessionToken(token)
+    const admin = await sessions.findAdminBySession(hash)
+    if (admin) setAuditActor(res, 'ADMIN', admin.id)
+    await sessions.revokeAdminSession(hash)
+  }
   res.clearCookie(adminCookie, adminCookieOptions)
   res.status(204).end()
 }

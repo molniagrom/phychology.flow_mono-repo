@@ -7,6 +7,7 @@ import { pool } from '../src/db/pool.js'
 import { adminCommands } from '../src/modules/admin/admin.service.js'
 import { replaceAdminPassword } from '../src/modules/admin/admin.repository.js'
 import { hashPassword } from '../src/modules/auth/password.js'
+import { auditPool, auditService } from '../src/modules/audit/audit.service.js'
 import { hashSessionToken, newSessionToken } from '../src/modules/auth/session.js'
 
 const origin = process.env.APP_ORIGIN ?? 'http://localhost:5173'
@@ -19,9 +20,13 @@ let server: Server | undefined
 let base = ''
 let activeCookie = ''
 let psychologistCookie = ''
+const requestIds = new Set<string>()
 
 async function request(path: string, init: RequestInit = {}) {
-  return fetch(base + path, init)
+  const response = await fetch(base + path, init)
+  const id = response.headers.get('x-request-id')
+  if (id) requestIds.add(id)
+  return response
 }
 
 function post(body: unknown, cookie?: string) {
@@ -76,6 +81,9 @@ before(async () => {
 after(async () => {
   mock.restoreAll()
   if (server?.listening) await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()))
+  await auditService.flush()
+  await auditPool.end()
+  await pool.query('DELETE FROM audit_logs WHERE request_id = ANY($1::uuid[])', [[...requestIds]])
   if (adminId) {
     await pool.query("DELETE FROM audit_logs WHERE resource_type = 'ADMIN' AND resource_id = $1", [adminId])
     await pool.query('DELETE FROM admin_sessions WHERE admin_id = $1', [adminId])

@@ -5,11 +5,13 @@ import { after, before, test } from 'node:test'
 import { app } from '../src/app.js'
 import { pool } from '../src/db/pool.js'
 import { hashSessionToken, newSessionToken } from '../src/modules/auth/session.js'
+import { auditPool, auditService } from '../src/modules/audit/audit.service.js'
 
 const origin = process.env.APP_ORIGIN ?? 'http://localhost:5173'
 const runId = randomUUID()
 const password = 'A-long-test-password-2026'
 const createdEmails = new Set<string>()
+const requestIds = new Set<string>()
 let server: Server
 let baseUrl = ''
 
@@ -18,7 +20,10 @@ function email(label: string) {
 }
 
 async function request(path: string, init: RequestInit = {}) {
-  return fetch(`${baseUrl}${path}`, init)
+  const response = await fetch(`${baseUrl}${path}`, init)
+  const id = response.headers.get('x-request-id')
+  if (id) requestIds.add(id)
+  return response
 }
 
 function jsonPost(body: unknown, requestOrigin = origin) {
@@ -72,6 +77,9 @@ before(async () => {
 
 after(async () => {
   if (server?.listening) await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+  await auditService.flush()
+  await auditPool.end()
+  await pool.query('DELETE FROM audit_logs WHERE request_id = ANY($1::uuid[])', [[...requestIds]])
   if (createdEmails.size > 0) {
     await pool.query('DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM users WHERE email_normalized = ANY($1::text[]))', [[...createdEmails]])
     await pool.query('DELETE FROM users WHERE email_normalized = ANY($1::text[])', [[...createdEmails]])

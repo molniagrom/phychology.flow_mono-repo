@@ -7,13 +7,16 @@ import { authRouter } from './modules/auth/auth.routes.js'
 import { adminRouter } from './modules/admin/admin.routes.js'
 import { pool } from './db/pool.js'
 import { docsRouter } from './docs.js'
+import { createAuditMiddleware, setAuditError } from './modules/audit/audit.middleware.js'
 
 export const app = express()
 app.disable('x-powered-by')
 app.use((_req, res, next) => {
-  res.setHeader('X-Request-Id', randomUUID())
+  res.locals.requestId = randomUUID()
+  res.setHeader('X-Request-Id', res.locals.requestId)
   next()
 })
+app.use(createAuditMiddleware())
 
 const authNoStore: RequestHandler = (_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store')
@@ -30,6 +33,7 @@ const requireSameOrigin: RequestHandler = (req, _res, next) => {
 }
 
 const rateLimitResponse: RequestHandler = (_req, res) => {
+  setAuditError(res, 'RATE_LIMITED')
   res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Слишком много попыток. Попробуйте позже' } })
 }
 
@@ -94,6 +98,7 @@ const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
   }
 
   if (error instanceof AuthError) {
+    setAuditError(res, error.code)
     const details = error.fields ? { fields: error.fields } : {}
     res.status(error.status).json({ error: { code: error.code, message: error.message, ...details } })
     return
@@ -102,19 +107,23 @@ const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
   if (typeof error === 'object' && error !== null && 'type' in error) {
     const type = error.type
     if (type === 'charset.unsupported' || type === 'encoding.unsupported') {
+      setAuditError(res, 'UNSUPPORTED_MEDIA_TYPE')
       res.status(415).json({ error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Неподдерживаемая кодировка запроса' } })
       return
     }
     if (type === 'entity.parse.failed') {
+      setAuditError(res, 'INVALID_JSON')
       res.status(400).json({ error: { code: 'INVALID_JSON', message: 'Некорректный JSON' } })
       return
     }
     if (type === 'entity.too.large') {
+      setAuditError(res, 'PAYLOAD_TOO_LARGE')
       res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'Тело запроса слишком большое' } })
       return
     }
   }
 
+  setAuditError(res, 'INTERNAL_ERROR')
   console.error('api_request_failed', res.getHeader('X-Request-Id'))
   res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Внутренняя ошибка сервера' } })
 }

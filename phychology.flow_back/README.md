@@ -105,10 +105,36 @@ without the standard server entry point. There is no public administrative regis
 
 Use [admin-auth.http](admin-auth.http) with private HTTP-client variables `adminEmail`
 and `adminPassword`, or the documented routes in Swagger. Never commit credentials
-or the cookie jar. The React admin UI is not implemented yet. HTTP audit is BACK-05.
+or the cookie jar. The React admin UI is not implemented yet.
 
 `npm test` runs files sequentially because administrative fixtures share a database
 and the two-account limit; concurrency scenarios inside each test still run in parallel.
+
+## Diagnostic action audit (BACK-05)
+
+Known authentication requests create one best-effort audit event after the response
+finishes. Use X-Request-Id to correlate a response with audit_logs. Events contain
+only action, authenticated actor/resource IDs, status, outcome, allowlisted error
+code and server request ID. Passwords, tokens, hashes, email, IP, query strings,
+headers, request/response bodies and therapeutic content are excluded.
+
+HTTP audit failures log only `audit_write_failed` and request ID and do not change
+the response. An independent pool (max 2 connections, 1s acquisition, 500ms lock
+timeout, 2s statement timeout) prevents blocked audit inserts from exhausting the
+application pool. Idle audit connection errors log only `audit_connection_failed`.
+At most 100 background records may be pending; overflow is dropped
+with the same diagnostic. This is a learning-environment diagnostic log, not a
+durable delivery guarantee. CLI admin creation/reset audit remains transactional.
+
+`npm run audit:cleanup` deletes records strictly older than 90 days in the configured
+development/test database and prints a count. It only accepts local port 5432 and
+the matching database/role: phychology_flow_dev/flow_app for development,
+phychology_flow_test/flow_test_app for test. Remote hosts, URL query overrides,
+other targets and production are rejected. Database and role are checked again
+inside the deletion transaction. Verify the effective database before running.
+Cleanup was not run against development data,
+and no scheduled task was installed. Daily 03:00 UTC scheduling remains a deployment
+step for the learning environment; the retention policy is not approved for real data.
 
 ## Exercise auth before the UI
 

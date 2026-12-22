@@ -4,6 +4,7 @@ import { loginSchema, registerSchema } from './auth.schemas.js'
 import * as authService from './auth.service.js'
 import { findUserBySession, revokeSession } from './auth.repository.js'
 import { hashSessionToken, isSessionToken, SESSION_TTL_MS, sessionCookieOptions } from './session.js'
+import { setAuditActor } from '../audit/audit.middleware.js'
 
 function validationFields(issues: { path: PropertyKey[] }[]): Record<string, string> {
   const fields: Record<string, string> = {}
@@ -21,6 +22,10 @@ export const register: RequestHandler = async (req, res) => {
     throw new AuthError(422, 'VALIDATION_ERROR', 'Проверьте поля формы', validationFields(parsed.error.issues))
   }
   const user = await authService.register(parsed.data)
+  if (res.locals.audit) {
+    res.locals.audit.resourceType = 'USER'
+    res.locals.audit.resourceId = user.id
+  }
   res.status(201).json({ user })
 }
 
@@ -32,6 +37,7 @@ export const login: RequestHandler = async (req, res) => {
   const previousCookie: unknown = req.cookies?.pf_session
   const previousTokenHash = isSessionToken(previousCookie) ? hashSessionToken(previousCookie) : undefined
   const result = await authService.login(parsed.data, previousTokenHash)
+  setAuditActor(res, 'PSYCHOLOGIST', result.user.id)
   res.cookie('pf_session', result.token, { ...sessionCookieOptions, maxAge: SESSION_TTL_MS })
   res.status(200).json({ user: result.user })
 }
@@ -54,12 +60,18 @@ export const requirePsychologist: RequestHandler = async (req, res, next) => {
     email: user.email,
     role: 'PSYCHOLOGIST',
   }
+  setAuditActor(res, 'PSYCHOLOGIST', user.id)
   next()
 }
 
 export const logout: RequestHandler = async (req, res) => {
   const token: unknown = req.cookies?.pf_session
-  if (isSessionToken(token)) await revokeSession(hashSessionToken(token))
+  if (isSessionToken(token)) {
+    const hash = hashSessionToken(token)
+    const user = await findUserBySession(hash)
+    if (user?.role === 'PSYCHOLOGIST') setAuditActor(res, 'PSYCHOLOGIST', user.id)
+    await revokeSession(hash)
+  }
   res.clearCookie('pf_session', sessionCookieOptions)
   res.status(204).end()
 }
