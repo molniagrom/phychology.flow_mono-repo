@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto'
 import type {Pool, PoolClient} from 'pg'
-import {AdminCommandError, type AdminDto} from './admin.types.js'
+import {AdminCommandError, type AdminDto, type AdminWithPassword} from './admin.types.js'
 import { AuthError } from '../auth/auth.errors.js'
 
 export async function inTransaction<T>(pool: Pool, run: (client: PoolClient) => Promise<T>): Promise<T> {
@@ -131,4 +131,15 @@ export function adminSessions(pool: Pool) {
             })
         },
     }
+}
+
+export async function findAdminByEmail(pool: Pool, email: string): Promise<AdminWithPassword | null> {
+    return inTransaction(pool, async client => {
+        const { rows } = await client.query<AdminWithPassword>(
+            `SELECT id, email_normalized AS email, display_name AS "displayName",
+                    password_hash AS "passwordHash", 'ADMIN' AS role
+             FROM admin_accounts WHERE email_normalized = $1`, [email],
+        )
+        return rows[0] ?? null
+    })
 }

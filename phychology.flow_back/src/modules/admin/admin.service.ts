@@ -1,9 +1,33 @@
 import type { Pool } from 'pg'
+import * as argon2 from 'argon2'
+import { AuthError } from '../auth/auth.errors.js'
+import type { LoginInput } from '../auth/auth.schemas.js'
+import { hashSessionToken, newSessionToken } from '../auth/session.js'
 import { hashPassword } from '../auth/password.js'
 import { insertAuditEvent } from '../audit/audit.repository.js'
 import { createAdminSchema, resetAdminSchema } from './admin.schemas.js'
-import { insertAdmin, inTransaction, replaceAdminPassword } from './admin.repository.js'
+import { adminSessions, findAdminByEmail, insertAdmin, inTransaction, replaceAdminPassword } from './admin.repository.js'
 import type { AdminDto } from './admin.types.js'
+
+let dummyPasswordHash: Promise<string> | undefined
+
+export function adminAuth(pool: Pool) {
+  const sessions = adminSessions(pool)
+  return {
+    async login(input: LoginInput, previousTokenHash?: string): Promise<{ admin: AdminDto; token: string }> {
+      const existing = await findAdminByEmail(pool, input.email)
+      const storedHash = existing?.passwordHash ?? await (dummyPasswordHash ??= hashPassword('not-a-real-admin-password'))
+      const valid = await argon2.verify(storedHash, input.password)
+      if (!existing || !valid) throw new AuthError(401, 'INVALID_CREDENTIALS', 'Неверный email или пароль')
+      const token = newSessionToken()
+      await sessions.createAdminSession(existing.id, existing.passwordHash, hashSessionToken(token), previousTokenHash)
+      return {
+        admin: { id: existing.id, email: existing.email, displayName: existing.displayName, role: 'ADMIN' },
+        token,
+      }
+    },
+  }
+}
 
 export function adminCommands(pool: Pool, audit = insertAuditEvent) {
   return {

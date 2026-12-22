@@ -76,13 +76,39 @@ timeouts. The shared API pool bounds connection acquisition at 10s; these are
 individual limits, not an end-to-end HTTP deadline.
 
 `requireAdmin` updates activity; `requireAdminReadOnly` checks without extending idle
-lifetime (for future `/me`). Both accept only `pf_admin_session`, return public admin
+lifetime (used by `/api/v1/admin/auth/me`). Both accept only `pf_admin_session`, return public admin
 fields in `res.locals.admin`, and reject psychologist sessions. Cookie options use
 HttpOnly, SameSite=Strict, Secure in production and Path=/api/v1/admin. Setting adds
 `maxAge: adminMaxAge`; clearing uses the base options without maxAge.
 
-No admin HTTP routes are mounted yet: password verification, cookie responses and
-CSRF/rate-limit wiring belong to BACK-04. See [implementation and verification](../docs/admin-backend/BACK-03.md).
+See [implementation and verification](../docs/admin-backend/BACK-03.md).
+
+## Administrative authentication API (BACK-04)
+
+`POST /api/v1/admin/auth/login` accepts the strict email/password login schema and
+returns `{ admin: { id, email, displayName, role: 'ADMIN' } }`. Only CLI-provisioned
+admin_accounts can sign in. The server verifies Argon2, stores only a fresh token's
+hash, rechecks the password hash under the account lock and sets `pf_admin_session`
+after commit. Unknown email and wrong password have the same credentials error.
+
+`GET /api/v1/admin/auth/me` returns the same DTO without extending idle lifetime.
+`POST /api/v1/admin/auth/logout` requires no body, revokes the presented admin
+session and clears only its cookie. Repeated logout succeeds; database errors
+return 500 without clearing the cookie. Psychologist sessions remain independent.
+
+All admin responses use `Cache-Control: no-store`. POST requires exact APP_ORIGIN;
+login requires JSON up to 16 KiB and has its own limit of 20 attempts per IP per
+15 minutes. Only the matching POST route consumes the login budget; unrelated
+methods and subpaths do not. Unsupported JSON charset or Content-Encoding returns
+415. If APP_ORIGIN is missing, auth POST requests are denied even when app is used
+without the standard server entry point. There is no public administrative registration route.
+
+Use [admin-auth.http](admin-auth.http) with private HTTP-client variables `adminEmail`
+and `adminPassword`, or the documented routes in Swagger. Never commit credentials
+or the cookie jar. The React admin UI is not implemented yet. HTTP audit is BACK-05.
+
+`npm test` runs files sequentially because administrative fixtures share a database
+and the two-account limit; concurrency scenarios inside each test still run in parallel.
 
 ## Exercise auth before the UI
 

@@ -1,0 +1,27 @@
+### Log in with an account provisioned by npm run admin:create.
+# Define adminEmail and adminPassword in WebStorm's private HTTP environment.
+POST http://localhost:3000/api/v1/admin/auth/login
+Origin: http://localhost:5173
+Content-Type: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "password": "{{adminPassword}}"
+}
+
+### Current administrator (does not extend idle lifetime)
+GET http://localhost:3000/api/v1/admin/auth/me
+
+### Logout needs no body or Content-Type; only the admin cookie is cleared
+POST http://localhost:3000/api/v1/admin/auth/logout
+Origin: http://localhost:5173
+
+### Repeated logout is allowed (204)
+POST http://localhost:3000/api/v1/admin/auth/logout
+Origin: http://localhost:5173
+
+### Confirm logout (401)
+GET http://localhost:3000/api/v1/admin/auth/me
+
+### A psychologist already signed in through auth.http remains signed in
+GET http://localhost:3000/api/v1/auth/me

@@ -4,6 +4,7 @@ import { rateLimit } from 'express-rate-limit'
 import { randomUUID } from 'node:crypto'
 import { AuthError } from './modules/auth/auth.errors.js'
 import { authRouter } from './modules/auth/auth.routes.js'
+import { adminRouter } from './modules/admin/admin.routes.js'
 import { pool } from './db/pool.js'
 import { docsRouter } from './docs.js'
 
@@ -20,7 +21,8 @@ const authNoStore: RequestHandler = (_req, res, next) => {
 }
 
 const requireSameOrigin: RequestHandler = (req, _res, next) => {
-  if (req.method === 'POST' && req.get('Origin') !== process.env.APP_ORIGIN) {
+  const expectedOrigin = process.env.APP_ORIGIN
+  if (req.method === 'POST' && (!expectedOrigin || req.get('Origin') !== expectedOrigin)) {
     next(new AuthError(403, 'ORIGIN_FORBIDDEN', 'Запрос отклонён'))
     return
   }
@@ -39,6 +41,14 @@ const registerLimiter = rateLimit({
   handler: rateLimitResponse,
 })
 const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: rateLimitResponse,
+})
+
+const adminLoginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
   standardHeaders: true,
@@ -65,9 +75,12 @@ app.get('/api/v1/health', async (_req, res) => {
 
 app.use('/api/v1/auth', authNoStore)
 app.use('/api/v1/auth', requireSameOrigin)
-app.use('/api/v1/auth/register', registerLimiter, requireJson, express.json({ limit: '16kb' }))
-app.use('/api/v1/auth/login', loginLimiter, requireJson, express.json({ limit: '16kb' }))
+app.post('/api/v1/auth/register', registerLimiter, requireJson, express.json({ limit: '16kb' }))
+app.post('/api/v1/auth/login', loginLimiter, requireJson, express.json({ limit: '16kb' }))
 app.use('/api/v1/auth', cookieParser(), authRouter)
+app.use('/api/v1/admin', authNoStore, requireSameOrigin)
+app.post('/api/v1/admin/auth/login', adminLoginLimiter, requireJson, express.json({ limit: '16kb' }))
+app.use('/api/v1/admin', cookieParser(), adminRouter)
 app.use('/api/docs', docsRouter)
 
 app.use((_req, res) => {
@@ -88,6 +101,10 @@ const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
 
   if (typeof error === 'object' && error !== null && 'type' in error) {
     const type = error.type
+    if (type === 'charset.unsupported' || type === 'encoding.unsupported') {
+      res.status(415).json({ error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Неподдерживаемая кодировка запроса' } })
+      return
+    }
     if (type === 'entity.parse.failed') {
       res.status(400).json({ error: { code: 'INVALID_JSON', message: 'Некорректный JSON' } })
       return

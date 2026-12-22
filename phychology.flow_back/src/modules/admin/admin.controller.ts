@@ -1,0 +1,40 @@
+import type { RequestHandler } from 'express'
+import { pool } from '../../db/pool.js'
+import { AuthError } from '../auth/auth.errors.js'
+import { loginSchema } from '../auth/auth.schemas.js'
+import { hashSessionToken, isSessionToken } from '../auth/session.js'
+import { adminSessions } from './admin.repository.js'
+import { adminAuth } from './admin.service.js'
+import { adminCookie, adminCookieOptions, adminMaxAge } from './admin.session.js'
+
+const auth = adminAuth(pool)
+const sessions = adminSessions(pool)
+
+export const login: RequestHandler = async (req, res) => {
+  const parsed = loginSchema.safeParse(req.body)
+  if (!parsed.success) {
+    const fields: Record<string, string> = {}
+    for (const issue of parsed.error.issues) {
+      const field = issue.path[0]
+      if (field === 'email' || field === 'password') fields[field] = 'Проверьте это поле'
+    }
+    throw new AuthError(422, 'VALIDATION_ERROR', 'Проверьте поля формы', fields)
+  }
+  const previousCookie: unknown = req.cookies?.[adminCookie]
+  const previousHash = isSessionToken(previousCookie) ? hashSessionToken(previousCookie) : undefined
+  const result = await auth.login(parsed.data, previousHash)
+  res.cookie(adminCookie, result.token, { ...adminCookieOptions, maxAge: adminMaxAge })
+  res.status(200).json({ admin: result.admin })
+}
+
+export const me: RequestHandler = (_req, res) => {
+  if (!res.locals.admin) throw new AuthError(401, 'UNAUTHENTICATED', 'Необходимо войти')
+  res.status(200).json({ admin: res.locals.admin })
+}
+
+export const logout: RequestHandler = async (req, res) => {
+  const token: unknown = req.cookies?.[adminCookie]
+  if (isSessionToken(token)) await sessions.revokeAdminSession(hashSessionToken(token))
+  res.clearCookie(adminCookie, adminCookieOptions)
+  res.status(204).end()
+}

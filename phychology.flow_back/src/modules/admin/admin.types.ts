@@ -5,4 +5,6 @@ export type AdminDto = {
   role: 'ADMIN'
 }
 
+export type AdminWithPassword = AdminDto & { passwordHash: string }
+
 export class AdminCommandError extends Error {}

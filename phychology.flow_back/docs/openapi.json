@@ -3,7 +3,7 @@
   "info": {
     "title": "phychology.flow API",
     "version": "0.0.0",
-    "description": "Current HTTP contract for the psychologist authentication API. Auth responses use Cache-Control: no-store. Every auth POST requires an Origin header exactly matching the configured APP_ORIGIN. Browser clients send Origin and HttpOnly cookies automatically."
+    "description": "Current HTTP contract for psychologist and administrator authentication. Auth responses use Cache-Control: no-store. Every auth POST requires an Origin header exactly matching APP_ORIGIN. Browser clients send Origin and HttpOnly cookies automatically."
   },
   "servers": [
     {
@@ -18,6 +18,10 @@
     {
       "name": "Authentication",
       "description": "Psychologist registration and server-side sessions"
+    },
+    {
+      "name": "Admin authentication",
+      "description": "Separate administrator identity and server-side sessions; accounts are provisioned by CLI."
     }
   ],
   "paths": {
@@ -213,6 +217,117 @@
           }
         }
       }
+    },
+    "/api/v1/admin/auth/login": {
+      "post": {
+        "tags": [
+          "Admin authentication"
+        ],
+        "summary": "Sign in an administrator",
+        "description": "Verifies only admin_accounts. Unknown email and wrong password return the same error. Email is trimmed and lowercased; password is preserved. Extra fields including role are rejected. Creates a fresh session after rechecking the verified password hash under an account lock. The previous session for the same administrator is revoked atomically when presented. Sets pf_admin_session only after commit. Sessions last at most 8 hours and expire after 15 idle minutes. Requires exact APP_ORIGIN; independent limit of 20 attempts per 15 minutes per IP. Only POST requests matching this route consume its login budget; unrelated methods and subpaths do not.",
+        "operationId": "loginAdmin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/AdminLoginSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidCredentials"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/admin/auth/me": {
+      "get": {
+        "tags": [
+          "Admin authentication"
+        ],
+        "summary": "Get the signed-in administrator",
+        "description": "Checks only pf_admin_session against admin_sessions. Rejects unknown, malformed, revoked, idle-expired and absolutely expired sessions. Does not update last_activity_at or refresh the cookie. Psychologist sessions do not grant access.",
+        "operationId": "getCurrentAdmin",
+        "security": [
+          {
+            "PfAdminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/AdminSuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/auth/logout": {
+      "post": {
+        "tags": [
+          "Admin authentication"
+        ],
+        "summary": "Sign out of the presented administrative session",
+        "description": "Requires exact APP_ORIGIN. No body or Content-Type is required. Revokes only the presented administrative session and clears pf_admin_session with the same cookie scope. Missing, malformed, unknown or already revoked cookies are allowed. Database failures return 500 without clearing the cookie. Psychologist sessions are unaffected.",
+        "operationId": "logoutAdmin",
+        "security": [
+          {},
+          {
+            "PfAdminSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Session revoked when present; no response body",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "Set-Cookie": {
+                "$ref": "#/components/headers/ClearedAdminSessionCookie"
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -222,6 +337,12 @@
         "in": "cookie",
         "name": "pf_session",
         "description": "Opaque 64-character hexadecimal session token set by login. The cookie is HttpOnly, SameSite=Lax, Path=/, and Secure in production. Browsers send it automatically."
+      },
+      "PfAdminSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "pf_admin_session",
+        "description": "Separate opaque administrator token. HttpOnly; SameSite=Strict; Path=/api/v1/admin; Secure in production. Cookie maxAge 8 hours; server also enforces 15 minutes of inactivity."
       }
     },
     "headers": {
@@ -246,6 +367,18 @@
       },
       "RetryAfter": {
         "description": "Time before another attempt is allowed",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "AdminSessionCookie": {
+        "description": "Sets pf_admin_session after commit, maxAge 8 hours. HttpOnly; SameSite=Strict; Path=/api/v1/admin; Secure in production. Token is never returned in JSON.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ClearedAdminSessionCookie": {
+        "description": "Clears only pf_admin_session using Path=/api/v1/admin and the same base cookie flags, without the login maxAge.",
         "schema": {
           "type": "string"
         }
@@ -426,6 +559,48 @@
                 }
               }
             }
+          }
+        }
+      },
+      "Admin": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "role"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "role": {
+            "type": "string",
+            "const": "ADMIN"
+          }
+        }
+      },
+      "AdminResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "admin"
+        ],
+        "properties": {
+          "admin": {
+            "$ref": "#/components/schemas/Admin"
           }
         }
       }
@@ -627,7 +802,7 @@
         }
       },
       "UnsupportedMediaType": {
-        "description": "Content-Type is not application/json (UNSUPPORTED_MEDIA_TYPE)",
+        "description": "Content-Type is not application/json, or JSON charset / Content-Encoding is unsupported (UNSUPPORTED_MEDIA_TYPE).",
         "headers": {
           "Cache-Control": {
             "$ref": "#/components/headers/NoStore"
@@ -712,6 +887,39 @@
                 "code": "INTERNAL_ERROR",
                 "message": "Внутренняя ошибка сервера"
               }
+            }
+          }
+        }
+      },
+      "AdminSuccess": {
+        "description": "Current administrator; no activity extension",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AdminResponse"
+            }
+          }
+        }
+      },
+      "AdminLoginSuccess": {
+        "description": "Administrator signed in; separate session cookie set",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          },
+          "Set-Cookie": {
+            "$ref": "#/components/headers/AdminSessionCookie"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AdminResponse"
             }
           }
         }
