@@ -167,3 +167,11 @@ On Windows, the official `argon2` package provides prebuilt binaries; other host
 ## Administrator account list (BACK-06)
 
 GET /api/v1/admin/accounts?page=1&limit=20&search=anna requires an active admin cookie and renews idle activity. Returns {items, page, limit, total}; each item contains only id, displayName, email, role, createdAt (ISO UTC). Literal case-insensitive search matches name/email; limit is at most 100. Invalid or repeated query parameters return 422. Count and items share a read-only repeatable snapshot. ADMIN_ACCOUNTS_VIEW excludes the search term. See docs/openapi.json and ../docs/admin-backend/BACK-06.md.
+
+## Admin audit history (BACK-07)
+
+`GET /api/v1/admin/audit-logs?action=ADMIN_LOGIN&outcome=FAILURE` requires an active admin session and renews idle activity.
+Combine actorType, actorId, action, outcome, requestId, from and to. Times use UTC with seconds, optional 1–6 fractional digits and Z.
+The interval includes from and excludes to. Unknown, repeated or invalid parameters return 422.
+The response contains items, page (default 1), limit (default 50, maximum 100) and total.
+Each request reads a single snapshot, newest events first. Fix to while paging because each successful read queues ADMIN_AUDIT_VIEW after the response.

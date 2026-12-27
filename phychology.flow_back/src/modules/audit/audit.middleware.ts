@@ -3,6 +3,7 @@ import { auditService, buildAuditEvent } from './audit.service.js'
 import { auditErrorCodes, type AuditAction, type AuditErrorCode, type HttpAuditEvent } from './audit.types.js'
 
 const routes = new Map<string, AuditAction>([
+  ['GET /api/v1/admin/audit-logs', 'ADMIN_AUDIT_VIEW'],
   ['GET /api/v1/admin/accounts', 'ADMIN_ACCOUNTS_VIEW'],
   ['POST /api/v1/auth/register', 'PSYCHOLOGIST_REGISTER'],
   ['POST /api/v1/auth/login', 'PSYCHOLOGIST_LOGIN'], ['POST /api/v1/auth/logout', 'PSYCHOLOGIST_LOGOUT'],

@@ -448,6 +448,273 @@
           }
         }
       }
+    },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "tags": [
+          "Admin audit"
+        ],
+        "summary": "List audit events",
+        "description": "Renews admin activity. All filters apply together. UTC from inclusive, to exclusive, from < to. Newest time then ID descending. Use a fixed upper bound while paging. Reads are audited after the response. Cache-Control: no-store.",
+        "security": [
+          {
+            "PfAdminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "actorType",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ADMIN",
+                "PSYCHOLOGIST",
+                "GUEST",
+                "SYSTEM"
+              ]
+            }
+          },
+          {
+            "name": "actorId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PSYCHOLOGIST_REGISTER",
+                "PSYCHOLOGIST_LOGIN",
+                "PSYCHOLOGIST_LOGOUT",
+                "PSYCHOLOGIST_SESSION_CHECK",
+                "ADMIN_CREATED",
+                "ADMIN_PASSWORD_RESET",
+                "ADMIN_LOGIN",
+                "ADMIN_LOGOUT",
+                "ADMIN_SESSION_CHECK",
+                "ADMIN_ACCOUNTS_VIEW",
+                "ADMIN_AUDIT_VIEW",
+                "ACCESS_DENIED",
+                "RATE_LIMITED",
+                "API_ERROR"
+              ]
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SUCCESS",
+                "FAILURE",
+                "DENIED"
+              ]
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?!0000-)\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?!0000-)\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filtered page and total from one snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "page",
+                    "limit",
+                    "total"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "actorType",
+                          "actorId",
+                          "action",
+                          "resourceType",
+                          "resourceId",
+                          "outcome",
+                          "errorCode",
+                          "httpStatus",
+                          "requestId",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "actorType": {
+                            "type": "string",
+                            "enum": [
+                              "ADMIN",
+                              "PSYCHOLOGIST",
+                              "GUEST",
+                              "SYSTEM"
+                            ]
+                          },
+                          "actorId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "PSYCHOLOGIST_REGISTER",
+                              "PSYCHOLOGIST_LOGIN",
+                              "PSYCHOLOGIST_LOGOUT",
+                              "PSYCHOLOGIST_SESSION_CHECK",
+                              "ADMIN_CREATED",
+                              "ADMIN_PASSWORD_RESET",
+                              "ADMIN_LOGIN",
+                              "ADMIN_LOGOUT",
+                              "ADMIN_SESSION_CHECK",
+                              "ADMIN_ACCOUNTS_VIEW",
+                              "ADMIN_AUDIT_VIEW",
+                              "ACCESS_DENIED",
+                              "RATE_LIMITED",
+                              "API_ERROR"
+                            ]
+                          },
+                          "resourceType": {
+                            "enum": [
+                              "ADMIN",
+                              "USER",
+                              null
+                            ]
+                          },
+                          "resourceId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "SUCCESS",
+                              "FAILURE",
+                              "DENIED"
+                            ]
+                          },
+                          "errorCode": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "httpStatus": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 100,
+                            "maximum": 599
+                          },
+                          "requestId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active admin session required"
+          },
+          "422": {
+            "description": "Unknown, repeated or invalid parameter, unsafe offset or invalid UTC interval"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
     }
   },
   "components": {

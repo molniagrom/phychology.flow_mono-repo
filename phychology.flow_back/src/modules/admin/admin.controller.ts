@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express'
+import { parse } from 'node:querystring'
 import { pool } from '../../db/pool.js'
 import { AuthError } from '../auth/auth.errors.js'
 import { loginSchema } from '../auth/auth.schemas.js'
@@ -8,6 +9,8 @@ import { accountsQuerySchema } from './admin.schemas.js'
 import { listAccounts as listAccountPage, adminAuth } from './admin.service.js'
 import { adminCookie, adminCookieOptions, adminMaxAge } from './admin.session.js'
 import { setAuditActor } from '../audit/audit.middleware.js'
+import { auditQuerySchema } from '../audit/audit.schemas.js'
+import { listAuditPage } from '../audit/audit.service.js'
 
 const auth = adminAuth(pool)
 const sessions = adminSessions(pool)
@@ -47,8 +50,20 @@ export const logout: RequestHandler = async (req, res) => {
   res.status(204).end()
 }
 
+// Express's default parser stops after 1000 segments and may silently drop a filter.
+function listQuery(url: string) {
+  const start = url.indexOf('?')
+  return start < 0 ? {} : parse(url.slice(start + 1), '&', '=', { maxKeys: 0 })
+}
+
 export const listAccounts: RequestHandler = async (req, res) => {
-  const parsed = accountsQuerySchema.safeParse(req.query)
+  const parsed = accountsQuerySchema.safeParse(listQuery(req.originalUrl))
   if (!parsed.success) throw new AuthError(422, 'VALIDATION_ERROR', 'Проверьте параметры списка')
   res.status(200).json(await listAccountPage(pool, parsed.data))
+}
+
+export const listAuditLogs: RequestHandler = async (req, res) => {
+  const parsed = auditQuerySchema.safeParse(listQuery(req.originalUrl))
+  if (!parsed.success) throw new AuthError(422, 'VALIDATION_ERROR', 'Проверьте параметры журнала')
+  res.status(200).json(await listAuditPage(pool, parsed.data))
 }

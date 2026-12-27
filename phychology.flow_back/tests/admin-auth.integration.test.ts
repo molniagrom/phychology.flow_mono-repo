@@ -98,7 +98,7 @@ after(async () => {
   await pool.end()
 })
 
-test('OpenAPI documents all three admin routes and every local reference resolves', async () => {
+test('OpenAPI documents admin routes and every local reference resolves', async () => {
   const response = await request('/api/docs/openapi.json')
   assert.equal(response.status, 200)
   const doc = await response.json() as {
@@ -108,6 +108,7 @@ test('OpenAPI documents all three admin routes and every local reference resolve
   assert.ok(doc.paths['/api/v1/admin/auth/login'].post)
   assert.deepEqual(doc.paths['/api/v1/admin/auth/me'].get?.security, [{ PfAdminSession: [] }])
   assert.ok(doc.paths['/api/v1/admin/auth/logout'].post)
+  assert.deepEqual(doc.paths['/api/v1/admin/audit-logs'].get?.security, [{ PfAdminSession: [] }])
   assert.equal(doc.components.securitySchemes.PfAdminSession.name, 'pf_admin_session')
   function visit(value: unknown) {
     if (!value || typeof value !== 'object') return
@@ -476,6 +477,80 @@ test('accounts list enforces access, validates query, paginates literally and re
   }
 })
 
+
+test('audit history requires an admin, validates filters and records one view after the response', async () => {
+  const path = '/api/v1/admin/audit-logs'
+  const guest = await request(path)
+  assert.equal(guest.status, 401)
+  assert.equal((await request(path, { headers: { Cookie: psychologistCookie } })).status, 401)
+  const token = newSessionToken()
+  await pool.query("INSERT INTO admin_sessions (id, admin_id, token_hash, expires_at) VALUES ($1,$2,$3,now()+interval '8 hours')",
+    [randomUUID(), adminId, hashSessionToken(token)])
+  const headers = { Cookie: 'pf_admin_session=' + token }
+  const get = (query = '') => request(path + '?' + query, { headers })
+  const from = '2020-01-01T00:00:00Z'
+  const to = '2020-01-02T00:00:00Z'
+  for (const query of [
+    'actorId=bad', 'requestId=', 'actorType=USER', 'action=UNKNOWN', 'outcome=OK', 'resourceId=x',
+    'page=0', 'limit=101', 'page=9007199254740991&limit=2', 'action=ADMIN_LOGIN&action=ADMIN_LOGIN',
+    'limit=1' + '&'.repeat(1001) + 'limit=2',
+    'from=2023-02-29T00:00:00Z', 'from=0000-01-01T00:00:00Z', 'to=2020-01-01T00:00:00%2B01:00',
+    'from=' + to + '&to=' + from, 'from=' + from + '&to=2020-01-01T00:00:00.000Z',
+  ]) assert.equal((await get(query)).status, 422, query)
+
+  const response = await get()
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  const defaults = await response.json()
+  assert.equal(defaults.page, 1)
+  assert.equal(defaults.limit, 50)
+  const viewId = response.headers.get('x-request-id')
+  assert.ok(viewId)
+  await auditService.flush()
+  const denied = await (await get('actorType=GUEST&outcome=DENIED&requestId=' + guest.headers.get('x-request-id'))).json()
+  assert.equal(denied.total, 1)
+  assert.equal(denied.items[0].actorId, null)
+  assert.equal(denied.items[0].action, 'ACCESS_DENIED')
+  const view = await (await get('requestId=' + viewId)).json()
+  assert.equal(view.total, 1)
+  assert.equal(view.items[0].action, 'ADMIN_AUDIT_VIEW')
+  assert.equal(view.items[0].actorId, adminId)
+  assert.equal(view.items[0].requestId, viewId)
+  assert.deepEqual(Object.keys(view.items[0]).sort(), [
+    'action', 'actorId', 'actorType', 'createdAt', 'errorCode', 'httpStatus', 'id', 'outcome',
+    'requestId', 'resourceId', 'resourceType',
+  ])
+  const system = await (await get('actorType=SYSTEM&action=ADMIN_CREATED')).json()
+  assert.ok(system.items.some((row: { resourceId: string; actorId: null; httpStatus: null }) =>
+    row.resourceId === adminId && row.actorId === null && row.httpStatus === null))
+
+  const actor = randomUUID()
+  const ids = Array.from({ length: 4 }, () => randomUUID()).sort()
+  const times = [from, from, '2020-01-01T23:59:59.999999Z', to]
+  for (const [i, id] of ids.entries()) {
+    const rid = randomUUID()
+    requestIds.add(rid)
+    await pool.query(`INSERT INTO audit_logs(id,actor_type,actor_id,action,outcome,request_id,created_at)
+      VALUES ($1,'PSYCHOLOGIST',$2,'PSYCHOLOGIST_LOGIN','SUCCESS',$3,$4)`, [id, actor, rid, times[i]])
+  }
+  const filter = `actorType=PSYCHOLOGIST&actorId=${actor}&action=PSYCHOLOGIST_LOGIN&outcome=SUCCESS&from=${from}&to=${to}`
+  const first = await (await get(filter + '&limit=2')).json()
+  assert.equal(first.total, 3)
+  assert.deepEqual(first.items.map((row: { id: string }) => row.id), [ids[2], ids[1]])
+  assert.equal(first.items[0].createdAt, times[2])
+  const second = await (await get(filter + '&limit=2&page=2')).json()
+  assert.deepEqual(second.items.map((row: { id: string }) => row.id), [ids[0]])
+  assert.equal((await (await get(filter + '&requestId=' + first.items[0].requestId)).json()).total, 1)
+  assert.equal((await (await get(filter.replace('SUCCESS', 'FAILURE'))).json()).total, 0)
+  assert.equal((await (await get(filter.replace('PSYCHOLOGIST_LOGIN', 'ADMIN_LOGIN'))).json()).total, 0)
+  assert.equal((await (await get(filter.replace('PSYCHOLOGIST', 'GUEST'))).json()).total, 0)
+  const micro = await get('actorId=' + actor + '&from=2020-01-01T00:00:00.000001Z&to=2020-01-01T00:00:00.000002Z')
+  assert.deepEqual(await micro.json(), { items: [], page: 1, limit: 50, total: 0 })
+  const narrow = await (await get('actorId=' + actor + '&from=' + from + '&to=2020-01-01T00:00:00.000001Z')).json()
+  assert.equal(narrow.total, 2)
+  await pool.query('UPDATE admin_sessions SET revoked_at=now() WHERE token_hash=$1', [hashSessionToken(token)])
+  assert.equal((await get()).status, 401)
+})
 
 test('account count and items share a read-only repeatable snapshot during concurrent insertion', async () => {
   const marker = randomUUID()

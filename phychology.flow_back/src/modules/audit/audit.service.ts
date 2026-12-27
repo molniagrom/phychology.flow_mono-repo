@@ -1,7 +1,17 @@
 import { z } from 'zod'
 import { Pool } from 'pg'
-import { insertHttpAuditEvent } from './audit.repository.js'
+import { insertHttpAuditEvent, readAuditLogs } from './audit.repository.js'
+import { inTransaction } from '../admin/admin.repository.js'
+import type { AuditQuery } from './audit.schemas.js'
 import { auditActions, auditErrorCodes, type AuditContext, type HttpAuditEvent } from './audit.types.js'
+
+export async function listAuditPage(pool: Pool, input: AuditQuery) {
+  return inTransaction(pool, async client => {
+    await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+    const { items, total } = await readAuditLogs(client, input)
+    return { items, page: input.page, limit: input.limit, total }
+  })
+}
 
 const eventSchema = z.strictObject({
   actorType: z.enum(['ADMIN', 'PSYCHOLOGIST', 'GUEST']), actorId: z.uuid().nullable(),
