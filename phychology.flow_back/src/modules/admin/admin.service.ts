@@ -6,7 +6,7 @@ import { hashSessionToken, newSessionToken } from '../auth/session.js'
 import { hashPassword } from '../auth/password.js'
 import { insertAuditEvent } from '../audit/audit.repository.js'
 import { createAdminSchema, resetAdminSchema } from './admin.schemas.js'
-import { adminSessions, findAdminByEmail, insertAdmin, inTransaction, replaceAdminPassword } from './admin.repository.js'
+import { listAccounts as listAccountRows, adminSessions, findAdminByEmail, insertAdmin, inTransaction, replaceAdminPassword } from './admin.repository.js'
 import type { AdminDto } from './admin.types.js'
 
 let dummyPasswordHash: Promise<string> | undefined
@@ -49,5 +49,16 @@ export function adminCommands(pool: Pool, audit = insertAuditEvent) {
         await audit(client, { action: 'ADMIN_PASSWORD_RESET', resourceId: id })
       })
     },
+  }
+}
+
+export async function listAccounts(pool: Pool, query: import('./admin.schemas.js').AccountsQuery) {
+  const result = await listAccountRows(pool, query.search, query.limit, (query.page - 1) * query.limit)
+  return {
+    items: result.items.map(row => ({
+      id: row.id, displayName: row.displayName, email: row.email,
+      role: row.role, createdAt: row.createdAt.toISOString(),
+    })),
+    page: query.page, limit: query.limit, total: result.total,
   }
 }

@@ -4,7 +4,8 @@ import { AuthError } from '../auth/auth.errors.js'
 import { loginSchema } from '../auth/auth.schemas.js'
 import { hashSessionToken, isSessionToken } from '../auth/session.js'
 import { adminSessions } from './admin.repository.js'
-import { adminAuth } from './admin.service.js'
+import { accountsQuerySchema } from './admin.schemas.js'
+import { listAccounts as listAccountPage, adminAuth } from './admin.service.js'
 import { adminCookie, adminCookieOptions, adminMaxAge } from './admin.session.js'
 import { setAuditActor } from '../audit/audit.middleware.js'
 
@@ -44,4 +45,10 @@ export const logout: RequestHandler = async (req, res) => {
   }
   res.clearCookie(adminCookie, adminCookieOptions)
   res.status(204).end()
+}
+
+export const listAccounts: RequestHandler = async (req, res) => {
+  const parsed = accountsQuerySchema.safeParse(req.query)
+  if (!parsed.success) throw new AuthError(422, 'VALIDATION_ERROR', 'Проверьте параметры списка')
+  res.status(200).json(await listAccountPage(pool, parsed.data))
 }

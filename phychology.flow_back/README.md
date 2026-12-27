@@ -163,3 +163,7 @@ SELECT user_id, created_at, expires_at, revoked_at FROM auth_sessions;
 Do not select or export password or session hashes.
 
 On Windows, the official `argon2` package provides prebuilt binaries; other hosts may need native compilation with Python and Visual Studio C++ build tools. No system tools were installed for this project. See the [upstream Argon2 build requirements](https://github.com/ranisalt/node-argon2#before-installing).
+
+## Administrator account list (BACK-06)
+
+GET /api/v1/admin/accounts?page=1&limit=20&search=anna requires an active admin cookie and renews idle activity. Returns {items, page, limit, total}; each item contains only id, displayName, email, role, createdAt (ISO UTC). Literal case-insensitive search matches name/email; limit is at most 100. Invalid or repeated query parameters return 422. Count and items share a read-only repeatable snapshot. ADMIN_ACCOUNTS_VIEW excludes the search term. See docs/openapi.json and ../docs/admin-backend/BACK-06.md.

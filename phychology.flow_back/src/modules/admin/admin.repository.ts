@@ -143,3 +143,23 @@ export async function findAdminByEmail(pool: Pool, email: string): Promise<Admin
         return rows[0] ?? null
     })
 }
+
+export type AccountRow = {
+  id: string; displayName: string; email: string; role: 'PSYCHOLOGIST'; createdAt: Date
+}
+
+export async function listAccounts(pool: Pool, search: string, limit: number, offset: number) {
+  return inTransaction(pool, async client => {
+    await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+    const where = "role = 'PSYCHOLOGIST' AND (strpos(lower(display_name), lower($1)) > 0 OR strpos(email_normalized, lower($1)) > 0)"
+    const count = await client.query<{ total: number }>(
+      'SELECT count(*)::int AS total FROM users WHERE ' + where, [search],
+    )
+    const result = await client.query<AccountRow>(
+      'SELECT id, display_name AS "displayName", email_normalized AS email, role, created_at AS "createdAt" FROM users WHERE '
+        + where + ' ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3',
+      [search, limit, offset],
+    )
+    return { items: result.rows, total: count.rows[0].total }
+  })
+}

@@ -1,3 +1,5 @@
+import { Pool } from 'pg'
+import { listAccounts as listAccountRows } from '../src/modules/admin/admin.repository.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
@@ -407,4 +409,103 @@ test('admin login limit is independent and does not block me or logout', async (
   const logout = await request('/api/v1/admin/auth/logout', { method: 'POST', headers: { Origin: origin, Cookie: activeCookie } })
   assert.equal(logout.status, 204)
   assert.equal((await me(activeCookie)).status, 401)
+})
+
+
+test('accounts list enforces access, validates query, paginates literally and records a safe audit', async () => {
+  assert.equal((await request('/api/v1/admin/accounts')).status, 401)
+  assert.equal((await request('/api/v1/admin/accounts', { headers: { Cookie: psychologistCookie } })).status, 401)
+  const token = newSessionToken()
+  await pool.query("INSERT INTO admin_sessions (id, admin_id, token_hash, expires_at) VALUES ($1,$2,$3,now()+interval '8 hours')", [randomUUID(), adminId, hashSessionToken(token)])
+  const headers = { Cookie: 'pf_admin_session=' + token }
+  for (const query of ['page=0','page=-1','page=1.5','page=1&page=2','limit=101','limit=','page=9007199254740992','page=9007199254740991&limit=100','search=a&search=b','search=%00','other=x','search='+ 'a'.repeat(255)]) {
+    assert.equal((await request('/api/v1/admin/accounts?' + query, { headers })).status, 422, query)
+  }
+  const marker = randomUUID()
+  const ids = [randomUUID(), randomUUID(), randomUUID()].sort().reverse()
+  try {
+    for (let i=0;i<ids.length;i++) await pool.query(
+      "INSERT INTO users (id, display_name, email_normalized, password_hash, role, created_at) VALUES ($1,$2,$3,'unused','PSYCHOLOGIST','2026-01-01T00:00:00Z')",
+      [ids[i], i === 0 ? 'АнНа %_' : 'Test name', marker + '+' + i + '@example.test'],
+    )
+    async function page(search: string, page = 1, limit = 2) {
+      const query = new URLSearchParams({ search, page: String(page), limit: String(limit) })
+      const response = await request('/api/v1/admin/accounts?' + query, { headers })
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get('cache-control'), 'no-store')
+      return response.json() as Promise<{ items: { id: string; createdAt: string }[]; total: number; page: number; limit: number }>
+    }
+    const first = await page(marker)
+    assert.deepEqual(first.items.map(row => row.id), ids.slice(0,2))
+    assert.equal(first.total, 3)
+    assert.deepEqual(Object.keys(first).sort(), ['items','limit','page','total'])
+    assert.deepEqual(Object.keys(first.items[0]).sort(), ['createdAt','displayName','email','id','role'])
+    assert.equal(first.items[0].createdAt, '2026-01-01T00:00:00.000Z')
+    assert.deepEqual(await page(marker), first)
+    assert.deepEqual((await page(marker,2)).items.map(row => row.id), ids.slice(2))
+    assert.deepEqual(await page(marker,3), {items:[],total:3,page:3,limit:2})
+    assert.equal((await page(marker + '+0')).total, 1)
+    assert.ok((await page('  аНнА  ')).items.some(row => row.id === ids[0]))
+    assert.ok((await page('%_')).items.some(row => row.id === ids[0]))
+    assert.equal((await page(randomUUID())).total, 0)
+    const defaults = await request('/api/v1/admin/accounts?search=', { headers })
+    const body = await defaults.json() as {page:number;limit:number}
+    assert.equal(body.page,1);assert.equal(body.limit,20)
+    const id = defaults.headers.get('x-request-id')
+    await auditService.flush()
+    const event = await pool.query('SELECT * FROM audit_logs WHERE request_id=$1',[id])
+    assert.equal(event.rowCount,1)
+    assert.equal(event.rows[0].action,'ADMIN_ACCOUNTS_VIEW')
+    assert.equal(event.rows[0].actor_id,adminId)
+    assert.ok(!JSON.stringify(event.rows).includes(marker))
+    await pool.query("UPDATE admin_sessions SET last_activity_at=now()-interval '16 minutes' WHERE token_hash=$1",[hashSessionToken(token)])
+    assert.equal((await request('/api/v1/admin/accounts',{headers})).status,401)
+    await pool.query('UPDATE admin_sessions SET last_activity_at=now() WHERE token_hash=$1',[hashSessionToken(token)])
+    const failure = mock.method(pool,'connect',async () => { throw new Error('private-database-detail') })
+    try {
+      const response = await request('/api/v1/admin/accounts',{headers})
+      assert.equal(response.status,500)
+      const error = await response.json()
+      assert.equal(error.error.code,'INTERNAL_ERROR')
+      assert.ok(!JSON.stringify(error).includes('private-database-detail'))
+    } finally { failure.mock.restore() }
+    await pool.query("UPDATE admin_sessions SET revoked_at=now() WHERE token_hash=$1",[hashSessionToken(token)])
+    assert.equal((await request('/api/v1/admin/accounts',{headers})).status,401)
+  } finally {
+    await pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])',[ids])
+  }
+})
+
+
+test('account count and items share a read-only repeatable snapshot during concurrent insertion', async () => {
+  const marker = randomUUID()
+  const id = randomUUID()
+  const isolatedPool = new Pool({connectionString: process.env.DATABASE_URL, max:1})
+  const client = await isolatedPool.connect()
+  const query = client.query
+  const observed: string[] = []
+  let inserted = false
+  const interception = mock.method(client, 'query', async (...args: unknown[]) => {
+    const result = await Reflect.apply(query, client, args)
+    const sql = String(args[0])
+    observed.push(sql)
+    if (sql.startsWith('SELECT count(*)::int AS total FROM users')) {
+      await pool.query("INSERT INTO users(id,display_name,email_normalized,password_hash,role) VALUES($1,'Snapshot',$2,'unused','PSYCHOLOGIST')",[id,marker+'@example.test'])
+      inserted = true
+    }
+    return result
+  })
+  client.release()
+  try {
+    const page = await listAccountRows(isolatedPool,marker,20,0)
+    assert.equal(inserted,true)
+    assert.deepEqual(page,{items:[],total:0})
+    assert.ok(observed.includes('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+    interception.mock.restore()
+    assert.equal((await listAccountRows(isolatedPool,marker,20,0)).total,1)
+  } finally {
+    interception.mock.restore()
+    await isolatedPool.end()
+    await pool.query('DELETE FROM users WHERE id=$1',[id])
+  }
 })
