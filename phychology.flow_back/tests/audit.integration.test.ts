@@ -77,19 +77,24 @@ before(async () => {
 })
 
 after(async () => {
-  if (server?.listening) await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
-  await auditService.flush()
-  await auditPool.end()
-  await pool.query('DELETE FROM audit_logs WHERE request_id=ANY($1::uuid[]) OR resource_id=$2', [[...requestIds], adminId || null])
-  if (adminId) {
-    await pool.query('DELETE FROM admin_sessions WHERE admin_id=$1', [adminId])
-    await pool.query('DELETE FROM admin_accounts WHERE id=$1', [adminId])
+  try {
+    if (server?.listening) await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+    await auditService.flush()
+    if (requestIds.size || adminId) await pool.query(
+      "DELETE FROM audit_logs WHERE request_id=ANY($1::uuid[]) OR (actor_type='SYSTEM' AND resource_type='ADMIN' AND resource_id=$2)",
+      [[...requestIds], adminId || null],
+    )
+    if (adminId) {
+      await pool.query('DELETE FROM admin_sessions WHERE admin_id=$1', [adminId])
+      await pool.query('DELETE FROM admin_accounts WHERE id=$1', [adminId])
+    }
+    if (userId) {
+      await pool.query('DELETE FROM auth_sessions WHERE user_id=$1', [userId])
+      await pool.query('DELETE FROM users WHERE id=$1', [userId])
+    }
+  } finally {
+    await Promise.all([auditPool.end(), pool.end()])
   }
-  if (userId) {
-    await pool.query('DELETE FROM auth_sessions WHERE user_id=$1', [userId])
-    await pool.query('DELETE FROM users WHERE id=$1', [userId])
-  }
-  await pool.end()
 })
 
 test('event builder whitelists fields and distinguishes authentication, access and server errors', () => {

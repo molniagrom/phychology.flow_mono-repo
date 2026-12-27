@@ -76,15 +76,17 @@ before(async () => {
 })
 
 after(async () => {
-  if (server?.listening) await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
-  await auditService.flush()
-  await auditPool.end()
-  await pool.query('DELETE FROM audit_logs WHERE request_id = ANY($1::uuid[])', [[...requestIds]])
-  if (createdEmails.size > 0) {
-    await pool.query('DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM users WHERE email_normalized = ANY($1::text[]))', [[...createdEmails]])
-    await pool.query('DELETE FROM users WHERE email_normalized = ANY($1::text[])', [[...createdEmails]])
+  try {
+    if (server?.listening) await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+    await auditService.flush()
+    if (requestIds.size) await pool.query('DELETE FROM audit_logs WHERE request_id = ANY($1::uuid[])', [[...requestIds]])
+    if (createdEmails.size > 0) {
+      await pool.query('DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM users WHERE email_normalized = ANY($1::text[]))', [[...createdEmails]])
+      await pool.query('DELETE FROM users WHERE email_normalized = ANY($1::text[])', [[...createdEmails]])
+    }
+  } finally {
+    await Promise.all([auditPool.end(), pool.end()])
   }
-  await pool.end()
 })
 
 test('health checks PostgreSQL', async () => {

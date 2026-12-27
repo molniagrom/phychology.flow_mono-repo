@@ -12,6 +12,12 @@ Content-Type: application/json
 ### Current administrator (does not extend idle lifetime)
 GET http://localhost:3000/api/v1/admin/auth/me
 
+### Psychologist directory
+GET http://localhost:3000/api/v1/admin/accounts?page=1&limit=20
+
+### Recent account views
+GET http://localhost:3000/api/v1/admin/audit-logs?action=ADMIN_ACCOUNTS_VIEW&page=1&limit=50
+
 ### Logout needs no body or Content-Type; only the admin cookie is cleared
 POST http://localhost:3000/api/v1/admin/auth/logout
 Origin: http://localhost:5173

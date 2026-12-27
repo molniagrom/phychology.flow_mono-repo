@@ -81,21 +81,23 @@ before(async () => {
 })
 
 after(async () => {
-  mock.restoreAll()
-  if (server?.listening) await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()))
-  await auditService.flush()
-  await auditPool.end()
-  await pool.query('DELETE FROM audit_logs WHERE request_id = ANY($1::uuid[])', [[...requestIds]])
-  if (adminId) {
-    await pool.query("DELETE FROM audit_logs WHERE resource_type = 'ADMIN' AND resource_id = $1", [adminId])
-    await pool.query('DELETE FROM admin_sessions WHERE admin_id = $1', [adminId])
-    await pool.query('DELETE FROM admin_accounts WHERE id = $1', [adminId])
+  try {
+    mock.restoreAll()
+    if (server?.listening) await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()))
+    await auditService.flush()
+    if (requestIds.size) await pool.query('DELETE FROM audit_logs WHERE request_id = ANY($1::uuid[])', [[...requestIds]])
+    if (adminId) {
+      await pool.query("DELETE FROM audit_logs WHERE resource_type = 'ADMIN' AND resource_id = $1", [adminId])
+      await pool.query('DELETE FROM admin_sessions WHERE admin_id = $1', [adminId])
+      await pool.query('DELETE FROM admin_accounts WHERE id = $1', [adminId])
+    }
+    if (psychologistId) {
+      await pool.query('DELETE FROM auth_sessions WHERE user_id = $1', [psychologistId])
+      await pool.query('DELETE FROM users WHERE id = $1', [psychologistId])
+    }
+  } finally {
+    await Promise.all([auditPool.end(), pool.end()])
   }
-  if (psychologistId) {
-    await pool.query('DELETE FROM auth_sessions WHERE user_id = $1', [psychologistId])
-    await pool.query('DELETE FROM users WHERE id = $1', [psychologistId])
-  }
-  await pool.end()
 })
 
 test('OpenAPI documents admin routes and every local reference resolves', async () => {
@@ -103,13 +105,14 @@ test('OpenAPI documents admin routes and every local reference resolves', async 
   assert.equal(response.status, 200)
   const doc = await response.json() as {
     paths: Record<string, { get?: { security: unknown }; post?: unknown }>
-    components: { securitySchemes: { PfAdminSession: { name: string } } }
+    components: { securitySchemes: { adminCookie: { name: string } } }
   }
   assert.ok(doc.paths['/api/v1/admin/auth/login'].post)
-  assert.deepEqual(doc.paths['/api/v1/admin/auth/me'].get?.security, [{ PfAdminSession: [] }])
+  assert.deepEqual(doc.paths['/api/v1/admin/auth/me'].get?.security, [{ adminCookie: [] }])
   assert.ok(doc.paths['/api/v1/admin/auth/logout'].post)
-  assert.deepEqual(doc.paths['/api/v1/admin/audit-logs'].get?.security, [{ PfAdminSession: [] }])
-  assert.equal(doc.components.securitySchemes.PfAdminSession.name, 'pf_admin_session')
+  assert.deepEqual(doc.paths['/api/v1/admin/accounts'].get?.security, [{ adminCookie: [] }])
+  assert.deepEqual(doc.paths['/api/v1/admin/audit-logs'].get?.security, [{ adminCookie: [] }])
+  assert.equal(doc.components.securitySchemes.adminCookie.name, 'pf_admin_session')
   function visit(value: unknown) {
     if (!value || typeof value !== 'object') return
     if ('$ref' in value && typeof value.$ref === 'string' && value.$ref.startsWith('#/')) {
@@ -407,6 +410,11 @@ test('admin login limit is independent and does not block me or logout', async (
   assert.equal((await me(activeCookie)).status, 200)
   const psychologist = await request('/api/v1/auth/login', post({ email: psychologistEmail, password }))
   assert.equal(psychologist.status, 200)
+  const both = activeCookie + '; ' + cookieFrom(psychologist, 'pf_session')
+  const signOut = await request('/api/v1/auth/logout', { method: 'POST', headers: { Origin: origin, Cookie: both } })
+  assert.equal(signOut.status, 204)
+  assert.equal((await request('/api/v1/auth/me', { headers: { Cookie: both } })).status, 401)
+  assert.equal((await me(both)).status, 200)
   const logout = await request('/api/v1/admin/auth/logout', { method: 'POST', headers: { Origin: origin, Cookie: activeCookie } })
   assert.equal(logout.status, 204)
   assert.equal((await me(activeCookie)).status, 401)

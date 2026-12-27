@@ -3,7 +3,7 @@
   "info": {
     "title": "phychology.flow API",
     "version": "0.0.0",
-    "description": "Current HTTP contract for psychologist and administrator authentication. Auth responses use Cache-Control: no-store. Every auth POST requires an Origin header exactly matching APP_ORIGIN. Browser clients send Origin and HttpOnly cookies automatically."
+    "description": "Psychologist authentication and administrative API. Responses use Cache-Control: no-store. POST requires the configured Origin. Use the Vite proxy for Swagger UI. Browsers send HttpOnly cookies automatically."
   },
   "servers": [
     {
@@ -20,8 +20,16 @@
       "description": "Psychologist registration and server-side sessions"
     },
     {
-      "name": "Admin authentication",
+      "name": "Admin Auth",
       "description": "Separate administrator identity and server-side sessions; accounts are provisioned by CLI."
+    },
+    {
+      "name": "Admin Accounts",
+      "description": "Psychologist directory"
+    },
+    {
+      "name": "Audit Logs",
+      "description": "Read-only event history"
     }
   ],
   "paths": {
@@ -221,7 +229,7 @@
     "/api/v1/admin/auth/login": {
       "post": {
         "tags": [
-          "Admin authentication"
+          "Admin Auth"
         ],
         "summary": "Sign in an administrator",
         "description": "Verifies only admin_accounts. Unknown email and wrong password return the same error. Email is trimmed and lowercased; password is preserved. Extra fields including role are rejected. Creates a fresh session after rechecking the verified password hash under an account lock. The previous session for the same administrator is revoked atomically when presented. Sets pf_admin_session only after commit. Sessions last at most 8 hours and expire after 15 idle minutes. Requires exact APP_ORIGIN; independent limit of 20 attempts per 15 minutes per IP. Only POST requests matching this route consume its login budget; unrelated methods and subpaths do not.",
@@ -271,14 +279,14 @@
     "/api/v1/admin/auth/me": {
       "get": {
         "tags": [
-          "Admin authentication"
+          "Admin Auth"
         ],
         "summary": "Get the signed-in administrator",
         "description": "Checks only pf_admin_session against admin_sessions. Rejects unknown, malformed, revoked, idle-expired and absolutely expired sessions. Does not update last_activity_at or refresh the cookie. Psychologist sessions do not grant access.",
         "operationId": "getCurrentAdmin",
         "security": [
           {
-            "PfAdminSession": []
+            "adminCookie": []
           }
         ],
         "responses": {
@@ -297,7 +305,7 @@
     "/api/v1/admin/auth/logout": {
       "post": {
         "tags": [
-          "Admin authentication"
+          "Admin Auth"
         ],
         "summary": "Sign out of the presented administrative session",
         "description": "Requires exact APP_ORIGIN. No body or Content-Type is required. Revokes only the presented administrative session and clears pf_admin_session with the same cookie scope. Missing, malformed, unknown or already revoked cookies are allowed. Database failures return 500 without clearing the cookie. Psychologist sessions are unaffected.",
@@ -305,7 +313,7 @@
         "security": [
           {},
           {
-            "PfAdminSession": []
+            "adminCookie": []
           }
         ],
         "responses": {
@@ -317,6 +325,9 @@
               },
               "Set-Cookie": {
                 "$ref": "#/components/headers/ClearedAdminSessionCookie"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
               }
             }
           },
@@ -332,13 +343,13 @@
     "/api/v1/admin/accounts": {
       "get": {
         "tags": [
-          "Admin accounts"
+          "Admin Accounts"
         ],
         "summary": "List psychologist accounts",
         "description": "Requires an active admin session and renews idle activity. Literal case-insensitive name/email search; newest first, then ID descending. Total and items share a database snapshot. Cache-Control: no-store.",
         "security": [
           {
-            "PfAdminSession": []
+            "adminCookie": []
           }
         ],
         "parameters": [
@@ -378,73 +389,62 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "items",
-                    "page",
-                    "limit",
-                    "total"
-                  ],
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": [
-                          "id",
-                          "displayName",
-                          "email",
-                          "role",
-                          "createdAt"
-                        ],
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "format": "uuid"
-                          },
-                          "displayName": {
-                            "type": "string"
-                          },
-                          "email": {
-                            "type": "string",
-                            "format": "email"
-                          },
-                          "role": {
-                            "type": "string",
-                            "enum": [
-                              "PSYCHOLOGIST"
-                            ]
-                          },
-                          "createdAt": {
-                            "type": "string",
-                            "format": "date-time"
-                          }
-                        }
-                      }
-                    },
-                    "page": {
-                      "type": "integer"
-                    },
-                    "limit": {
-                      "type": "integer"
-                    },
-                    "total": {
-                      "type": "integer"
+                  "$ref": "#/components/schemas/AdminAccountPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "22222222-2222-4222-8222-222222222222",
+                      "displayName": "Анна",
+                      "email": "anna@example.test",
+                      "role": "PSYCHOLOGIST",
+                      "createdAt": "2026-12-19T10:00:00Z"
                     }
+                  ],
+                  "page": 1,
+                  "limit": 20,
+                  "total": 1
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "422": {
+            "description": "Invalid, unknown or repeated query parameter or unsafe offset",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_ERROR",
+                    "message": "Проверьте параметры списка"
                   }
                 }
               }
             }
           },
-          "401": {
-            "description": "Missing, expired, revoked or non-admin session"
-          },
-          "422": {
-            "description": "Invalid or repeated query parameters; unsafe offset"
-          },
           "500": {
-            "description": "Internal server error"
+            "$ref": "#/components/responses/InternalError"
           }
         }
       }
@@ -452,13 +452,13 @@
     "/api/v1/admin/audit-logs": {
       "get": {
         "tags": [
-          "Admin audit"
+          "Audit Logs"
         ],
         "summary": "List audit events",
         "description": "Renews admin activity. All filters apply together. UTC from inclusive, to exclusive, from < to. Newest time then ID descending. Use a fixed upper bound while paging. Reads are audited after the response. Cache-Control: no-store.",
         "security": [
           {
-            "PfAdminSession": []
+            "adminCookie": []
           }
         ],
         "parameters": [
@@ -571,147 +571,68 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "items",
-                    "page",
-                    "limit",
-                    "total"
-                  ],
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": [
-                          "id",
-                          "actorType",
-                          "actorId",
-                          "action",
-                          "resourceType",
-                          "resourceId",
-                          "outcome",
-                          "errorCode",
-                          "httpStatus",
-                          "requestId",
-                          "createdAt"
-                        ],
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "format": "uuid"
-                          },
-                          "actorType": {
-                            "type": "string",
-                            "enum": [
-                              "ADMIN",
-                              "PSYCHOLOGIST",
-                              "GUEST",
-                              "SYSTEM"
-                            ]
-                          },
-                          "actorId": {
-                            "type": [
-                              "string",
-                              "null"
-                            ],
-                            "format": "uuid"
-                          },
-                          "action": {
-                            "type": "string",
-                            "enum": [
-                              "PSYCHOLOGIST_REGISTER",
-                              "PSYCHOLOGIST_LOGIN",
-                              "PSYCHOLOGIST_LOGOUT",
-                              "PSYCHOLOGIST_SESSION_CHECK",
-                              "ADMIN_CREATED",
-                              "ADMIN_PASSWORD_RESET",
-                              "ADMIN_LOGIN",
-                              "ADMIN_LOGOUT",
-                              "ADMIN_SESSION_CHECK",
-                              "ADMIN_ACCOUNTS_VIEW",
-                              "ADMIN_AUDIT_VIEW",
-                              "ACCESS_DENIED",
-                              "RATE_LIMITED",
-                              "API_ERROR"
-                            ]
-                          },
-                          "resourceType": {
-                            "enum": [
-                              "ADMIN",
-                              "USER",
-                              null
-                            ]
-                          },
-                          "resourceId": {
-                            "type": [
-                              "string",
-                              "null"
-                            ],
-                            "format": "uuid"
-                          },
-                          "outcome": {
-                            "type": "string",
-                            "enum": [
-                              "SUCCESS",
-                              "FAILURE",
-                              "DENIED"
-                            ]
-                          },
-                          "errorCode": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "httpStatus": {
-                            "type": [
-                              "integer",
-                              "null"
-                            ],
-                            "minimum": 100,
-                            "maximum": 599
-                          },
-                          "requestId": {
-                            "type": "string",
-                            "format": "uuid"
-                          },
-                          "createdAt": {
-                            "type": "string",
-                            "format": "date-time"
-                          }
-                        }
-                      }
-                    },
-                    "page": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 9007199254740991
-                    },
-                    "limit": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 100
-                    },
-                    "total": {
-                      "type": "integer",
-                      "minimum": 0
+                  "$ref": "#/components/schemas/AuditEventPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "33333333-3333-4333-8333-333333333333",
+                      "actorType": "PSYCHOLOGIST",
+                      "actorId": "22222222-2222-4222-8222-222222222222",
+                      "action": "PSYCHOLOGIST_LOGIN",
+                      "resourceType": null,
+                      "resourceId": null,
+                      "outcome": "SUCCESS",
+                      "errorCode": null,
+                      "httpStatus": 200,
+                      "requestId": "44444444-4444-4444-8444-444444444444",
+                      "createdAt": "2026-12-19T10:02:00Z"
                     }
+                  ],
+                  "page": 1,
+                  "limit": 50,
+                  "total": 1
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "422": {
+            "description": "Invalid, unknown or repeated query parameter or unsafe offset",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_ERROR",
+                    "message": "Проверьте параметры журнала"
                   }
                 }
               }
             }
           },
-          "401": {
-            "description": "Active admin session required"
-          },
-          "422": {
-            "description": "Unknown, repeated or invalid parameter, unsafe offset or invalid UTC interval"
-          },
           "500": {
-            "description": "Internal server error"
+            "$ref": "#/components/responses/InternalError"
           }
         }
       }
@@ -725,7 +646,7 @@
         "name": "pf_session",
         "description": "Opaque 64-character hexadecimal session token set by login. The cookie is HttpOnly, SameSite=Lax, Path=/, and Secure in production. Browsers send it automatically."
       },
-      "PfAdminSession": {
+      "adminCookie": {
         "type": "apiKey",
         "in": "cookie",
         "name": "pf_admin_session",
@@ -768,6 +689,13 @@
         "description": "Clears only pf_admin_session using Path=/api/v1/admin and the same base cookie flags, without the login maxAge.",
         "schema": {
           "type": "string"
+        }
+      },
+      "RequestId": {
+        "description": "Server-generated identifier for audit lookup",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
         }
       }
     },
@@ -949,7 +877,19 @@
           }
         }
       },
-      "Admin": {
+      "AdminResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "admin"
+        ],
+        "properties": {
+          "admin": {
+            "$ref": "#/components/schemas/AdminDto"
+          }
+        }
+      },
+      "AdminDto": {
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -979,15 +919,203 @@
           }
         }
       },
-      "AdminResponse": {
+      "AdminAccountDto": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "admin"
+          "id",
+          "displayName",
+          "email",
+          "role",
+          "createdAt"
         ],
         "properties": {
-          "admin": {
-            "$ref": "#/components/schemas/Admin"
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "PSYCHOLOGIST"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminAccountPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminAccountDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "AuditEventDto": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "actorType",
+          "actorId",
+          "action",
+          "resourceType",
+          "resourceId",
+          "outcome",
+          "errorCode",
+          "httpStatus",
+          "requestId",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actorType": {
+            "type": "string",
+            "enum": [
+              "ADMIN",
+              "PSYCHOLOGIST",
+              "GUEST",
+              "SYSTEM"
+            ]
+          },
+          "actorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "PSYCHOLOGIST_REGISTER",
+              "PSYCHOLOGIST_LOGIN",
+              "PSYCHOLOGIST_LOGOUT",
+              "PSYCHOLOGIST_SESSION_CHECK",
+              "ADMIN_CREATED",
+              "ADMIN_PASSWORD_RESET",
+              "ADMIN_LOGIN",
+              "ADMIN_LOGOUT",
+              "ADMIN_SESSION_CHECK",
+              "ADMIN_ACCOUNTS_VIEW",
+              "ADMIN_AUDIT_VIEW",
+              "ACCESS_DENIED",
+              "RATE_LIMITED",
+              "API_ERROR"
+            ]
+          },
+          "resourceType": {
+            "enum": [
+              "ADMIN",
+              "USER",
+              null
+            ]
+          },
+          "resourceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "FAILURE",
+              "DENIED"
+            ]
+          },
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "httpStatus": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 100,
+            "maximum": 599
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AuditEventPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEventDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       }
@@ -1046,6 +1174,9 @@
         "headers": {
           "Cache-Control": {
             "$ref": "#/components/headers/NoStore"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         },
         "content": {
@@ -1067,6 +1198,9 @@
         "headers": {
           "Cache-Control": {
             "$ref": "#/components/headers/NoStore"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         },
         "content": {
@@ -1088,6 +1222,9 @@
         "headers": {
           "Cache-Control": {
             "$ref": "#/components/headers/NoStore"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         },
         "content": {
@@ -1109,6 +1246,9 @@
         "headers": {
           "Cache-Control": {
             "$ref": "#/components/headers/NoStore"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         },
         "content": {
@@ -1172,6 +1312,9 @@
         "headers": {
           "Cache-Control": {
             "$ref": "#/components/headers/NoStore"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         },
         "content": {
@@ -1193,6 +1336,9 @@
         "headers": {
           "Cache-Control": {
             "$ref": "#/components/headers/NoStore"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         },
         "content": {
@@ -1214,6 +1360,9 @@
         "headers": {
           "Cache-Control": {
             "$ref": "#/components/headers/NoStore"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         },
         "content": {
@@ -1241,6 +1390,9 @@
           },
           "Retry-After": {
             "$ref": "#/components/headers/RetryAfter"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         },
         "content": {
@@ -1262,6 +1414,9 @@
         "headers": {
           "Cache-Control": {
             "$ref": "#/components/headers/NoStore"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         },
         "content": {
@@ -1283,12 +1438,23 @@
         "headers": {
           "Cache-Control": {
             "$ref": "#/components/headers/NoStore"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         },
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/AdminResponse"
+            },
+            "example": {
+              "admin": {
+                "id": "11111111-1111-4111-8111-111111111111",
+                "displayName": "Администратор 1",
+                "email": "admin@example.test",
+                "role": "ADMIN"
+              }
             }
           }
         }
@@ -1301,12 +1467,23 @@
           },
           "Set-Cookie": {
             "$ref": "#/components/headers/AdminSessionCookie"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         },
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/AdminResponse"
+            },
+            "example": {
+              "admin": {
+                "id": "11111111-1111-4111-8111-111111111111",
+                "displayName": "Администратор 1",
+                "email": "admin@example.test",
+                "role": "ADMIN"
+              }
             }
           }
         }

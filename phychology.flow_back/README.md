@@ -8,7 +8,18 @@ Expand an operation, click **Try it out**, edit the JSON, then click **Execute**
 
 The raw contract is served at `/api/docs/openapi.json`. Opening the UI directly at http://localhost:3000/api/docs/ works for reading, but auth POSTs from that origin are rejected by the configured Origin protection. The UI uses local npm assets and disables the external Swagger validator. When running compiled code, keep `docs/openapi.json` alongside `dist/` in the API package.
 
-The OpenAPI 3.1 contract for the current API is in [docs/openapi.json](docs/openapi.json). Open it with a Swagger/OpenAPI viewer to browse the five endpoints. It documents the existing routes; changing the document does not change API behavior. Keep it in sync with [docs/auth-api.md](docs/auth-api.md) and the integration tests.
+The OpenAPI 3.1 contract for the current API is in [docs/openapi.json](docs/openapi.json). Open it with a Swagger/OpenAPI viewer to browse health, psychologist authentication and the five administrative endpoints. It documents the existing routes; changing the document does not change API behavior. Keep it in sync with [docs/auth-api.md](docs/auth-api.md) and the integration tests.
+
+### Administrative API handoff (BACK-08)
+
+Use **Admin Auth** with an account created by the local CLI. In Swagger UI at the Vite origin, run the following steps under `/api/v1/admin`.
+
+1. POST `/auth/login` with email and password, then GET `/auth/me`. Both return 200 with the same admin.
+2. GET `/accounts` under **Admin Accounts**. Copy the X-Request-Id response header.
+3. GET `/audit-logs` under **Audit Logs** with that requestId. Retry briefly if the background insert is pending.
+4. POST `/auth/logout` without a body. Handle 204 without decoding JSON. GET `/auth/me` now returns 401.
+
+The OpenAPI security scheme is now named `adminCookie` (previously `PfAdminSession`). The cookie name remains `pf_admin_session`. See [BACK-08 results](../docs/admin-backend/BACK-08-report.md).
 
 The API is a TypeScript/Express modular monolith in this folder. The existing Vite application remains in the sibling `phychology.flow_front` folder. This stage tests the API directly, before adding frontend integration.
 
