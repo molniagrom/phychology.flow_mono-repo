@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import { ApiError, request } from '@/shared/api'
-import { profile, decode } from '@/shared/api/pagination.ts'
+import { profile, decode } from '@/shared/api/validation.ts'
 
 const schema = z.object({ admin: profile.extend({ role: z.literal('ADMIN') }) })
 export type Admin = z.infer<typeof schema>['admin']

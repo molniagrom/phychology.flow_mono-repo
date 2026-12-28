@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Icon } from '@/shared/ui'
 import { ApiError } from '@/shared/api'
 import { errorText, type AdminCopy } from '@/shared/i18n/adminCopy'
-import { loginAdmin, loginSchema, logoutAdmin } from '../api/adminAuth'
+import { loginAdmin, loginSchema } from '../api/adminAuth'
 
 export function AdminLoginForm({ c }: { c: AdminCopy }) {
   const [visible, setVisible] = useState(false)
@@ -42,13 +42,4 @@ export function AdminLoginForm({ c }: { c: AdminCopy }) {
     {login.error && <p role="alert">{errorText(c, login.error)}</p>}
     <button className="ad-primary" disabled={isSubmitting}>{isSubmitting ? c.loading : c.enter}</button>
   </form>
-}
-
-export function AdminLogoutButton({ c }: { c: AdminCopy }) {
-  const client = useQueryClient()
-  const exit = useMutation({ mutationFn: () => logoutAdmin(client), retry: false, networkMode: 'always' })
-  return <>
-    <button disabled={exit.isPending} onClick={() => exit.mutate()}>{exit.isPending ? c.loading : c.exit}</button>
-    {exit.isError && <span role="alert">{c.logoutError}</span>}
-  </>
 }
