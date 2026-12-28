@@ -1,0 +1,40 @@
+/* A local icon transition preserves focus and never covers the interface. */
+.header-tools { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+.header-tools + .navigation { margin-left: var(--space-2); }
+.theme-toggle {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  color: inherit;
+  background: transparent;
+}
+.theme-toggle:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
+.theme-toggle svg {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  transition: transform var(--motion-theme), opacity var(--motion-theme);
+}
+.theme-toggle-sun { opacity: 1; transform: rotate(0) scale(1); }
+.theme-toggle-moon { opacity: 0; transform: rotate(-65deg) scale(.45); }
+.theme-toggle[aria-pressed=true] .theme-toggle-sun { opacity: 0; transform: rotate(65deg) scale(.45); }
+.theme-toggle[aria-pressed=true] .theme-toggle-moon { opacity: 1; transform: rotate(0) scale(1); }
+@media (prefers-reduced-motion: no-preference) {
+  body, .workflow-section, .preview, .auth-card, .auth-form > input,
+  .dashboard, .dashboard-card, .dashboard-metric, .dashboard-topbar, .site-dialog {
+    transition: color var(--motion-theme), background-color var(--motion-theme), border-color var(--motion-theme);
+  }
+}
+@media (max-width: 1200px) {
+  .header-tools + .navigation { margin-left: 0; }
+}
+@media (max-width: 740px) {
+  .dashboard-user .theme-toggle { width: 40px; height: 44px; }
+  .dashboard-user .dashboard-bell { padding-inline: 6px; min-width: 36px; }
+}

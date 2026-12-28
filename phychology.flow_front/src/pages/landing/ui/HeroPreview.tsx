@@ -5,12 +5,11 @@ import { useHeroTilt } from './useHeroTilt'
 
 export function HeroPreview({ copy }: { copy: Copy }) {
   const sideIcons: IconName[] = ['user', 'calendar', 'chart', 'chat']
-  const { movePointer, resetPointer, startIntro, finishIntro } = useHeroTilt()
+  const { movePointer, resetPointer } = useHeroTilt()
 
   return (
     <div className="hero-art" aria-hidden="true" onPointerMove={movePointer} onPointerLeave={resetPointer} onPointerCancel={resetPointer}>
       <Orbit className="hero-orbit" />
-      <div className="hero-sweep" />
       <div className="preview">
         <div className="window-controls"><i /><i /><i /></div>
         <div className="preview-content">
@@ -26,11 +25,7 @@ export function HeroPreview({ copy }: { copy: Copy }) {
           </div>
           <div className="preview-progress">
             <strong>{copy.progress}</strong>
-            <div
-              className="progress-ring"
-              onAnimationStart={startIntro}
-              onAnimationEnd={finishIntro}
-            >
+            <div className="progress-ring">
               <b className="progress-value" />
             </div>
             <div className="preview-bars"><i /><i /><i /><i /><i /></div>

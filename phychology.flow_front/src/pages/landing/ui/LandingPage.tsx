@@ -32,7 +32,7 @@ export function Landing({ site, language }: { site: Site; language: Language }) 
           <section className="shell hero" aria-labelledby="hero-title">
             <div className="hero-copy">
               <p className="hero-badge">{copy.badge}</p>
-              <h1 id="hero-title">{copy.headline.map(line => <span key={line}>{line}</span>)}</h1>
+              <h1 id="hero-title">{copy.headline.map((line, index) => <span key={line}>{line}{index < copy.headline.length - 1 && ' '}</span>)}</h1>
               <p className="hero-intro">{copy.intro}</p>
               <div className="hero-actions">
                 <button className="button button-outline" type="button" onClick={() => open('demo')}><Icon name="play" />{copy.demo}</button>

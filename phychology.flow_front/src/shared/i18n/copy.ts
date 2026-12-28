@@ -1,10 +1,11 @@
 const ru = {
+  darkTheme: 'Тёмная тема', lightTheme: 'Светлая тема',
   tagline: 'Платформа для психологов и их клиентов',
   features: 'Возможности', workflow: 'Как это работает', audience: 'Для кого', pricing: 'Тарифы', about: 'О проекте',
   login: 'Войти', loginTitle: 'Вход', register: 'Зарегистрироваться', registerTitle: 'Регистрация',
   demo: 'Смотреть демо',
   badge: 'Онлайн-платформа для психологов',
-  headline: ['Организуйте работу', 'с клиентами и заданиями', 'в одном сервисе'],
+  headline: ['Организуйте работу', 'с\u00a0клиентами и\u00a0заданиями', 'в\u00a0одном сервисе'],
   intro: 'Каждый клиент — ценен. Чтобы уделить внимание каждому и бережно отслеживать его прогресс, нужны подходящие инструменты.',
   benefits: ['Удобно для вас', 'Просто для клиентов', 'Безопасно и конфиденциально'],
   tasks: 'Задания для клиента', progress: 'Прогресс',
@@ -63,6 +64,7 @@ const ru = {
 }
 
 const en: typeof ru = {
+  darkTheme: 'Dark theme', lightTheme: 'Light theme',
   tagline: 'A platform for psychologists and their clients',
   features: 'Features', workflow: 'How it works', audience: 'Who it’s for', pricing: 'Pricing', about: 'About',
   login: 'Sign in', loginTitle: 'Sign in', register: 'Sign up', registerTitle: 'Create an account',

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Icon } from '@/shared/ui'
+import { Icon, ThemeToggle } from '@/shared/ui'
 import { mark, type Page, type Site } from '@/shared/config'
 
 export function Brand({ to }: { to: string }) {
@@ -16,9 +16,10 @@ export function Header({ page, site, authSubmitting = false }: { page: Page; sit
       <div className="shell header-inner">
         <Brand to={link('/')} />
         {isRegistration && <span className="brand-tagline">{copy.tagline}</span>}
+        <div className="header-tools"><ThemeToggle copy={copy} />
         <button className="menu-toggle" type="button" aria-label={copy.menu} aria-expanded={menuOpen} aria-controls="main-navigation" onClick={() => setMenuOpen(!menuOpen)}>
           <Icon name={menuOpen ? 'close' : 'menu'} />
-        </button>
+        </button></div>
         <nav className={menuOpen ? 'navigation is-open' : 'navigation'} id="main-navigation" aria-label={copy.navigation} onClick={() => setMenuOpen(false)}>
           <Link to={link('/#features')}>{copy.features}</Link>
           {!isRegistration && <Link to={link('/#workflow')}>{copy.workflow}</Link>}

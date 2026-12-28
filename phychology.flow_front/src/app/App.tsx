@@ -4,6 +4,7 @@ import { type Panel, type Site } from '@/shared/config'
 import { AppRoutes } from './routes'
 import { useSiteLocale } from './useSiteLocale'
 import './styles/App.css'
+import './styles/theme.css'
 
 export default function App() {
   const [panel, setPanel] = useState<Panel | null>(null)

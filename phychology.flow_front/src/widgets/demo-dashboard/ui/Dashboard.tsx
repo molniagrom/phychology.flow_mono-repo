@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { translations, type Language } from '@/shared/i18n'
 import { dashboardCopy } from '../model/dashboardCopy'
-import { Icon, type IconName } from '@/shared/ui'
+import { Icon, ThemeToggle, type IconName } from '@/shared/ui'
 import '../styles/Dashboard.css'
 import '../styles/DashboardWorkspace.css'
 import { useTherapy } from '../model/useTherapy'
@@ -65,7 +65,12 @@ export function Dashboard({ language, brand, mark, tab, dashboardTabLink, userNa
 
   const soon = language === 'ru' ? 'Скоро' : 'Soon'
   const navigate = (next: DashboardTab) => routerNavigate(dashboardTabLink(next))
-  const listProps = data ? { data, language, query, edit: setEditor } : null
+  function openEditor(next: Editor) {
+    setSaved('')
+    setEditor(next)
+  }
+
+  const listProps = data ? { data, language, query, edit: openEditor } : null
   const taskProps = listProps ? { ...listProps, busy, toggle: (task: Task) => { void mutate(() => service.toggleTask(task.id)) } } : null
 
   return (
@@ -91,6 +96,7 @@ export function Dashboard({ language, brand, mark, tab, dashboardTabLink, userNa
           <kbd>Ctrl + K</kbd>
         </div>
         <div className="dashboard-user">
+          <ThemeToggle copy={translations[language]} />
           <button className="icon-button dashboard-bell" type="button" aria-label={copy.notifications} onClick={() => showNotice(copy.notifications)}><Icon name="bell" /></button>
           <details className="dashboard-profile">
             <summary aria-label={userName}>
@@ -106,14 +112,14 @@ export function Dashboard({ language, brand, mark, tab, dashboardTabLink, userNa
 
       <main className="dashboard-main">
         <p className="dashboard-feedback" role="status">{copy.demoDataNotice}</p>
-        {saved && <p className="dashboard-feedback" role="status">{saved}</p>}
-        {loading && <p role="status">{more.loading}…</p>}
+        {saved && <p className="save-confirmation" role="status">{saved}</p>}
+        {loading && <p className="loading-status" role="status">{more.loading}…</p>}
         {error && !editor && <p role="alert">{more.error} <button className="text-button" onClick={() => void reload()}>{more.retry}</button></p>}
         {tab === 'home' && <>
 
         <div className="dashboard-welcome">
-          <div><h1>{translations[language].authGreeting} {userName} <span aria-hidden="true">👋</span></h1><p>{copy.summary}</p></div>
-          <button className="button button-gold" type="button" disabled={!data} onClick={() => setEditor({ kind: 'client' })}><Icon name="plus" />{copy.addClient}</button>
+          <div><h1>{translations[language].authGreeting} {userName}</h1><p>{copy.summary}</p></div>
+          <button className="button button-gold" type="button" disabled={!data} onClick={() => openEditor({ kind: 'client' })}><Icon name="plus" />{copy.addClient}</button>
         </div>
 
         <ul className="dashboard-metrics">
@@ -150,7 +156,7 @@ export function Dashboard({ language, brand, mark, tab, dashboardTabLink, userNa
           <section className="dashboard-card dashboard-quick" aria-labelledby="dashboard-quick">
             <h2 id="dashboard-quick">{copy.quickActions}</h2>
             <div className="dashboard-quick-grid">
-              {copy.actions.map((action, index) => <button key={action} className={`dashboard-tile ${index === 0 ? 'gold' : 'blue'}`} type="button" disabled={index === 1 || !data} onClick={() => index === 0 ? setEditor({ kind: 'task' }) : index === 3 ? navigate('analytics') : showNotice(action)}><Icon name={quickIcons[index]} /><span>{action}</span></button>)}
+              {copy.actions.map((action, index) => <button key={action} className={`dashboard-tile ${index === 0 ? 'gold' : 'blue'}`} type="button" disabled={index === 1 || !data} onClick={() => index === 0 ? openEditor({ kind: 'task' }) : index === 3 ? navigate('analytics') : showNotice(action)}><Icon name={quickIcons[index]} /><span>{action}</span></button>)}
             </div>
           </section>
           <section className="dashboard-promo" aria-labelledby="dashboard-promo">
@@ -159,7 +165,7 @@ export function Dashboard({ language, brand, mark, tab, dashboardTabLink, userNa
           </section>
         </div>
         </>}
-        {tab !== 'home' && <div className="dashboard-welcome"><div><h1>{tab === 'clients' ? copy.clients : tab === 'tasks' ? copy.assignments : copy.analytics}</h1><p>{tab === 'analytics' ? more.period : copy.summary}</p></div>{tab !== 'analytics' && <button className="button button-gold" disabled={!data} onClick={() => setEditor({ kind: tab === 'clients' ? 'client' : 'task' })}><Icon name="plus" />{tab === 'clients' ? copy.addClient : more.newTask}</button>}</div>}
+        {tab !== 'home' && <div className="dashboard-welcome"><div><h1>{tab === 'clients' ? copy.clients : tab === 'tasks' ? copy.assignments : copy.analytics}</h1><p>{tab === 'analytics' ? more.period : copy.summary}</p></div>{tab !== 'analytics' && <button className="button button-gold" disabled={!data} onClick={() => openEditor({ kind: tab === 'clients' ? 'client' : 'task' })}><Icon name="plus" />{tab === 'clients' ? copy.addClient : more.newTask}</button>}</div>}
         {tab === 'clients' && listProps && <section className="dashboard-card dashboard-list-card"><DashboardClients {...listProps} /></section>}
         {tab === 'tasks' && taskProps && <>{(['today', 'tomorrow'] as const).map(day => <section className="dashboard-card dashboard-list-card" key={day}><h2>{day === 'today' ? more.today : more.tomorrow}</h2><DashboardTasks {...taskProps} day={day}/></section>)}</>}
         {tab === 'analytics' && data && <DashboardAnalytics data={data} language={language} />}

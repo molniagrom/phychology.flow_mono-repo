@@ -23,7 +23,7 @@ export function EditorForm({ editor, data, copy, busy, save, remove }: { editor:
     if (!(isClient ? name : title).trim()) { setInvalid(true); return }
     void save({ name, session, title, clientId, day })
   }
-  return <form onSubmit={submit} className="mobile-form">
+  return <form onSubmit={submit} className="mobile-form" aria-busy={busy}>
     {isClient ? <><label>{copy.name}<input autoFocus required maxLength={60} value={name} onChange={e => { setName(e.target.value); setInvalid(false) }} aria-invalid={invalid} /></label><label>{copy.session}<input type="date" max="9999-12-31" value={session} onChange={e => setSession(e.target.value)} /></label></> : <><label>{copy.title}<input autoFocus required maxLength={100} value={title} onChange={e => { setTitle(e.target.value); setInvalid(false) }} aria-invalid={invalid} /></label><label>{copy.client}<select required value={clientId} onChange={e => setClientId(e.target.value)}>{data.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>{copy.day}<select value={day} onChange={e => setDay(e.target.value as Task['day'])}><option value="today">{copy.today}</option><option value="tomorrow">{copy.tomorrow}</option></select></label>{!data.clients.length && <p>{copy.noClients}</p>}</>}
     {invalid && <p role="alert">{copy.required}</p>}
     <button className="mobile-primary" disabled={busy || (!isClient && !data.clients.length)}>{busy ? copy.saving : copy.save}</button>
