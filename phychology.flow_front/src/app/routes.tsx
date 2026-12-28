@@ -1,11 +1,19 @@
-import { useEffect, type ReactNode } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { AuthPage } from '@/pages/auth'
+import { adminCopy } from '@/shared/i18n/adminCopy'
+import { adminPaths } from '@/shared/config/adminPaths'
 import { Landing } from '@/pages/landing'
 import { ProtectedWorkspace } from '@/pages/workspace'
 import { dashboardPath, type Site } from '@/shared/config'
 import type { Language } from '@/shared/i18n'
 import { dashboardTabFromHash, dashboardTabPath, type DashboardTab } from '@/widgets/demo-dashboard/model/dashboardNavigation'
+
+const AdminAccountsPage = lazy(() => import('@/pages/admin-accounts').then(m => ({ default: m.AdminAccountsPage })))
+const AdminGuard = lazy(() => import('./AdminGuard').then(m => ({ default: m.AdminGuard })))
+const AdminLayout = lazy(() => import('@/widgets/admin-layout').then(m => ({ default: m.AdminLayout })))
+const AdminLoginPage = lazy(() => import('@/pages/admin-login').then(m => ({ default: m.AdminLoginPage })))
+const AdminAuditPage = lazy(() => import('@/pages/admin-audit').then(m => ({ default: m.AdminAuditPage })))
 
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   useEffect(() => {
@@ -17,9 +25,22 @@ function Screen({ title, children }: { title: string; children: ReactNode }) {
 
 export function AppRoutes({ site, language }: { site: Site; language: Language }) {
   const { copy } = site
+  const c = adminCopy[language]
 
   return (
     <Routes>
+      <Route path={adminPaths.login} element={<Suspense fallback={<p role="status">{c.loading}</p>}><Outlet /></Suspense>}>
+        <Route element={<AdminGuard login site={site} c={c} />}>
+          <Route index element={<Screen title={c.login}><AdminLoginPage site={site} c={c} /></Screen>} />
+        </Route>
+        <Route element={<AdminGuard site={site} c={c} />}>
+          <Route element={<AdminLayout site={site} c={c} />}>
+            <Route path={adminPaths.accounts} element={<Screen title={c.accounts}><AdminAccountsPage site={site} language={language} /></Screen>} />
+            <Route path={adminPaths.logs} element={<Screen title={c.logs}><AdminAuditPage language={language} /></Screen>} />
+          </Route>
+        </Route>
+        <Route path="*" element={<Navigate replace to={site.link(adminPaths.login)} />} />
+      </Route>
       <Route path="/" element={<Screen title={copy.badge}><Landing site={site} language={language} /></Screen>} />
       <Route path="/login" element={<Screen title={copy.loginTitle}><AuthPage page="login" site={site} /></Screen>} />
       <Route path="/register" element={<Screen title={copy.registerTitle}><AuthPage page="register" site={site} /></Screen>} />

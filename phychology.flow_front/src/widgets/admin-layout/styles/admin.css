@@ -1,0 +1,132 @@
+.admin-login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: radial-gradient(ellipse at top, #254559, var(--navy) 70%);
+}
+.admin-login section {
+  background: var(--paper);
+  border-radius: var(--radius-panel);
+  padding: clamp(22px, 5vw, 44px);
+  width: min(100%, 460px);
+  box-shadow: var(--lift);
+  border-top: 4px solid var(--gold);
+}
+.admin-login > :is(p,div) { color: var(--ivory); }
+.admin-login .brand { justify-content: center; }
+.admin-login h1 { font-size: 1.55rem; margin: 28px 0; text-align: center; }
+.admin-login form { display: grid; gap: 8px; }
+.admin-login small { min-height: 12px; }
+.ad-password { position: relative; }
+.admin-login .ad-password input { padding-right: 48px; }
+.admin-login .ad-password button { position: absolute; right: 2px; top: 2px; border: 0; background: transparent; font-size: 20px; }
+:is(.admin-login,.admin-shell) :is(input,select,button) {
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: var(--radius-control);
+  min-height: 42px;
+  padding: 9px 12px;
+  max-width: 100%;
+  min-width: 0;
+}
+:is(.admin-login,.admin-shell) :is(input,select) { width: 100%; min-height: 46px; }
+:is(.admin-login,.admin-shell) button { font-weight: 550; font-size: .9rem; }
+:is(.admin-login,.admin-shell) button:hover:enabled { background: var(--wash); }
+:is(.admin-login,.admin-shell) button.ad-primary { background: var(--gold); color: var(--navy); border-color: transparent; }
+:is(.admin-login,.admin-shell) button.ad-primary:hover:enabled { background: #ffda90; }
+:is(.admin-login,.admin-shell) button:disabled { opacity: .6; }
+.admin-shell {
+  display: grid;
+  grid-template: auto 1fr / 225px minmax(0,1fr);
+  min-height: 100dvh;
+  overflow-wrap: anywhere;
+}
+.admin-shell header {
+  grid-column: 1/-1;
+  background: var(--navy);
+  color: var(--ivory);
+  display: flex;
+  gap: 16px;
+  padding: 14px 24px;
+  align-items: center;
+  flex-wrap: wrap;
+  --accent-ink: var(--gold);
+}
+.admin-shell header strong { max-width: 42%; font-weight: 500; }
+.admin-shell header [role=alert] { color: #ffbac1; }
+.admin-shell header button { background: transparent; color: inherit; border-color: var(--inverse-muted); }
+.admin-shell header button:hover:enabled { background: var(--inverse-line); }
+.ad-brand { display: flex; align-items: center; gap: 10px; font: 550 1.15rem var(--display); margin-right: auto; }
+.ad-brand img { width: 42px; }
+.admin-shell nav { padding: 28px 12px; background: var(--paper); border-right: 1px solid var(--line); }
+.admin-shell nav a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  padding: 14px;
+  border-radius: var(--radius-control);
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+.admin-shell nav a:hover { background: var(--wash); }
+.admin-shell nav a.active { background: var(--navy); color: var(--gold); }
+.admin-shell .ad-menu { display: none; }
+.admin-shell main { padding: clamp(18px,3vw,48px); min-width: 0; }
+.admin-shell h1 { font-size: clamp(1.6rem,3vw,2.15rem); }
+.admin-shell h2 { font-size: 1.5rem; }
+.ad-heading,.ad-summary,.ad-actions,.ad-pager { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.ad-heading,.ad-summary { justify-content: space-between; margin-bottom: 20px; }
+.ad-heading span,.ad-summary span,.admin-shell small { color: var(--muted); }
+.ad-filters,.ad-card,.ad-table,.ad-state { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-panel); margin-top: 18px; box-shadow: var(--shadow); }
+.ad-filters { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; align-items: end; padding: 20px; margin-bottom: 18px; }
+.ad-filters label { display: grid; min-width: 0; gap: 6px; font-size: .9rem; }
+.ad-filters .ad-actions { gap: 6px; }
+.ad-filters button { padding-inline: 9px; min-height: 46px; }
+.ad-table { overflow: hidden; }
+.admin-shell table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+.admin-shell :is(td,th) { padding: 15px 12px; text-align: left; }
+.admin-shell th { font-weight: 500; background: var(--wash); color: var(--muted); }
+.admin-shell td { border-top: 1px solid var(--line); max-width: 22vw; }
+.admin-shell td:last-child { width: 1%; white-space: nowrap; }
+.admin-shell td .ad-actions { min-width: 125px; white-space: normal; }
+.admin-shell .ad-actions a { color: var(--accent-ink); font-weight: 550; }
+.admin-shell :is(td,dd) button { font-size: .84rem; min-height: 36px; padding: 7px 10px; }
+.ad-state { padding: 40px 16px; text-align: center; }
+.ad-pager { justify-content: center; margin-top: 24px; }
+.ad-result { display: inline-block; background: color-mix(in srgb,currentColor 10%, transparent); border-radius: 20px; padding: 5px 10px; font-size: .85rem; font-weight: 550; }
+.ad-result.SUCCESS { color: var(--success); }
+.ad-result.FAILURE { color: var(--error); }
+.ad-result.DENIED { color: light-dark(#994400,#ffc689); }
+.admin-shell dialog { color: var(--ink); background: var(--paper); border: none; border-radius: 12px; padding: 24px; width: min(580px,94vw); }
+.admin-shell dialog::backdrop { background: #061727a8; }
+.admin-shell dl > div { display: grid; grid-template-columns: 32% 1fr; gap: 12px; padding: 10px 0; }
+.admin-shell dl > div + div { border-top: 1px solid var(--line); }
+.admin-shell dt { color: var(--muted); }
+.admin-shell dd { margin: 0; min-width: 0; }
+.ad-card { padding: 8px 16px; }
+[hidden] .admin-shell dialog { display: none; }
+@media(max-width: 1240px) {
+  .ad-filters { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .admin-shell { grid-template-columns: 200px minmax(0,1fr); }
+}
+@media(max-width: 960px) {
+  .admin-shell { display: block; }
+  .admin-shell .ad-menu { display: inline-flex; align-items: center; }
+  .admin-shell nav { display: none; padding: 8px; }
+  .admin-shell nav.ad-open { display: block; }
+  .ad-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .admin-shell header { gap: 10px; padding: 12px; }
+}
+@media(max-width: 600px) {
+  .admin-shell header strong { order: 3; max-width: 100%; width: 100%; font-size: .9rem; }
+  .ad-brand { font-size: 0; gap: 0; }
+  .ad-filters { grid-template-columns: minmax(0,1fr); padding: 14px; }
+  .admin-shell :is(td,dd) button { min-height: 44px; }
+  .admin-shell dialog { padding: 16px; }
+  .admin-shell dl > div { grid-template-columns: minmax(0,1fr); gap: 4px; }
+  .admin-shell dt { font-size: .82rem; }
+  .admin-shell dd { font-size: .96rem; }
+}

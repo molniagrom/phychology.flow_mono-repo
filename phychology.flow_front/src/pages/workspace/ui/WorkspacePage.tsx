@@ -16,8 +16,8 @@ export function ProtectedWorkspace({ site, language, tab }: { site: Site; langua
     mutationFn: logoutPsychologist,
     retry: false,
     onSuccess: async () => {
-      await queryClient.cancelQueries()
-      queryClient.clear()
+      await queryClient.cancelQueries({ queryKey: SESSION_KEY })
+      queryClient.removeQueries({ queryKey: SESSION_KEY })
       queryClient.setQueryData(SESSION_KEY, null)
       resetMockTherapy()
       navigate(site.link('/login'), { replace: true })
