@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { getPage } from '@/shared/api/pagination.ts'
-import { actions, actors, outcomes } from '@/shared/config/audit.ts'
+import { getPage } from '../../shared/api/pagination.ts'
+import { actions, actors, outcomes } from '../../shared/config/audit.ts'
 
 const event = z.object({
   id: z.uuid(), actorType: z.enum(actors), actorId: z.uuid().nullable(),

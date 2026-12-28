@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { QueryClient } from '@tanstack/react-query'
-import { request, ProtocolError } from '@/shared/api'
-import { decodeAdmin, replaceAdmin } from '@/entities/admin-session'
+import { request, ProtocolError } from '../../../shared/api/http.ts'
+import { decodeAdmin, replaceAdmin } from '../../../entities/admin-session/index.ts'
 
 export const loginSchema = z.object({ email: z.string().trim().max(254).pipe(z.email()), password: z.string().min(1).max(128) })
 function publish() {
