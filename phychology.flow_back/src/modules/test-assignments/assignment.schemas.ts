@@ -28,7 +28,7 @@ const source=z.discriminatedUnion('kind',[
   z.strictObject({kind:z.literal('BUILT_IN'),versionId:assignmentId,resultVisibility:z.enum(['FULL','AFTER_REVIEW','SCORES_ONLY'])}),
   z.strictObject({kind:z.literal('EXTERNAL'),title:text(200).trim().min(1),
     url:z.string().max(2048).refine(value=>externalHttpsUrl(value)!==null).transform(value=>externalHttpsUrl(value)!),
-    sourceNote:text(500).default(''),
+    sourceNote:text(500).default(''),methodVersionId:assignmentId.optional(),
   }),
 ])
 export const assignmentCreate=z.strictObject({clientRequestId:assignmentId,schedule,source}).refine(value=>value.source.kind==='BUILT_IN'||value.schedule.mode==='single')

@@ -23,7 +23,9 @@ import {createClientAttemptRouter,createPsychAttemptRouter,type AttemptTransacti
 
 import {createPsychHistoryRouter,createClientHistoryRouter,type HistoryTransactionRunner} from './modules/test-history/history.routes.js'
 
-export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner, runClientIdentityTransaction?: ClientIdentityTransactionRunner, runAssignmentTransaction?: AssignmentTransactionRunner, runAttemptTransaction?: AttemptTransactionRunner, runHistoryTransaction?: HistoryTransactionRunner) {
+import {createExternalMethodRouter,createPsychExternalResultRouter,createClientExternalResultRouter,type ExternalTransactionRunner} from './modules/external-results/external.routes.js'
+
+export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner, runClientIdentityTransaction?: ClientIdentityTransactionRunner, runAssignmentTransaction?: AssignmentTransactionRunner, runAttemptTransaction?: AttemptTransactionRunner, runHistoryTransaction?: HistoryTransactionRunner, runExternalTransaction?: ExternalTransactionRunner) {
   const app = express()
   app.disable('x-powered-by')
   app.use((_req, res, next) => {
@@ -101,6 +103,9 @@ export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, ru
   app.use('/api/v1/client/memberships/:membershipId/assignments/:assignmentId/attempt',createClientAttemptRouter(runAttemptTransaction))
   app.use('/api/v1/psychologist/client-cards/:cardId/results',createPsychHistoryRouter(runHistoryTransaction))
   app.use('/api/v1/client/memberships/:membershipId/results',createClientHistoryRouter(runHistoryTransaction))
+  app.use('/api/v1/psychologist/external-methods',createExternalMethodRouter(runExternalTransaction))
+  app.use('/api/v1/psychologist/client-cards/:cardId/assignments/:assignmentId/external-result',createPsychExternalResultRouter(runExternalTransaction))
+  app.use('/api/v1/client/memberships/:membershipId/assignments/:assignmentId/external-result',createClientExternalResultRouter(runExternalTransaction))
   app.use('/api/v1/psychologist/client-cards/:cardId/assignments',createPsychAssignmentRouter(runAssignmentTransaction))
   app.use('/api/v1/client/memberships/:membershipId/assignments',createClientAssignmentRouter(runAssignmentTransaction))
   app.use('/api/v1/psychologist/client-cards', createClientCardRouter(runCardTransaction))

@@ -210,6 +210,7 @@ test('real concurrent request replay serializes on linked card without duplicate
       const next=await import(path) as {up(pgm:{sql(s:string):void}):void}
       sql='';next.up({sql(s){sql=s}});assert.ok(sql);await a.query(sql)
     }
+    await a.query('ALTER TABLE client_test_assignments ADD COLUMN external_method_version_id uuid; CREATE TABLE client_external_results(assignment_id uuid PRIMARY KEY)')
     const actor=randomUUID(),card=randomUUID(),version=randomUUID(),stage=randomUUID(),invite=randomUUID()
     await a.query('INSERT INTO users VALUES($1)',[actor])
     await a.query('INSERT INTO protocol_stages VALUES($1,$2)',[version,stage])
@@ -243,7 +244,7 @@ test('real concurrent request replay serializes on linked card without duplicate
     if(created){
       assert.match(name,/^assignment_race_[a-f0-9]{32}$/)
       const tables=(await a.query('SELECT tablename FROM pg_tables WHERE schemaname=$1',[name])).rows.map(r=>r.tablename)
-      assert.ok(tables.every(t=>['users','protocol_stages','client_cards','client_invitations','client_memberships','test_templates','test_template_versions','client_test_assignments','client_test_occurrences','client_test_attempts','client_test_occurrence_decisions'].includes(t)))
+      assert.ok(tables.every(t=>['users','protocol_stages','client_cards','client_invitations','client_memberships','test_templates','test_template_versions','client_test_assignments','client_test_occurrences','client_test_attempts','client_test_occurrence_decisions','client_external_results'].includes(t)))
       await a.query('DROP SCHEMA "'+name+'" CASCADE')
       assert.equal((await a.query('SELECT to_regnamespace($1) schema',[name])).rows[0].schema,null)
     }

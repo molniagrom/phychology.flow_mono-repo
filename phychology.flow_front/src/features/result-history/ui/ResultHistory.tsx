@@ -31,9 +31,9 @@ export function ResultHistory({scope,language,verified,close,accessBoundary}:{sc
       <tbody>{data.items.map(row=><tr key={row.source+':'+row.recordId}>
        <td><time dateTime={row.date}>{row.date}</time></td>
        <td>{row.protocol.title}<p>{copy.stage}: {row.stage.title}</p></td>
-       <td>{row.test.title}<p>{copy.version} {row.test.versionNumber} · {row.source==='BUILT_IN'?copy.occurrence+' '+row.slotNo:copy.manualSource}</p></td>
+       <td>{row.test.title}<p>{copy.version} {row.test.versionNumber} · {row.source==='BUILT_IN'?copy.occurrence+' '+row.slotNo:row.source==='EXTERNAL_ASSIGNMENT'?copy.externalSource+' · '+copy.occurrence+' 1':copy.manualSource}</p></td>
        <td>{row.result.status==='UNSCORED'?copy.unscored:<>
-        <ul className="result-history-scores">{row.result.scales.map((scale,index)=><li key={scale.scaleId}>{copy.scale} {index+1} · {scale.aggregation==='SUM'?copy.sum:copy.percent}: <strong>{scale.status==='COMPLETE'?scale.value:copy.incomplete}</strong> <button type="button" className="button button-outline" onClick={()=>setSelection({versionId:row.test.versionId,scaleId:scale.scaleId,scaleNumber:index+1,title:row.test.title,versionNumber:row.test.versionNumber,aggregation:scale.aggregation})} aria-label={copy.showTrend+': '+row.test.title+' '+copy.version+' '+row.test.versionNumber+' '+copy.scale+' '+(index+1)}>{copy.showTrend}</button></li>)}</ul>
+        <ul className="result-history-scores">{row.result.scales.map((scale,index)=><li key={scale.scaleId}>{scale.aggregation==='MANUAL'&&'label' in scale?scale.label:copy.scale+' '+(index+1)+' · '+(scale.aggregation==='SUM'?copy.sum:copy.percent)}: <strong>{scale.status==='COMPLETE'?scale.value:copy.incomplete}</strong> <button type="button" className="button button-outline" onClick={()=>setSelection({versionId:row.test.versionId,scaleId:scale.scaleId,scaleNumber:index+1,title:row.test.title,versionNumber:row.test.versionNumber,aggregation:scale.aggregation,...('label' in scale?{label:scale.label}:{})})} aria-label={copy.showTrend+': '+row.test.title+' '+copy.version+' '+row.test.versionNumber+' '+copy.scale+' '+(index+1)}>{copy.showTrend}</button></li>)}</ul>
         {'visibility' in row.result&&'released' in row.result&&<p>{row.result.visibility==='SCORES_ONLY'?copy.scoresOnly:row.result.visibility==='CLIENT_VISIBLE'?copy.clientVisible:row.result.released?copy.released:row.result.visibility==='OWNER_ONLY'?copy.ownerOnly:copy.awaiting}</p>}
         {scope.role==='PSYCHOLOGIST'&&row.source==='MANUAL_HISTORY'&&'visibility' in row.result&&'released' in row.result&&row.result.visibility==='OWNER_ONLY'&&!row.result.released&&<HistoricalRelease key={row.source+':'+row.recordId} scope={scope} recordId={row.recordId} language={language} refresh={()=>{setSelection(null);retry()}} accessBoundary={accessBoundary}/>}
        </>}</td>
@@ -41,7 +41,7 @@ export function ResultHistory({scope,language,verified,close,accessBoundary}:{sc
       </tr>)}</tbody>
      </table>
     </div></>}
-   {selection&&<ResultTrend key={selection.versionId+':'+selection.scaleId} scope={scope} selection={selection} language={language} close={()=>{setSelection(null);heading.current?.focus()}} accessBoundary={accessBoundary}/>}
+   {selection&&<ResultTrend key={selection.aggregation+':'+selection.versionId+':'+selection.scaleId} scope={scope} selection={selection} language={language} close={()=>{setSelection(null);heading.current?.focus()}} accessBoundary={accessBoundary}/>}
    <div className="result-history-pagination" role="group" aria-label={copy.page}><button type="button" className="button button-outline" disabled={page<=1} onClick={()=>{setSelection(null);change(page-1)}}>{copy.previous}</button><span>{copy.page} {page} / {last}</span><button type="button" className="button button-outline" disabled={page>=last} onClick={()=>{setSelection(null);change(page+1)}}>{copy.next}</button></div>
   </>}
  </section>

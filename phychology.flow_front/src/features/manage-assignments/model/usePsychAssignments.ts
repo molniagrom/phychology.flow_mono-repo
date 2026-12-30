@@ -23,6 +23,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  const [previousVerified,setPreviousVerified]=useState(verified)
  const [notice,setNotice]=useState(false),[outcome,setOutcome]=useState<Outcome|null>(null),[attempt,setAttempt]=useState<AssignmentInput|null>(null),[checked,setChecked]=useState(false)
  const [kind,setKind]=useState<''|'BUILT_IN'|'EXTERNAL'>(''),[sourcePage,setSourcePage]=useState(1),[versionId,setVersionId]=useState(''),[visibility,setVisibility]=useState<''|ResultVisibility>('')
+ const [methodVersionId,setMethodVersionId]=useState(''),[methodEditing,setMethodEditing]=useState(false)
  const [title,setTitle]=useState(''),[url,setUrl]=useState(''),[sourceNote,setSourceNote]=useState('')
  const [firstDate,setFirstDate]=useState(''),[zone,setZone]=useState(''),[early,setEarly]=useState('0')
  const [total,setTotal]=useState('1'),[mode,setMode]=useState<''|'calendar'|'afterCompletion'>(''),[interval,setInterval]=useState(''),[missedPolicy,setMissedPolicy]=useState<''|'continue'|'pause'>('')
@@ -40,7 +41,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  const catalog=verified&&documentReady&&!boundary&&sources.isSuccess&&!sources.isFetching?sources.data:undefined
  const selectedVersion=catalog?.kind==='BUILT_IN'?catalog.items.find(item=>item.versionId===versionId):undefined
  const data=ready?query.data:undefined
- if(submittedSelection&&data&&!data.items.some(item=>item.id===submittedSelection&&item.source.kind==='BUILT_IN'))setSubmittedSelection(null)
+ if(submittedSelection&&data&&!data.items.some(item=>item.id===submittedSelection&&(item.source.kind==='BUILT_IN'||!!item.source.methodVersionId)))setSubmittedSelection(null)
  useLayoutEffect(()=>{live.current=ready;return()=>{live.current=false}},[ready])
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;write.current?.abort();write.current=null}},[])
  // A departing/hidden document or session verification retires in-flight callbacks.
@@ -73,18 +74,18 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  },[boundary,accessBoundary])
  function canAct(){return mounted.current&&live.current&&client.getQueryState(SESSION_KEY)?.fetchStatus==='idle'&&client.getQueryData<SessionUser|null>(SESSION_KEY)?.id===actorId&&client.isMutating({mutationKey:PSYCHOLOGIST_LOGOUT_KEY,exact:true})===0}
  function reset(){
-  setKind('');setSourcePage(1);setVersionId('');setVisibility('');setTitle('');setUrl('');setSourceNote('');setFirstDate('');setZone('');setEarly('0');setTotal('1');setMode('');setInterval('');setMissedPolicy('');setRequestId(crypto.randomUUID());setAttempt(null);setOutcome(null);setChecked(false)
+  setKind('');setSourcePage(1);setVersionId('');setVisibility('');setTitle('');setUrl('');setSourceNote('');setMethodVersionId('');setMethodEditing(false);setFirstDate('');setZone('');setEarly('0');setTotal('1');setMode('');setInterval('');setMissedPolicy('');setRequestId(crypto.randomUUID());setAttempt(null);setOutcome(null);setChecked(false)
  }
  function openEditor(){setSubmittedSelection(null);reset();setNotice(false);setEditor(true)}
  function cancelEditor(){reset();setEditor(false)}
  const uncertain=outcome==='uncertain'
  const fieldsDisabled=busy||uncertain||!ready
  async function submit(){
-  if(lock.current||!canAct()||uncertain&&(!checked||!attempt))return
+  if(lock.current||!canAct()||methodEditing&&!uncertain||uncertain&&(!checked||!attempt))return
   if(!uncertain&&kind==='BUILT_IN'&&!availableVisibility(selectedVersion?.kind,visibility)){setOutcome('invalid');return}
   const scheduleBase={firstDate,timeZone:zone,earlyOpeningDays:early===''?-1:Number(early),total:kind==='EXTERNAL'?1:(total===''?0:Number(total))}
   const schedule=scheduleBase.total===1?{...scheduleBase,mode:'single'}:mode==='calendar'?{...scheduleBase,mode,intervalDays:interval===''?0:Number(interval),missedPolicy}:{...scheduleBase,mode,intervalDays:interval===''?0:Number(interval)}
-  const candidate=uncertain&&attempt?attempt:{clientRequestId:requestId,schedule,source:kind==='BUILT_IN'?{kind,versionId,resultVisibility:visibility}:kind==='EXTERNAL'?{kind,title,url,sourceNote}:null}
+  const candidate=uncertain&&attempt?attempt:{clientRequestId:requestId,schedule,source:kind==='BUILT_IN'?{kind,versionId,resultVisibility:visibility}:kind==='EXTERNAL'?{kind,title,url,sourceNote,...(methodVersionId?{methodVersionId}:{})}:null}
   const parsed=assignmentInputSchema.safeParse(candidate)
   if(!parsed.success){setOutcome('invalid');return}
   const input=parsed.data
@@ -115,20 +116,20 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  }
  const detected=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone}catch{return 'UTC'}})()
  const availableZones=[...new Set(['UTC',detected,'Europe/Chisinau','Europe/Bucharest','Europe/Warsaw','Europe/Berlin','Europe/London','America/New_York','Asia/Almaty'])]
- function changeKind(value:string){setKind(value==='BUILT_IN'||value==='EXTERNAL'?value:'');if(value!=='BUILT_IN'){setTotal('1');setMode('');setInterval('');setMissedPolicy('')}setVersionId('');setVisibility('');setSourcePage(1)}
+ function changeKind(value:string){setKind(value==='BUILT_IN'||value==='EXTERNAL'?value:'');if(value!=='BUILT_IN'){setTotal('1');setMode('');setInterval('');setMissedPolicy('')}setVersionId('');setVisibility('');setMethodVersionId('');setMethodEditing(false);setSourcePage(1)}
  function changeTotal(value:string){setTotal(value);if(Number(value)<=1){setMode('');setInterval('');setMissedPolicy('')}}
  function changeMode(value:string){setMode(value==='calendar'||value==='afterCompletion'?value:'');if(value!=='calendar')setMissedPolicy('')}
  function changeMissedPolicy(value:string){setMissedPolicy(value==='continue'||value==='pause'?value:'')}
  function changeVersion(value:string){setVersionId(value);setVisibility('')}
  function changeVisibility(value:string){setVisibility(availableVisibility(selectedVersion?.kind,value)?value:'')}
  function fillSavedLink(id:string){if(catalog?.kind==='EXTERNAL'){const item=catalog.items.find(x=>x.id===id);if(item){setTitle(item.title);setUrl(item.url);setSourceNote(item.sourceNote)}}}
- function openSubmitted(id:string){if(canAct()&&data?.items.some(item=>item.id===id&&item.source.kind==='BUILT_IN')&&!busy&&!editor)setSubmittedSelection(id)}
+ function openSubmitted(id:string){if(canAct()&&data?.items.some(item=>item.id===id&&(item.source.kind==='BUILT_IN'||!!item.source.methodVersionId))&&!busy&&!editor)setSubmittedSelection(id)}
  function closeSubmitted(){setSubmittedSelection(null)}
  function changeSourcePage(value:number){setSourcePage(value);changeVersion('')}
  return {
   visible:verified&&documentReady&&!boundary,ready,data,catalog,page,setPage,sourcePage,
   editor,busy,notice,outcome,uncertain,hasAttempt:!!attempt,checked,fieldsDisabled,
-  kind,selectedVersion,visibility,title,url,sourceNote,firstDate,zone,early,total,mode,interval,missedPolicy,availableZones,
+  kind,selectedVersion,visibility,title,url,sourceNote,methodVersionId,setMethodVersionId,methodEditing,setMethodEditing,firstDate,zone,early,total,mode,interval,missedPolicy,availableZones,
   openEditor,cancelEditor,submit,check,submittedSelection,openSubmitted,closeSubmitted,changeKind,changeVisibility,fillSavedLink,changeSourcePage,
   changeVersion,setTitle,setUrl,setSourceNote,setFirstDate,setZone,setEarly,changeTotal,changeMode,changeMissedPolicy,setInterval,
   listLoading:query.isFetching,listFailed:query.isError&&!query.isFetching,reloadList:query.refetch,

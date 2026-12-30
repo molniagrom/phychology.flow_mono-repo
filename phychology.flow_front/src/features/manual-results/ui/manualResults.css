@@ -165,3 +165,166 @@
     padding: var(--space-2);
   }
 }
+
+/* External method versions and manual result entry in the existing assignment panel. */
+.assignments-workspace :is(.external-methods, .external-result) {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.assignments-workspace :is(.external-methods, .external-result) [hidden] {
+  display: none !important;
+}
+
+.assignments-workspace :is(.external-methods, .external-result) :is(h3, h4) {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.35;
+}
+
+.assignments-workspace :is(.external-methods, .external-result) :is(.manual-results-heading, .manual-results-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.assignments-workspace :is(.external-methods, .external-result) .manual-results-heading {
+  justify-content: space-between;
+}
+
+.assignments-workspace :is(.external-methods, .external-result) :is(.manual-results-form, .manual-results-scores, .manual-results-confirm, .external-methods-fields) {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.assignments-workspace :is(.external-methods, .external-result) .manual-results-confirm {
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-inline-start: 4px solid var(--accent-ink);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+}
+
+.assignments-workspace :is(.external-methods, .external-result) .manual-results-field {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.assignments-workspace :is(.external-methods, .external-result) :is(select, input:not([type="checkbox"])) {
+  width: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: max(1rem, 1em);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.assignments-workspace :is(.external-methods, .external-result) input[inputmode="decimal"] {
+  font-variant-numeric: tabular-nums;
+}
+
+.assignments-workspace :is(.external-methods-field-row, .external-result .manual-results-scores fieldset) {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+}
+
+.assignments-workspace :is(.external-methods-field-row, .external-result .manual-results-scores fieldset) legend {
+  max-inline-size: 100%;
+  padding-inline: var(--space-1);
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.assignments-workspace .external-result .manual-results-missing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: 44px;
+  color: var(--ink);
+}
+
+.assignments-workspace .external-result .manual-results-missing input {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent-ink);
+}
+
+.assignments-workspace :is(.external-methods, .external-result) :is(.manual-results-warning, .manual-results-status, .manual-results-error) {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-inline-start: 3px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.assignments-workspace :is(.external-methods, .external-result) .manual-results-warning {
+  border-inline-start-color: var(--accent-ink);
+}
+
+.assignments-workspace :is(.external-methods, .external-result) .manual-results-error {
+  border-inline-start-color: var(--error);
+  color: var(--error);
+}
+
+.assignments-workspace :is(.external-methods, .external-result) :is(button, select, input):focus-visible {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+.assignments-workspace .external-result :is(ul, ol) {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 760px) {
+  .assignments-workspace .external-methods-field-row {
+    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  }
+
+  .assignments-workspace .external-methods-field-row > button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+@media (max-width: 520px) {
+  .assignments-workspace :is(.external-methods, .external-result, .external-methods-field-row, .external-result .manual-results-confirm, .external-result .manual-results-scores fieldset) {
+    padding: var(--space-2);
+  }
+}

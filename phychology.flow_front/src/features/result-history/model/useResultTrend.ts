@@ -9,7 +9,7 @@ export function useResultTrend(scope:ResultHistoryScope,selection:TrendSelection
  const boundary=useRef(accessBoundary),retired=useRef(false)
  useLayoutEffect(()=>{boundary.current=accessBoundary},[accessBoundary])
  const actorId=scope.actorId,role=scope.role,entityId=scope.role==='CLIENT'?scope.membershipId:scope.cardId
- const {versionId,scaleId,scaleNumber,title,versionNumber,aggregation}=selection
+ const {versionId,scaleId,scaleNumber,title,versionNumber,aggregation,label}=selection
  useLayoutEffect(()=>{
   const controller=new AbortController()
   function retire(){
@@ -20,7 +20,7 @@ export function useResultTrend(scope:ResultHistoryScope,selection:TrendSelection
   if(!retired.current&&!document.hidden)void (async()=>{
    try{
     const exact:ResultHistoryScope=role==='CLIENT'?{role,actorId,membershipId:entityId}:{role,actorId,cardId:entityId}
-    const data=await loadVerifiedTrend(exact,{versionId,scaleId,scaleNumber,title,versionNumber,aggregation},controller.signal)
+    const data=await loadVerifiedTrend(exact,{versionId,scaleId,scaleNumber,title,versionNumber,aggregation,label},controller.signal)
     if(!controller.signal.aborted&&!retired.current&&!document.hidden)setState({kind:'ready',data})
    }catch(error){
     if(controller.signal.aborted||retired.current)return
@@ -31,7 +31,7 @@ export function useResultTrend(scope:ResultHistoryScope,selection:TrendSelection
    }
   })()
   return ()=>{controller.abort();window.removeEventListener('focus',retire);window.removeEventListener('pagehide',retire);window.removeEventListener('pageshow',show);document.removeEventListener('visibilitychange',retire)}
- },[role,actorId,entityId,versionId,scaleId,scaleNumber,title,versionNumber,aggregation,epoch])
+ },[role,actorId,entityId,versionId,scaleId,scaleNumber,title,versionNumber,aggregation,label,epoch])
  function retry(){if(retired.current||document.hidden)return;setState({kind:'loading'});setEpoch(e=>e+1)}
  return {state,retry}
 }

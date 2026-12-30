@@ -104,7 +104,12 @@ export function clientResultHistoryRead(actorId:string,membershipId:string,page:
  const query=new URLSearchParams({page:String(z.int().min(1).max(10000).parse(page)),limit:String(z.int().min(1).max(50).parse(limit))})
  return clientRequest('/memberships/'+uuid.parse(membershipId)+'/results?'+query,{headers:actorHeaders(actorId),signal})
 }
-export function clientResultTrendRead(actorId:string,membershipId:string,versionId:string,scaleId:string,limit:number,signal?:AbortSignal){
- const query=new URLSearchParams({versionId:uuid.parse(versionId),scaleId:uuid.parse(scaleId),limit:String(z.int().min(1).max(200).parse(limit))})
+export function clientResultTrendRead(actorId:string,membershipId:string,versionId:string,scaleId:string,limit:number,signal?:AbortSignal,methodKind?:'EXTERNAL'){
+ const query=new URLSearchParams({versionId:uuid.parse(versionId),scaleId:uuid.parse(scaleId),limit:String(z.int().min(1).max(200).parse(limit)),...(methodKind?{methodKind}:{})})
  return clientRequest('/memberships/'+uuid.parse(membershipId)+'/results/trend?'+query,{headers:actorHeaders(actorId),signal})
+}
+/** Exact external assignment result path; no arbitrary URL or cached values. */
+export function clientExternalResultTransport(actorId:string,membershipId:string,assignmentId:string,operation:'read'|'create'|'correct',body?:unknown,signal?:AbortSignal){
+ const path='/memberships/'+uuid.parse(membershipId)+'/assignments/'+uuid.parse(assignmentId)+'/external-result'
+ return clientRequest(path,{headers:actorHeaders(actorId),signal,...(operation==='read'?{}:operation==='create'?{body}:{body,method:'PATCH'})})
 }

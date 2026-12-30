@@ -13,6 +13,8 @@ import {clientCardRepository} from '../src/modules/client-cards/client-card.repo
 import {clientIdentityRepository} from '../src/modules/client-identity/client-identity.repository.js'
 import {assignmentService} from '../src/modules/test-assignments/assignment.service.js'
 import {attemptService} from '../src/modules/test-attempts/attempt.service.js'
+import {externalService} from '../src/modules/external-results/external.service.js'
+import type {ExternalTransactionRunner} from '../src/modules/external-results/external.routes.js'
 import {historyService} from '../src/modules/test-history/history.service.js'
 import type {HistoryTransactionRunner} from '../src/modules/test-history/history.routes.js'
 import type {AttemptTransactionRunner} from '../src/modules/test-attempts/attempt.routes.js'
@@ -23,7 +25,7 @@ import type {AssignmentTransactionRunner} from '../src/modules/test-assignments/
 import {addCalendarDays} from '../src/modules/therapy-domain/series-schedule.js'
 
 const origin=process.env.APP_ORIGIN??'',root='/api/v1/psychologist/client-cards',clientRoot='/api/v1/client/memberships'
-const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases']
+const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections']
 let db:PoolClient,server:Server,url:string,owner:ProtocolActor,other:ProtocolActor,admin:TestTemplateActor,ownerToken:string,otherToken:string
 let ownVersion:{versionId:string;templateId:string;versionNumber:number;title:string},foreignVersion:typeof ownVersion,globalVersion:typeof ownVersion
 let linked:{cardId:string;membershipId:string;clientId:string;cookie:string},second:typeof linked,foreignLinked:typeof linked,unlinked:string
@@ -104,7 +106,12 @@ async function startServer(){
     try{const result=await work(historyService(db));await db.query('RELEASE SAVEPOINT history_http');return result}
     catch(e){await db.query('ROLLBACK TO SAVEPOINT history_http');await db.query('RELEASE SAVEPOINT history_http');throw e}
   }
-  server=createServer(createApp(undefined,undefined,undefined,undefined,runner,runAttempt,runHistory))
+  const runExternal:ExternalTransactionRunner=async work=>{
+    await db.query('SAVEPOINT external_http')
+    try{const result=await work(externalService(db));await db.query('RELEASE SAVEPOINT external_http');return result}
+    catch(e){await db.query('ROLLBACK TO SAVEPOINT external_http');await db.query('RELEASE SAVEPOINT external_http');throw e}
+  }
+  server=createServer(createApp(undefined,undefined,undefined,undefined,runner,runAttempt,runHistory,runExternal))
   await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)})
   const addr=server.address();assert.ok(addr&&typeof addr!=='string');url='http://127.0.0.1:'+addr.port
 }
@@ -346,6 +353,7 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
     await a.query('INSERT INTO client_cards VALUES($1,$2,$3,$4)',[card,therapist,protocol,stage])
     await a.query('ALTER TABLE test_template_versions ADD COLUMN version_number integer NOT NULL DEFAULT 1')
     await a.query("ALTER TABLE client_test_assignments ADD COLUMN client_request_id uuid,ADD COLUMN created_at timestamptz NOT NULL DEFAULT now(),ADD COLUMN result_visibility text DEFAULT 'FULL',ADD COLUMN external_title text,ADD COLUMN external_url text,ADD COLUMN external_source_note text")
+    await a.query('ALTER TABLE client_test_assignments ADD COLUMN external_method_version_id uuid; CREATE TABLE client_external_results(assignment_id uuid PRIMARY KEY)')
     async function seedPaused(id:string){
       const first=addCalendarDays(today,-7)
       await a.query("INSERT INTO client_test_assignments(id,card_id,owner_psychologist_id,kind,test_version_id,protocol_version_id,stage_id,time_zone,opens_on,first_date,early_opening_days,schedule_mode,total_slots,interval_days,missed_policy) VALUES($1,$2,$3,'BUILT_IN',$4,$5,$6,'UTC',$7::date,$7::date,0,'calendar',3,7,'pause')",[id,card,therapist,version,protocol,stage,first])
@@ -436,7 +444,7 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
     if(created){
       assert.match(name,/^attempt_race_[a-f0-9]{32}$/)
       const tables=(await a.query('SELECT tablename FROM pg_tables WHERE schemaname=$1',[name])).rows.map(r=>r.tablename)
-      assert.ok(tables.every(t=>['users','auth_sessions','client_cards','protocol_stages','client_accounts','client_sessions','client_memberships','client_invitations','test_template_versions','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases'].includes(t)))
+      assert.ok(tables.every(t=>['users','auth_sessions','client_cards','protocol_stages','client_accounts','client_sessions','client_memberships','client_invitations','test_template_versions','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_external_results'].includes(t)))
       await a.query('DROP SCHEMA "'+name+'" CASCADE');assert.equal((await a.query('SELECT to_regnamespace($1) schema',[name])).rows[0].schema,null)
     }
     a.release();b.release()
@@ -889,4 +897,95 @@ test('numeric results are pinned, isolated by membership and occurrence, and rel
   assert.deepEqual(await (await req(occurrencePath(broken),undefined,client())).json(),before)
   assert.deepEqual((await db.query('SELECT status,revision FROM client_test_attempts WHERE assignment_id=$1',[broken])).rows,[{status:'DRAFT',revision:2}])
   assert.equal((await db.query('SELECT 1 FROM client_test_results WHERE assignment_id=$1',[broken])).rowCount,0)
+})
+
+test('configured external method versions, manual result completion and correction stay scoped and source-aware',async()=>{
+  await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()))
+  await startServer()
+  const methods='/api/v1/psychologist/external-methods'
+  const methodInput={clientRequestId:randomUUID(),title:'Synthetic external method',fields:[{label:'Quantity',min:'-10.00',max:'10.00'},{label:'Optional',min:'0.00',max:'100.00'}]}
+  await denied(await req(methods,undefined,client()),401,'UNAUTHENTICATED')
+  await denied(await req(methods,{...methodInput,fields:[{label:'X',min:'2.00',max:'1.00'}]},psych()),422,'VALIDATION_ERROR')
+  await denied(await req(methods,{...methodInput,fields:[{label:'X',min:'0.00',max:'1.00'},{label:' x ',min:'0.00',max:'2.00'}]},psych()),422,'VALIDATION_ERROR')
+  const created=await req(methods,methodInput,psych());assert.equal(created.status,201)
+  const method=(await created.json()).method
+  assert.equal(method.versionNumber,1);assert.equal(method.fields.length,2)
+  const methodTwo=await req(methods+'/'+method.methodId+'/versions',{title:'Synthetic updated method',fields:methodInput.fields,expectedVersionId:method.versionId},psych())
+  assert.equal(methodTwo.status,201);const v2=(await methodTwo.json()).method;assert.equal(v2.versionNumber,2)
+  assert.notEqual(v2.fields[0].id,method.fields[0].id)
+  const methodReplay=await req(methods,methodInput,psych());assert.equal(methodReplay.status,200);assert.deepEqual((await methodReplay.json()).method,method)
+  await denied(await req(methods,{...methodInput,title:'Different'},psych()),409,'VERSION_CONFLICT')
+  for(const bad of ['garbage','1.2.3','1e3'])await denied(await req(methods,{...methodInput,fields:[{label:'Bad',min:bad,max:'1.00'}]},psych()),422,'VALIDATION_ERROR')
+  await denied(await req(methods+'/'+method.methodId+'/versions',{title:methodInput.title,fields:methodInput.fields,expectedVersionId:method.versionId},psych()),409,'VERSION_CONFLICT')
+  await denied(await req(methods+'/versions/'+method.versionId,undefined,psych(other,otherToken)),404,'NOT_FOUND')
+  assert.deepEqual((await (await req(methods+'/versions/'+method.versionId,undefined,psych())).json()).method,method)
+  const listed=await (await req(methods+'?limit=1',undefined,psych())).json();assert.equal(listed.total,1);assert.deepEqual(listed.items,[v2])
+  const foreignMethod=(await (await req(methods,methodInput,psych(other,otherToken))).json()).method
+  const assignedInput=(versionId:string,custom:AssignmentInput['schedule']=schedule)=>({...external(),schedule:custom,source:{...external().source,methodVersionId:versionId}})
+  await denied(await req(psychPath(),assignedInput(foreignMethod.versionId),psych()),404,'NOT_FOUND')
+  const ass=await req(psychPath(),assignedInput(method.versionId),psych());assert.equal(ass.status,201)
+  const assignment=(await ass.json()).assignment
+  assert.equal(assignment.source.methodVersionId,method.versionId);assert.equal(assignment.source.externalCompleted,false)
+  const cp=clientPath()+'/'+assignment.id+'/external-result',pp=psychPath()+'/'+assignment.id+'/external-result'
+  const get=async(path:string,headers:Record<string,string>)=>{const r=await req(path,undefined,headers);assert.equal(r.status,200);return r.json()}
+  assert.deepEqual(await get(cp,client()),{method,record:null,canEdit:false})
+  await denied(await req(clientPath()+'/'+firstExternalId+'/external-result',undefined,client()),404,'NOT_FOUND')
+  await denied(await req(cp,undefined,client(foreignLinked)),404,'NOT_FOUND')
+  await denied(await req(cp,undefined,{...client(),'X-Expected-Client-Id':foreignLinked.clientId}),409,'SESSION_CHANGED')
+  await denied(await req(pp,undefined,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(clientPath(second.membershipId)+'/'+assignment.id+'/external-result',undefined,client()),404,'NOT_FOUND')
+  const future=(await (await req(psychPath(),assignedInput(method.versionId,{...schedule,firstDate:addCalendarDays(schedule.firstDate,1)}),psych())).json()).assignment
+  await denied(await req(clientPath()+'/'+future.id+'/external-result',undefined,client()),409,'ASSIGNMENT_NOT_OPEN')
+  const values=[{fieldId:method.fields[0].id,value:'0.00'},{fieldId:method.fields[1].id,value:null}]
+  const input={clientRequestId:randomUUID(),date:schedule.firstDate,values}
+  const counts=async()=> (await db.query("SELECT (SELECT count(*)::int FROM client_test_attempts) attempts,(SELECT count(*)::int FROM client_test_occurrences) occurrences")).rows[0]
+  const prior=await counts()
+  await denied(await req(cp,{...input,date:addCalendarDays(schedule.firstDate,1)},client()),422,'VALIDATION_ERROR')
+  await denied(await req(cp,{...input,values:[{fieldId:method.fields[0].id,value:'10.01'},values[1]]},client()),422,'VALIDATION_ERROR')
+  const result=await req(cp,input,client());assert.equal(result.status,201);const record=(await result.json()).record
+  assert.equal(record.authorRole,'CLIENT');assert.equal(record.revision,1);assert.deepEqual(record.values,[{...values[0],label:'Quantity'},{...values[1],label:'Optional'}])
+  assert.equal((await get(cp,client())).canEdit,true);assert.equal((await get(pp,psych())).canEdit,true)
+  assert.deepEqual((await req(cp,{...input,values:[...values].reverse()},client())).status,200)
+  await denied(await req(pp,input,psych()),409,'EXTERNAL_RESULT_CONFLICT')
+  await denied(await req(cp,{...input,clientRequestId:randomUUID()},client()),409,'EXTERNAL_RESULT_CONFLICT')
+  const detail=await get(clientPath()+'/'+assignment.id,client());assert.equal(detail.assignment.source.externalCompleted,true)
+  assert.equal((await db.query('SELECT count(*)::int n FROM client_external_results WHERE assignment_id=$1',[assignment.id])).rows[0].n,1)
+  assert.deepEqual(await counts(),prior)
+  const change={clientRequestId:randomUUID(),expectedRevision:1,values:[{...values[0],value:'2.50'},values[1]]}
+  const changed=await req(pp,change,psych(),'PATCH');assert.equal(changed.status,200);const current=(await changed.json()).record
+  assert.equal(current.revision,2);assert.equal(current.authorRole,'CLIENT');assert.equal(current.date,record.date);assert.equal(current.enteredAt,record.enteredAt)
+  const correctionReplay=await req(pp,change,psych(),'PATCH');assert.equal(correctionReplay.status,200)
+  await denied(await req(cp,{...change,clientRequestId:randomUUID()},client(),'PATCH'),409,'EXTERNAL_RESULT_CONFLICT')
+  const third=await req(cp,{...change,clientRequestId:randomUUID(),expectedRevision:2,values:[{...values[0],value:'-3.00'},values[1]]},client(),'PATCH')
+  assert.equal(third.status,200);assert.equal((await third.json()).record.revision,3)
+  const oldReplay=await req(cp,input,client());assert.equal(oldReplay.status,200);assert.equal((await oldReplay.json()).record.revision,3)
+  const audit=(await db.query('SELECT revision,actor_role,previous_values,values_snapshot FROM client_external_result_corrections WHERE record_id=$1 ORDER BY revision',[record.recordId])).rows
+  assert.deepEqual(audit.map(r=>[r.revision,r.actor_role,r.previous_values[0].value,r.values_snapshot[0].value]),[[2,'PSYCHOLOGIST','0.00','2.50'],[3,'CLIENT','2.50','-3.00']])
+  const historyPath=clientRoot+'/'+linked.membershipId+'/results'
+  const history=await get(historyPath+'?limit=50',client()),row=history.items.find((item:{recordId:string})=>item.recordId===record.recordId)
+  assert.equal(row.source,'EXTERNAL_ASSIGNMENT');assert.equal(row.revision,3);assert.equal(row.authorRole,'CLIENT')
+  assert.ok(!('attemptId' in row)&&!('submittedAt' in row))
+  assert.deepEqual(row.result.scales,[{scaleId:values[0].fieldId,label:'Quantity',aggregation:'MANUAL',status:'COMPLETE',value:'-3.00'},{scaleId:values[1].fieldId,label:'Optional',aggregation:'MANUAL',status:'INCOMPLETE',value:null}])
+  assert.doesNotMatch(JSON.stringify(row),/https:\/\/|pointsMilli|coefficientMilli|answers|sourceNote/)
+  const trendPath=historyPath+'/trend?methodKind=EXTERNAL&versionId='+method.versionId+'&scaleId='+values[0].fieldId
+  const trend=await get(trendPath,client());assert.equal(trend.total,1);assert.equal(trend.items[0].value,'-3.00')
+  assert.deepEqual(trend.scale,{scaleId:values[0].fieldId,label:'Quantity',aggregation:'MANUAL'})
+  await denied(await req(trendPath.replace('methodKind=EXTERNAL&',''),undefined,client()),404,'NOT_FOUND')
+  await denied(await req(trendPath.replace(method.versionId,v2.versionId),undefined,client()),404,'NOT_FOUND')
+  assert.deepEqual(await counts(),prior)
+  const ownerAssigned=(await (await req(psychPath(),assignedInput(method.versionId),psych())).json()).assignment
+  const ownerResultPath=psychPath()+'/'+ownerAssigned.id+'/external-result'
+  const ownerInput={...input,clientRequestId:randomUUID()}
+  const ownerCreated=await req(ownerResultPath,ownerInput,psych());assert.equal(ownerCreated.status,201)
+  const ownerRecord=(await ownerCreated.json()).record;assert.equal(ownerRecord.authorRole,'PSYCHOLOGIST')
+  const clientOwnerPath=clientPath()+'/'+ownerAssigned.id+'/external-result';assert.equal((await get(clientOwnerPath,client())).canEdit,false)
+  await denied(await req(clientOwnerPath,{...change,clientRequestId:randomUUID()},client(),'PATCH'),404,'NOT_FOUND')
+  const ownerCorrected=await req(ownerResultPath,{...change,clientRequestId:randomUUID()},psych(),'PATCH');assert.equal(ownerCorrected.status,200)
+  for(const table of ['client_external_results','client_external_result_corrections','external_method_versions']){
+    await db.query('SAVEPOINT external_immutable')
+    const key=table==='client_external_result_corrections'?'record_id':'id'
+    const id=table==='external_method_versions'?method.versionId:record.recordId
+    await assert.rejects(db.query('UPDATE '+table+' SET '+key+'='+key+' WHERE '+key+'=$1',[id]),{code:'23514'})
+    await db.query('ROLLBACK TO SAVEPOINT external_immutable')
+  }
 })

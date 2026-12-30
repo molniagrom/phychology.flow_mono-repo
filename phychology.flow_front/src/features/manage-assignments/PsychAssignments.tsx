@@ -8,6 +8,9 @@ import {usePsychAssignments,type Outcome} from './model/usePsychAssignments'
 import {PsychSubmittedAttempt} from '@/features/client-attempt'
 import {PsychSeries} from './PsychSeries'
 import {attemptCopy} from '@/features/client-attempt/copy'
+import {ExternalMethodPicker} from '@/features/external-results/ui/ExternalMethodPicker'
+import {ExternalResultPanel} from '@/features/external-results/ui/ExternalResultPanel'
+import {externalResultsCopy} from '@/features/external-results/model/copy'
 import './assignments.css'
 
 function message(copy:AssignmentsCopy,outcome:Outcome){return outcome==='uncertain'?copy.uncertain:outcome==='invalid'?copy.invalid:outcome==='missing'?copy.missing:outcome==='conflict'?copy.conflict:copy.error}
@@ -16,7 +19,7 @@ export function PsychAssignments({actorId,cardId,cardNumber,language,verified,cl
  const copy=assignmentsCopy[language],heading=useRef<HTMLHeadingElement>(null)
  const {
   visible,ready,data,catalog,page,setPage,sourcePage,editor,busy,notice,outcome,uncertain,hasAttempt,checked,fieldsDisabled,
-  kind,selectedVersion,visibility,title,url,sourceNote,firstDate,zone,early,total,mode,interval,missedPolicy,availableZones,
+  kind,selectedVersion,visibility,title,url,sourceNote,methodVersionId,setMethodVersionId,methodEditing,setMethodEditing,firstDate,zone,early,total,mode,interval,missedPolicy,availableZones,
   openEditor,cancelEditor:cancel,submit:save,check,submittedSelection,openSubmitted,closeSubmitted,changeKind,changeVisibility,fillSavedLink,changeSourcePage,
   changeVersion,setTitle,setUrl,setSourceNote,setFirstDate,setZone,setEarly,changeTotal,changeMode,changeMissedPolicy,setInterval,
   listLoading,listFailed,reloadList,sourceLoading,sourceFailed,reloadSources,
@@ -25,7 +28,7 @@ export function PsychAssignments({actorId,cardId,cardNumber,language,verified,cl
  function cancelEditor(){cancel();heading.current?.focus()}
  async function submit(e:FormEvent){e.preventDefault();if(await save())heading.current?.focus()}
  return <section className="assignments-workspace">
-  <div className="assignments-heading"><h2 ref={heading} tabIndex={-1}>{visible?copy.assignmentFor+' №'+cardNumber:copy.title}</h2><div className="assignments-actions"><button className="button button-outline" type="button" disabled={busy||uncertain||!!submittedSelection} onClick={close}>{copy.close}</button>{data&&<button className="button button-gold" type="button" disabled={busy||editor||!!submittedSelection} onClick={openEditor}>{copy.newAssignment}</button>}</div></div>
+  <div className="assignments-heading"><h2 ref={heading} tabIndex={-1}>{visible?copy.assignmentFor+' №'+cardNumber:copy.title}</h2><div className="assignments-actions"><button className="button button-outline" type="button" disabled={busy||uncertain||methodEditing||!!submittedSelection} onClick={close}>{copy.close}</button>{data&&<button className="button button-gold" type="button" disabled={busy||editor||!!submittedSelection} onClick={openEditor}>{copy.newAssignment}</button>}</div></div>
   <p className="assignments-muted">{copy.intro}</p>
   {!visible?<p role="status" className="assignments-status">{copy.loading}</p>:<>
    {notice&&data&&<p role="status" className="assignments-status">{copy.created}</p>}
@@ -33,7 +36,7 @@ export function PsychAssignments({actorId,cardId,cardNumber,language,verified,cl
    {listFailed&&<p role="alert" className="assignments-error">{copy.error} <button type="button" className="button button-outline" onClick={()=>void reloadList()}>{copy.retry}</button></p>}
    {data&&<>
     {editor&&<div className="assignments-panel"><form className="assignments-form" onSubmit={e=>void submit(e)} noValidate aria-busy={busy}>
-     <label className="assignments-field">{copy.source}<select autoFocus required value={kind} disabled={fieldsDisabled} onChange={e=>changeKind(e.target.value)}><option value="">{copy.chooseSource}</option><option value="BUILT_IN">{copy.builtIn}</option><option value="EXTERNAL">{copy.external}</option></select></label>
+     <label className="assignments-field">{copy.source}<select autoFocus required value={kind} disabled={fieldsDisabled||methodEditing} onChange={e=>changeKind(e.target.value)}><option value="">{copy.chooseSource}</option><option value="BUILT_IN">{copy.builtIn}</option><option value="EXTERNAL">{copy.external}</option></select></label>
      {kind==='BUILT_IN'&&<>
       <label className="assignments-field">{copy.chooseVersion}
        <select value={selectedVersion?.versionId??''} required disabled={fieldsDisabled||catalog?.kind!=='BUILT_IN'} onChange={e=>changeVersion(e.target.value)}>
@@ -56,6 +59,7 @@ export function PsychAssignments({actorId,cardId,cardNumber,language,verified,cl
       <label className="assignments-field">{copy.titleField}<input required maxLength={200} value={title} disabled={fieldsDisabled} onChange={e=>setTitle(e.target.value)}/></label>
       <label className="assignments-field">{copy.url}<input required type="url" maxLength={2048} value={url} disabled={fieldsDisabled} onChange={e=>setUrl(e.target.value)}/><span className="assignments-muted">{copy.sourceHint}</span></label>
       <label className="assignments-field">{copy.sourceNote}<input maxLength={500} value={sourceNote} disabled={fieldsDisabled} onChange={e=>setSourceNote(e.target.value)}/></label>
+      <ExternalMethodPicker actorId={actorId} language={language} value={methodVersionId} select={setMethodVersionId} disabled={fieldsDisabled} accessBoundary={accessBoundary} onLock={setMethodEditing}/>
      </>}
      {kind&&sourceLoading&&<p role="status">{copy.loading}</p>}
      {kind&&sourceFailed&&<p role="alert" className="assignments-error">{copy.sourceError} <button className="button button-outline" type="button" disabled={fieldsDisabled} onClick={()=>void reloadSources()}>{copy.retry}</button></p>}
@@ -73,17 +77,17 @@ export function PsychAssignments({actorId,cardId,cardNumber,language,verified,cl
      {outcome&&<p role="alert" className="assignments-error">{message(copy,outcome)}</p>}
      <div className="assignments-actions">
       {uncertain&&<><button className="button button-outline" type="button" disabled={busy||!verified} onClick={()=>void check()}>{copy.checkList}</button><button className="button button-outline" type="button" disabled={busy||!checked} onClick={cancelEditor}>{copy.discardAttempt}</button></>}
-      <button className="button button-gold" type="submit" disabled={busy||!ready||uncertain&&(!checked||!hasAttempt)}>{busy?copy.busy:uncertain?copy.retrySame:copy.newAssignment}</button>
-      <button className="button button-outline" type="button" disabled={busy||uncertain} onClick={cancelEditor}>{copy.back}</button>
+      <button className="button button-gold" type="submit" disabled={busy||!ready||methodEditing&&!uncertain||uncertain&&(!checked||!hasAttempt)}>{busy?copy.busy:uncertain?copy.retrySame:copy.newAssignment}</button>
+      <button className="button button-outline" type="button" disabled={busy||uncertain||methodEditing} onClick={cancelEditor}>{copy.back}</button>
      </div>
     </form></div>}
     <div className="assignments-panel">{!data.items.length?<p>{copy.empty}</p>:<ul className="assignments-list">{data.items.map(item=><li className="assignments-item" key={item.id}>
      <div className="assignments-heading"><h3>{item.source.title}</h3>{!(submittedSelection===item.id&&item.schedule.mode!=='single')&&<Availability schedule={item.schedule} copy={copy}/>}</div><p className="assignments-muted">{item.source.kind==='BUILT_IN'?copy.builtIn+' · '+copy.version+' '+item.source.versionNumber:copy.external}</p>
      {!(submittedSelection===item.id&&item.schedule.mode!=='single')&&<ScheduleMeta schedule={item.schedule} copy={copy}/>}
-     {item.source.kind==='BUILT_IN'?<><p>{copy.visibility}: {item.source.resultVisibility==='FULL'?copy.full:item.source.resultVisibility==='SCORES_ONLY'?copy.scoresOnly:copy.afterReview}</p>{submittedSelection===item.id?(item.schedule.mode!=='single'?<PsychSeries key={actorId+':'+cardId+':'+item.id} actorId={actorId} cardId={cardId} assignmentId={item.id} visibility={item.source.resultVisibility} schedule={item.schedule} language={language} close={()=>{closeSubmitted();void reloadList();heading.current?.focus()}} accessBoundary={accessBoundary}/>:<PsychSubmittedAttempt key={actorId+':'+cardId+':'+item.id} actorId={actorId} cardId={cardId} assignmentId={item.id} visibility={item.source.resultVisibility} language={language} close={()=>{closeSubmitted();heading.current?.focus()}} accessBoundary={accessBoundary}/>):<button className='button button-outline' type='button' disabled={busy||editor||!!submittedSelection} onClick={()=>openSubmitted(item.id)}>{item.schedule.mode==='single'?attemptCopy[language].psychOpen:copy.seriesOpen}</button>}</>:<p className="assignments-muted">{item.source.url}{item.source.sourceNote&&' · '+item.source.sourceNote}</p>}
+     {item.source.kind==='BUILT_IN'?<><p>{copy.visibility}: {item.source.resultVisibility==='FULL'?copy.full:item.source.resultVisibility==='SCORES_ONLY'?copy.scoresOnly:copy.afterReview}</p>{submittedSelection===item.id?(item.schedule.mode!=='single'?<PsychSeries key={actorId+':'+cardId+':'+item.id} actorId={actorId} cardId={cardId} assignmentId={item.id} visibility={item.source.resultVisibility} schedule={item.schedule} language={language} close={()=>{closeSubmitted();void reloadList();heading.current?.focus()}} accessBoundary={accessBoundary}/>:<PsychSubmittedAttempt key={actorId+':'+cardId+':'+item.id} actorId={actorId} cardId={cardId} assignmentId={item.id} visibility={item.source.resultVisibility} language={language} close={()=>{closeSubmitted();heading.current?.focus()}} accessBoundary={accessBoundary}/>):<button className='button button-outline' type='button' disabled={busy||editor||!!submittedSelection} onClick={()=>openSubmitted(item.id)}>{item.schedule.mode==='single'?attemptCopy[language].psychOpen:copy.seriesOpen}</button>}</>:<><p className="assignments-muted">{item.source.url}{item.source.sourceNote&&' · '+item.source.sourceNote}</p>{item.source.methodVersionId&&<>{item.source.externalCompleted&&<p>{externalResultsCopy[language].completed}</p>}{submittedSelection===item.id?<ExternalResultPanel key={actorId+':'+cardId+':'+item.id} scope={{role:'PSYCHOLOGIST',actorId,cardId,assignmentId:item.id,methodVersionId:item.source.methodVersionId}} language={language} close={()=>{closeSubmitted();void reloadList();heading.current?.focus()}} accessBoundary={accessBoundary}/>:<button type="button" className="button button-outline" disabled={busy||editor||!!submittedSelection||item.schedule.availability==='NOT_YET_OPEN'} onClick={()=>openSubmitted(item.id)}>{externalResultsCopy[language].openResult}</button>}</>}</>}
     </li>)}</ul>}
      <Pagination page={page} total={data.total} limit={ASSIGNMENT_LIMIT} copy={copy} disabled={busy||editor||!!submittedSelection} change={setPage}/>
-     <button className="button button-outline" type="button" disabled={busy||!!submittedSelection} onClick={()=>void reloadList()}>{copy.refresh}</button>
+     <button className="button button-outline" type="button" disabled={busy||methodEditing||!!submittedSelection} onClick={()=>void reloadList()}>{copy.refresh}</button>
     </div>
    </>}
   </>}

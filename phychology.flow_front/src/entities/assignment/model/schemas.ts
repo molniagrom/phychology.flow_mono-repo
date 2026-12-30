@@ -32,12 +32,14 @@ export function availableVisibility(kind:'SCORED'|'UNSCORED'|undefined, value:st
 }
 const builtInInput=z.strictObject({kind:z.literal('BUILT_IN'),versionId:uuid,resultVisibility:visibility})
 const noControls=(s:string)=>[...s].every(ch=>{const n=ch.charCodeAt(0);return n>31&&(n<127||n>159)})
-const externalSource=z.strictObject({kind:z.literal('EXTERNAL'),title:z.string().max(200).refine(noControls).transform(s=>s.trim()).pipe(z.string().min(1)),url:externalInputSchema.shape.url.transform(s=>new URL(s).href),sourceNote:z.string().max(500).refine(noControls)})
+const externalSource=z.strictObject({kind:z.literal('EXTERNAL'),title:z.string().max(200).refine(noControls).transform(s=>s.trim()).pipe(z.string().min(1)),url:externalInputSchema.shape.url.transform(s=>new URL(s).href),sourceNote:z.string().max(500).refine(noControls),methodVersionId:uuid.optional()})
 export const assignmentInputSchema=z.strictObject({clientRequestId:uuid,schedule:scheduleInput,source:z.discriminatedUnion('kind',[builtInInput,externalSource])}).refine(a=>a.source.kind==='BUILT_IN'||a.schedule.mode==='single')
 export type AssignmentInput=z.infer<typeof assignmentInputSchema>
 const builtInSummary=z.strictObject({kind:z.literal('BUILT_IN'),versionId:uuid,versionNumber:z.int().positive(),title})
-const externalSummary=z.strictObject({kind:z.literal('EXTERNAL'),title})
-const psychSource=z.discriminatedUnion('kind',[builtInSummary.extend({resultVisibility:visibility}),externalSource])
+const pair=(s:{methodVersionId?:string;externalCompleted?:boolean})=>(s.methodVersionId!==undefined)===(s.externalCompleted!==undefined)
+const externalSummary=z.strictObject({kind:z.literal('EXTERNAL'),title,methodVersionId:uuid.optional(),externalCompleted:z.boolean().optional()}).refine(pair)
+const psychExternalSource=externalSource.extend({externalCompleted:z.boolean().optional()}).refine(pair)
+const psychSource=z.discriminatedUnion('kind',[builtInSummary.extend({resultVisibility:visibility}),psychExternalSource])
 const base={id:uuid,schedule:scheduleSchema,createdAt:stamp}
 export const psychSchema=z.strictObject({...base,cardId:uuid,protocolVersionId:uuid,stageId:uuid,source:psychSource}).refine(a=>a.source.kind==='BUILT_IN'||a.schedule.mode==='single')
 export const clientSchema=z.strictObject({...base,source:z.discriminatedUnion('kind',[builtInSummary,externalSummary])})

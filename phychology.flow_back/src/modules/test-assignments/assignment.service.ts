@@ -10,9 +10,9 @@ import {openingWindow} from '../therapy-domain/series-schedule.js'
 
 type Schedule=AssignmentInput['schedule']&{opensOn:string;availability:Availability|'COMPLETED'|'ENDED_WITH_MISSES'|'PAUSED';completed?:number;cancelled?:number;nextOccurrenceId?:string|null;nextPlannedDate?:string|null;nextOpensOn?:string|null}
 type BuiltInSource={kind:'BUILT_IN';title:string;versionId:string;versionNumber:number;resultVisibility:'FULL'|'AFTER_REVIEW'|'SCORES_ONLY'}
-type ExternalSource={kind:'EXTERNAL';title:string;url:string;sourceNote:string}
+type ExternalSource={kind:'EXTERNAL';title:string;url:string;sourceNote:string;methodVersionId?:string;externalCompleted?:boolean}
 export type PsychAssignment={id:string;cardId:string;protocolVersionId:string;stageId:string;createdAt:string;schedule:Schedule;source:BuiltInSource|ExternalSource}
-export type ClientAssignment={id:string;createdAt:string;schedule:Schedule;source:Omit<BuiltInSource,'resultVisibility'>|Pick<ExternalSource,'kind'|'title'>}
+export type ClientAssignment={id:string;createdAt:string;schedule:Schedule;source:Omit<BuiltInSource,'resultVisibility'>|Pick<ExternalSource,'kind'|'title'|'methodVersionId'|'externalCompleted'>}
 
 export class AssignmentError extends Error{
   constructor(public readonly code:'NOT_FOUND'|'ASSIGNMENT_CONFLICT'|'ASSIGNMENT_NOT_OPEN'|'VALIDATION_ERROR'|'UNAUTHENTICATED'|'SESSION_CHANGED'|'OCCURRENCE_NOT_CURRENT'|'OCCURRENCE_PAUSED'|'OCCURRENCE_DECISION_CONFLICT'|'OCCURRENCE_TRANSFER_INVALID'){super(code)}
@@ -29,13 +29,13 @@ function schedule(r:AssignmentRow):Schedule{
 function psychDto(r:AssignmentRow):PsychAssignment{
   const source:PsychAssignment['source']=r.kind==='BUILT_IN'
     ?{kind:'BUILT_IN',versionId:r.versionId!,versionNumber:r.versionNumber!,title:r.versionTitle!,resultVisibility:r.resultVisibility!}
-    :{kind:'EXTERNAL',title:r.externalTitle!,url:r.externalUrl!,sourceNote:r.externalSourceNote!}
+    :{kind:'EXTERNAL',title:r.externalTitle!,url:r.externalUrl!,sourceNote:r.externalSourceNote!,...(r.externalMethodVersionId?{methodVersionId:r.externalMethodVersionId,externalCompleted:r.externalCompleted}:{})}
   return {id:r.id,cardId:r.cardId,protocolVersionId:r.protocolVersionId,stageId:r.stageId,createdAt:new Date(r.createdAt).toISOString(),schedule:schedule(r),source}
 }
 function clientDto(r:AssignmentRow):ClientAssignment{
   const source:ClientAssignment['source']=r.kind==='BUILT_IN'
     ?{kind:'BUILT_IN',versionId:r.versionId!,versionNumber:r.versionNumber!,title:r.versionTitle!}
-    :{kind:'EXTERNAL',title:r.externalTitle!}
+    :{kind:'EXTERNAL',title:r.externalTitle!,...(r.externalMethodVersionId?{methodVersionId:r.externalMethodVersionId,externalCompleted:r.externalCompleted}:{})}
   return {id:r.id,createdAt:new Date(r.createdAt).toISOString(),schedule:schedule(r),source}
 }
 function matches(row:AssignmentRow,input:AssignmentInput){
@@ -43,7 +43,7 @@ function matches(row:AssignmentRow,input:AssignmentInput){
   if(row.firstDate!==s.firstDate||row.timeZone!==s.timeZone||row.earlyOpeningDays!==s.earlyOpeningDays||row.kind!==input.source.kind||row.mode!==s.mode||row.total!==s.total||row.intervalDays!==(s.mode==='single'?null:s.intervalDays)||row.missedPolicy!==(s.mode==='calendar'?s.missedPolicy:null))return false
   const src=input.source
   return src.kind==='BUILT_IN'?row.versionId===src.versionId&&row.resultVisibility===src.resultVisibility
-    :row.externalTitle===src.title&&row.externalUrl===src.url&&row.externalSourceNote===src.sourceNote
+    :row.externalTitle===src.title&&row.externalUrl===src.url&&row.externalSourceNote===src.sourceNote&&row.externalMethodVersionId===(src.methodVersionId??null)
 }
 /** Assignment application use cases. SQL operations and client identity checks share the same transaction. */
 export function assignmentService(db:PoolClient){
@@ -77,7 +77,10 @@ export function assignmentService(db:PoolClient){
         if(!kind)throw new AssignmentError('NOT_FOUND')
         if((kind==='SCORED'&&src.resultVisibility==='FULL')||(kind==='UNSCORED'&&src.resultVisibility==='SCORES_ONLY'))
           throw new AssignmentError('VALIDATION_ERROR')
-      }else if(!externalHttpsUrl(src.url))throw new AssignmentError('VALIDATION_ERROR')
+      }else{
+        if(!externalHttpsUrl(src.url))throw new AssignmentError('VALIDATION_ERROR')
+        if(src.methodVersionId&&!await queries.accessibleExternalMethod(owner,src.methodVersionId))throw new AssignmentError('NOT_FOUND')
+      }
       const row=await queries.insert(randomUUID(),owner,cardId,card,input)
       if(!row)throw new Error('Inserted assignment is unavailable')
       return {created:true,assignment:psychDto(row)}

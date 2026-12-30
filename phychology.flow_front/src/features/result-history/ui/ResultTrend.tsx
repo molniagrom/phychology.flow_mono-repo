@@ -11,7 +11,7 @@ export function ResultTrend({scope,selection,language,close,accessBoundary}:{sco
  useLayoutEffect(()=>{heading.current?.focus()},[])
  return <section className="result-history-trend">
   <div className="result-history-heading"><h3 tabIndex={-1} ref={heading}>{copy.trend}</h3><button type="button" className="button button-outline" onClick={close}>{copy.closeTrend}</button></div>
-  {state.kind!=='retired'&&<p className="result-history-trend-label">{selection.title} · {copy.version} {selection.versionNumber} · {copy.scale} {selection.scaleNumber} · {selection.aggregation==='SUM'?copy.sum:copy.percent}</p>}
+  {state.kind!=='retired'&&<p className="result-history-trend-label">{selection.title} · {copy.version} {selection.versionNumber} · {selection.aggregation==='MANUAL'?selection.label:copy.scale+' '+selection.scaleNumber+' · '+(selection.aggregation==='SUM'?copy.sum:copy.percent)}</p>}
   {state.kind==='loading'&&<p role="status" className="result-history-status">{copy.trendLoading}</p>}
   {state.kind==='retired'&&<p role="status" className="result-history-status">{copy.retired}</p>}
   {state.kind==='unavailable'&&<p role="status" className="result-history-status">{copy.trendUnavailable}</p>}

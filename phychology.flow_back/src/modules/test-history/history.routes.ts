@@ -29,13 +29,15 @@ function pageQuery(url:string){
 function trendQuery(url:string){
   const at=url.indexOf('?'),values=new Map<string,string>()
   for(const [key,value] of new URLSearchParams(at<0?'':url.slice(at+1))){
-    if(!['versionId','scaleId','limit'].includes(key)||values.has(key))throw invalid()
+    if(!['versionId','scaleId','limit','methodKind'].includes(key)||values.has(key))throw invalid()
     values.set(key,value)
   }
   const versionId=parse(assignmentId,values.get('versionId')),scaleId=parse(assignmentId,values.get('scaleId'))
   const raw=values.get('limit')??'200',limit=Number(raw)
   if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>200)throw invalid()
-  return {versionId,scaleId,limit}
+  const methodKind=values.get('methodKind')??'BUILT_IN'
+  if(methodKind!=='BUILT_IN'&&methodKind!=='EXTERNAL')throw invalid()
+  return {versionId,scaleId,limit,methodKind:methodKind as 'BUILT_IN'|'EXTERNAL'}
 }
 async function operation<T>(run:HistoryTransactionRunner,work:(service:HistoryService)=>Promise<T>):Promise<T>{
   try{return await run(work)}catch(error){

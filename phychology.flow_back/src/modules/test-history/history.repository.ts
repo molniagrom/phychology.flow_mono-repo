@@ -2,10 +2,10 @@ import type {PoolClient} from 'pg'
 import type {AssignmentPage} from '../test-assignments/assignment.schemas.js'
 type Scope={owner:string;cardId:string}|{clientId:string;membershipId:string}
 type HistoryRow={
-  source:'BUILT_IN'|'MANUAL_HISTORY';recordId:string;attemptId:string|null;assignmentId:string|null;occurrenceId:string|null;slotNo:number|null;mode:'single'|'calendar'|'afterCompletion'|null;
+  source:'BUILT_IN'|'MANUAL_HISTORY'|'EXTERNAL_ASSIGNMENT';recordId:string;attemptId:string|null;assignmentId:string|null;occurrenceId:string|null;slotNo:number|null;mode:'single'|'calendar'|'afterCompletion'|null;
   date:string;submittedAt:string|null;enteredAt:string|null;eventAt:string;protocol:{versionId:string;title:string};stage:{id:string;title:string};
   test:{versionId:string;templateId:string;versionNumber:number;title:string};
-  kind:'UNSCORED'|'SCORED';visibility:'FULL'|'SCORES_ONLY'|'AFTER_REVIEW'|'OWNER_ONLY'|'CLIENT_VISIBLE';released:boolean;snapshot:unknown
+  kind:'UNSCORED'|'SCORED';visibility:'FULL'|'SCORES_ONLY'|'AFTER_REVIEW'|'OWNER_ONLY'|'CLIENT_VISIBLE';released:boolean;snapshot:unknown;externalFields:unknown;authorRole:'CLIENT'|'PSYCHOLOGIST'|null;revision:number|null
 }
 /** One visibility predicate for all history and graph reads. */
 function visibleCte(scope:Scope){
@@ -25,7 +25,7 @@ function visibleCte(scope:Scope){
             jsonb_build_object('versionId',p.id,'title',p.title) AS protocol,
             jsonb_build_object('id',s.id,'title',s.title) AS stage,
             jsonb_build_object('versionId',v.id,'templateId',v.template_id,'versionNumber',v.version_number,'title',v.title) AS test,
-            v.kind,a.result_visibility AS visibility,l.attempt_id IS NOT NULL AS released,r.snapshot
+            v.kind,a.result_visibility AS visibility,l.attempt_id IS NOT NULL AS released,r.snapshot,NULL::jsonb AS "externalFields",NULL::text AS "authorRole",NULL::integer AS revision
           FROM scope x JOIN client_test_assignments a ON a.card_id=x.card_id AND a.owner_psychologist_id=x.owner_psychologist_id
           JOIN client_test_attempts t ON t.assignment_id=a.id AND t.membership_id=x.membership_id AND t.status='SUBMITTED'
             AND t.test_version_id=a.test_version_id AND t.protocol_version_id=a.protocol_version_id AND t.stage_id=a.stage_id
@@ -45,17 +45,31 @@ function visibleCte(scope:Scope){
             to_char(h.actual_date,'YYYY-MM-DD'),NULL::timestamptz,h.entered_at,h.entered_at,
             jsonb_build_object('versionId',p.id,'title',p.title),jsonb_build_object('id',s.id,'title',s.title),
             jsonb_build_object('versionId',v.id,'templateId',v.template_id,'versionNumber',v.version_number,'title',v.title),
-            v.kind,h.visibility,l.record_id IS NOT NULL,h.snapshot
+            v.kind,h.visibility,l.record_id IS NOT NULL,h.snapshot,NULL::jsonb,NULL::text,NULL::integer
           FROM scope x JOIN client_historical_results h ON h.card_id=x.card_id AND h.owner_psychologist_id=x.owner_psychologist_id
           JOIN test_template_versions v ON v.id=h.test_version_id AND v.kind='SCORED'
           JOIN protocol_versions p ON p.id=h.protocol_version_id AND p.published_at IS NOT NULL
           JOIN protocol_stages s ON s.version_id=p.id AND s.id=h.stage_id
           LEFT JOIN client_historical_result_releases l ON l.record_id=h.id AND l.owner_psychologist_id=h.owner_psychologist_id
           WHERE h.visibility IN('OWNER_ONLY','CLIENT_VISIBLE') ${isClient?"AND (h.visibility='CLIENT_VISIBLE' OR l.record_id IS NOT NULL)":''}
+          UNION ALL
+          SELECT 'EXTERNAL_ASSIGNMENT'::text,r.id,NULL::uuid,a.id,o.id,r.slot_no,a.schedule_mode,
+            to_char(r.actual_date,'YYYY-MM-DD'),NULL::timestamptz,r.entered_at,r.entered_at,
+            jsonb_build_object('versionId',p.id,'title',p.title),jsonb_build_object('id',s.id,'title',s.title),
+            jsonb_build_object('versionId',v.id,'templateId',v.method_id,'versionNumber',v.version_number,'title',v.title),
+            'SCORED'::text,'CLIENT_VISIBLE'::text,false,COALESCE(k.values_snapshot,r.values_snapshot),v.fields,r.author_role,COALESCE(k.revision,1)
+          FROM scope x JOIN client_test_assignments a ON a.card_id=x.card_id AND a.owner_psychologist_id=x.owner_psychologist_id
+          JOIN client_external_results r ON r.assignment_id=a.id AND r.membership_id=x.membership_id AND r.method_version_id=a.external_method_version_id
+          JOIN client_test_occurrences o ON o.id=r.occurrence_id AND o.assignment_id=a.id AND o.slot_no=r.slot_no
+          JOIN external_method_versions v ON v.id=r.method_version_id JOIN external_methods e ON e.id=v.method_id AND e.owner_psychologist_id=x.owner_psychologist_id
+          JOIN protocol_versions p ON p.id=r.protocol_version_id AND p.published_at IS NOT NULL
+          JOIN protocol_stages s ON s.version_id=p.id AND s.id=r.stage_id
+          LEFT JOIN LATERAL (SELECT revision,values_snapshot FROM client_external_result_corrections WHERE record_id=r.id ORDER BY revision DESC LIMIT 1) k ON true
+          WHERE a.kind='EXTERNAL' AND a.schedule_mode='single'
         )`
   return {sql,params}
 }
-export type TrendSelection={versionId:string;scaleId:string;limit:number}
+export type TrendSelection={versionId:string;scaleId:string;limit:number;methodKind:'BUILT_IN'|'EXTERNAL'}
 export function historyQueries(db:PoolClient){
   return {
     async page(scope:Scope,page:AssignmentPage){
@@ -72,17 +86,18 @@ export function historyQueries(db:PoolClient){
       const {sql,params}=visibleCte(scope)
       // EXISTS keeps each submitted attempt exactly once. Count and cap are applied
       // only after the shared visibility boundary and exact immutable version/scale.
-      const {rows}=await db.query<{allowed:boolean;total:number;items:Pick<HistoryRow,'source'|'recordId'|'attemptId'|'date'|'submittedAt'|'enteredAt'|'eventAt'|'test'|'snapshot'>[]}>(`${sql}, matching AS MATERIALIZED (
-        SELECT source,"recordId","attemptId",date,"submittedAt","enteredAt","eventAt",test,snapshot FROM visible
-        WHERE kind='SCORED' AND test->>'versionId'=$3 AND EXISTS (
-          SELECT 1 FROM jsonb_array_elements(snapshot->'scales') AS entry WHERE entry->>'scaleId'=$4
+      const {rows}=await db.query<{allowed:boolean;total:number;items:Pick<HistoryRow,'source'|'recordId'|'attemptId'|'date'|'submittedAt'|'enteredAt'|'eventAt'|'test'|'snapshot'|'externalFields'>[]}>(`${sql}, matching AS MATERIALIZED (
+        SELECT source,"recordId","attemptId",date,"submittedAt","enteredAt","eventAt",test,snapshot,"externalFields" FROM visible
+        WHERE kind='SCORED' AND test->>'versionId'=$3 AND ((source='EXTERNAL_ASSIGNMENT')=($6::text='EXTERNAL')) AND EXISTS (
+          SELECT 1 FROM jsonb_array_elements(CASE WHEN source='EXTERNAL_ASSIGNMENT' THEN snapshot ELSE snapshot->'scales' END) AS entry
+          WHERE CASE WHEN source='EXTERNAL_ASSIGNMENT' THEN entry->>'fieldId' ELSE entry->>'scaleId' END=$4
         )
       ), selected AS (
         SELECT * FROM matching ORDER BY date DESC,"eventAt" DESC,"recordId" DESC,source DESC LIMIT $5
       )
       SELECT EXISTS(SELECT 1 FROM scope) allowed,(SELECT count(*)::int FROM matching) total,
         COALESCE((SELECT jsonb_agg(to_jsonb(selected) ORDER BY date ASC,"eventAt" ASC,"recordId" ASC,source ASC) FROM selected),'[]'::jsonb) items`,
-        [...params,selection.versionId,selection.scaleId,selection.limit])
+        [...params,selection.versionId,selection.scaleId,selection.limit,selection.methodKind])
       return rows[0]!
     },
   }

@@ -5,6 +5,7 @@ import {resultSnapshot} from '../test-attempts/result.schemas.js'
 import {runAttemptTransaction} from '../test-attempts/attempt.repository.js'
 import {isSessionToken,hashSessionToken} from '../auth/session.js'
 import type {AssignmentPage} from '../test-assignments/assignment.schemas.js'
+import {canonicalValues,methodFields} from '../external-results/external.schemas.js'
 import {manualHistoryService} from './manual-history.service.js'
 import type {HistoricalCreate} from './manual-history.schemas.js'
 import {historyQueries,type TrendSelection} from './history.repository.js'
@@ -14,11 +15,19 @@ export class HistoryError extends Error{
 }
 export function historyService(db:PoolClient){
   const queries=historyQueries(db),identity=clientIdentityRepository(db),results=resultQueries(db),manual=manualHistoryService(db)
+  function externalScales(fieldsRaw:unknown,valuesRaw:unknown){
+    const parsed=methodFields.safeParse(fieldsRaw)
+    if(!parsed.success)throw new HistoryError('NOT_FOUND')
+    const values=canonicalValues(parsed.data,valuesRaw as Parameters<typeof canonicalValues>[1])
+    if(!values)throw new HistoryError('NOT_FOUND')
+    return values.map((v,index)=>({scaleId:v.fieldId,label:parsed.data[index].label,aggregation:'MANUAL' as const,status:v.value===null?'INCOMPLETE' as const:'COMPLETE' as const,value:v.value}))
+  }
   async function list(scope:Parameters<typeof queries.page>[0],page:AssignmentPage){
     const data=await queries.page(scope,page)
     if(!data.allowed)throw new HistoryError('NOT_FOUND')
-    const items=data.items.map(({kind,visibility,released,snapshot,eventAt,...row})=>{
+    const items=data.items.map(({kind,visibility,released,snapshot,eventAt,externalFields,authorRole,revision,...row})=>{
       const common={source:row.source,recordId:row.recordId,date:row.date,protocol:row.protocol,stage:row.stage,test:row.test}
+      if(row.source==='EXTERNAL_ASSIGNMENT')return {...common,source:'EXTERNAL_ASSIGNMENT' as const,assignmentId:row.assignmentId!,occurrenceId:row.occurrenceId!,slotNo:1,mode:'single' as const,enteredAt:new Date(row.enteredAt!).toISOString(),authorRole:authorRole!,revision:revision!,result:{status:'SCORED' as const,scales:externalScales(externalFields,snapshot)}}
       const base=row.source==='MANUAL_HISTORY'?{...common,source:'MANUAL_HISTORY' as const,enteredAt:new Date(row.enteredAt!).toISOString()}:
         {...common,source:'BUILT_IN' as const,attemptId:row.attemptId!,assignmentId:row.assignmentId!,occurrenceId:row.occurrenceId!,slotNo:row.slotNo!,mode:row.mode!,submittedAt:new Date(row.submittedAt!).toISOString()}
       if(kind==='UNSCORED')return {...base,result:{status:'UNSCORED' as const}}
@@ -32,10 +41,16 @@ export function historyService(db:PoolClient){
     const data=await queries.trend(scope,selection)
     if(!data.allowed||!data.total||!data.items.length)throw new HistoryError('NOT_FOUND')
     const test=data.items[0].test
-    let aggregation:'SUM'|'PERCENT'|undefined
+    let aggregation:'SUM'|'PERCENT'|'MANUAL'|undefined,label:string|undefined
     const items=data.items.map(row=>{
       // Decode the complete persisted snapshot; a malformed privileged import
       // must not expose extra fields or manufacture a point from a partial object.
+      if(row.source==='EXTERNAL_ASSIGNMENT'){
+        const scale=externalScales(row.externalFields,row.snapshot).find(item=>item.scaleId===selection.scaleId)
+        if(!scale||selection.methodKind!=='EXTERNAL'||row.test.versionId!==selection.versionId||(label&&label!==scale.label))throw new HistoryError('NOT_FOUND')
+        aggregation='MANUAL';label=scale.label
+        return {source:'EXTERNAL_ASSIGNMENT' as const,recordId:row.recordId,date:row.date,enteredAt:new Date(row.enteredAt!).toISOString(),status:scale.status,value:scale.value}
+      }
       const decoded=resultSnapshot.safeParse(row.snapshot)
       const scale=decoded.success?decoded.data.scales.find(item=>item.scaleId===selection.scaleId):undefined
       if(!scale||row.test.versionId!==selection.versionId||(aggregation&&aggregation!==scale.aggregation))throw new HistoryError('NOT_FOUND')
@@ -44,7 +59,7 @@ export function historyService(db:PoolClient){
       return row.source==='MANUAL_HISTORY'?{...common,source:'MANUAL_HISTORY' as const,enteredAt:new Date(row.enteredAt!).toISOString()}:{...common,source:'BUILT_IN' as const,attemptId:row.attemptId!,submittedAt:new Date(row.submittedAt!).toISOString()}
     })
     if(!aggregation)throw new HistoryError('NOT_FOUND')
-    return {test,scale:{scaleId:selection.scaleId,aggregation},items,total:data.total,limit:selection.limit,truncated:data.total>items.length}
+    return {test,scale:{scaleId:selection.scaleId,aggregation,...(label!==undefined?{label}:{})},items,total:data.total,limit:selection.limit,truncated:data.total>items.length}
   }
   async function psychScope(token:unknown,owner:string,cardId:string){
     if(!isSessionToken(token)||!await results.psychSessionActive(owner,hashSessionToken(token)))throw new HistoryError('UNAUTHENTICATED')
