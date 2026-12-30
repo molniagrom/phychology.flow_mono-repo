@@ -13,6 +13,8 @@ import {clientCardRepository} from '../src/modules/client-cards/client-card.repo
 import {clientIdentityRepository} from '../src/modules/client-identity/client-identity.repository.js'
 import {assignmentService} from '../src/modules/test-assignments/assignment.service.js'
 import {attemptService} from '../src/modules/test-attempts/attempt.service.js'
+import {historyService} from '../src/modules/test-history/history.service.js'
+import type {HistoryTransactionRunner} from '../src/modules/test-history/history.routes.js'
 import type {AttemptTransactionRunner} from '../src/modules/test-attempts/attempt.routes.js'
 import type {Answer} from '../src/modules/test-attempts/attempt.schemas.js'
 import {createHash,randomBytes} from 'node:crypto'
@@ -97,7 +99,12 @@ async function startServer(){
     try{const result=await work(attemptService(db));await db.query('RELEASE SAVEPOINT attempt_http');return result}
     catch(e){await db.query('ROLLBACK TO SAVEPOINT attempt_http');await db.query('RELEASE SAVEPOINT attempt_http');throw e}
   }
-  server=createServer(createApp(undefined,undefined,undefined,undefined,runner,runAttempt))
+  const runHistory:HistoryTransactionRunner=async work=>{
+    await db.query('SAVEPOINT history_http')
+    try{const result=await work(historyService(db));await db.query('RELEASE SAVEPOINT history_http');return result}
+    catch(e){await db.query('ROLLBACK TO SAVEPOINT history_http');await db.query('RELEASE SAVEPOINT history_http');throw e}
+  }
+  server=createServer(createApp(undefined,undefined,undefined,undefined,runner,runAttempt,runHistory))
   await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)})
   const addr=server.address();assert.ok(addr&&typeof addr!=='string');url='http://127.0.0.1:'+addr.port
 }
@@ -635,10 +642,43 @@ test('numeric results are pinned, isolated by membership and occurrence, and rel
   assert.deepEqual(await read(ap(single),psych()),{...expected,released:false})
   await denied(await req(ap(single)+'/result/release',{},psych()),404,'NOT_FOUND')
   const slot=async(index:number)=>(await (await req(occurrencePath(assignment),undefined,client())).json()).items[index].id
+  const clientHistory=clientRoot+'/'+linked.membershipId+'/results'
+  const ownerHistory=root+'/'+linked.cardId+'/results'
+  const history=async(path:string,headers:Record<string,string>)=>{
+    const r=await req(path,undefined,headers);assert.equal(r.status,200);return r.json()
+  }
+  const beforeHistory=await history(clientHistory+'?page=1&limit=2',client())
+  const beforeOwner=await history(ownerHistory+'?page=1&limit=2',psych())
   const first=await slot(0)
   const receipt=await completeOccurrence(assignment,first)
   const sibling=await slot(1)
   await completeOccurrence(assignment,sibling)
+  assert.deepEqual(await history(clientHistory+'?page=1&limit=2',client()),beforeHistory)
+  assert.equal((await history(ownerHistory+'?page=10000&limit=2',psych())).total,beforeOwner.total+2)
+  const allOwner=await history(ownerHistory+'?limit=50',psych()),allClient=await history(clientHistory+'?limit=50',client())
+  assert.equal(allOwner.items.filter((row:{assignmentId:string})=>row.assignmentId===assignment).length,2)
+  assert.equal(allClient.items.filter((row:{assignmentId:string})=>row.assignmentId===assignment).length,0)
+  const scoreRow=allOwner.items.find((row:{assignmentId:string})=>row.assignmentId===single)
+  assert.deepEqual(scoreRow.result,{status:'SCORED',scales:expected.scales,visibility:'SCORES_ONLY',released:false})
+  assert.deepEqual(scoreRow.test,{versionId:v1.versionId,templateId:v1.templateId,versionNumber:1,title:'Numeric V1'})
+  assert.match(scoreRow.occurrenceId,/^[a-f0-9-]{36}$/)
+  assert.equal(scoreRow.slotNo,1);assert.equal(scoreRow.mode,'single')
+  const pinned=(await db.query('SELECT to_char((t.submitted_at AT TIME ZONE a.time_zone)::date,\'YYYY-MM-DD\') AS date,p.id protocol,s.id stage FROM client_test_attempts t JOIN client_test_assignments a ON a.id=t.assignment_id JOIN protocol_versions p ON p.id=t.protocol_version_id JOIN protocol_stages s ON s.id=t.stage_id WHERE t.id=$1',[scoreRow.attemptId])).rows[0]
+  assert.equal(scoreRow.date,pinned.date);assert.equal(scoreRow.protocol.versionId,pinned.protocol);assert.equal(scoreRow.stage.id,pinned.stage)
+  const clientScore=allClient.items.find((row:{attemptId:string})=>row.attemptId===scoreRow.attemptId)
+  assert.deepEqual(clientScore.result,expected)
+  const legacyHistory=allClient.items.find((row:{assignmentId:string})=>row.assignmentId===legacy)
+  assert.deepEqual(legacyHistory.result,{status:'UNSCORED'})
+  assert.ok(!allClient.items.some((row:{assignmentId:string})=>[firstExternalId,futureId].includes(row.assignmentId)))
+  assert.doesNotMatch(JSON.stringify(allOwner),/scoringPlan|pointsMilli|coefficientMilli|optionSnapshot|answers|missingQuestionIds/)
+  assert.doesNotMatch(JSON.stringify(allClient),/scoringPlan|pointsMilli|coefficientMilli|optionSnapshot|answers|visibility|released/)
+  await denied(await req(ownerHistory,undefined,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(ownerHistory,undefined,{Cookie:'pf_admin_session='+adminToken,'X-Expected-Psychologist-Id':owner.id}),401,'UNAUTHENTICATED')
+  await denied(await req(clientHistory,undefined,client(foreignLinked)),404,'NOT_FOUND')
+  await denied(await req(clientHistory,undefined,{...client(),'X-Expected-Client-Id':foreignLinked.clientId}),409,'SESSION_CHANGED')
+  const otherMembership=await history(clientRoot+'/'+second.membershipId+'/results',client())
+  assert.ok(!otherMembership.items.some((r:{assignmentId:string})=>r.assignmentId===assignment))
+  for(const query of ['?limit=51','?page=0','?page=1&page=2','?cardId='+foreignLinked.cardId])await denied(await req(clientHistory+query,undefined,client()),422,'VALIDATION_ERROR')
   const cp=(id:string,membership=linked.membershipId)=>occurrencePath(assignment,membership)+'/'+id+'/attempt'
   const pp=psychOccurrences(assignment)+'/'+first+'/attempt',release=pp+'/result/release'
   assert.deepEqual(await read(cp(first),client()),{status:'AWAITING_REVIEW'})
@@ -673,6 +713,24 @@ test('numeric results are pinned, isolated by membership and occurrence, and rel
   assert.deepEqual(await read(cp(first),client()),expected)
   assert.deepEqual(await read(pp,psych()),{...expected,released:true})
   assert.deepEqual(await read(cp(sibling),client()),{status:'AWAITING_REVIEW'})
+  const releasedHistory=await history(clientHistory+'?limit=50',client())
+  assert.equal(releasedHistory.total,allClient.total+1)
+  const releasedRows=releasedHistory.items.filter((row:{assignmentId:string})=>row.assignmentId===assignment)
+  assert.equal(releasedRows.length,1);assert.equal(releasedRows[0].occurrenceId,first);assert.deepEqual(releasedRows[0].result,expected)
+  assert.equal((await history(clientHistory+'?page=10000&limit=2',client())).total,releasedHistory.total)
+  // Pick a valid zone whose actual civil date differs from UTC right now.
+  const boundary=(await db.query(`SELECT zone,to_char((clock_timestamp() AT TIME ZONE zone)::date,'YYYY-MM-DD') date,
+    to_char((clock_timestamp() AT TIME ZONE 'UTC')::date,'YYYY-MM-DD') utc
+    FROM (VALUES ('Pacific/Kiritimati'),('Pacific/Pago_Pago')) zones(zone)
+    WHERE (clock_timestamp() AT TIME ZONE zone)::date<>(clock_timestamp() AT TIME ZONE 'UTC')::date LIMIT 1`)).rows[0]
+  assert.ok(boundary)
+  const zoned=(await assignmentService(db).create(owner.id,linked.cardId,built(ownVersion.versionId,{mode:'single',total:1,firstDate:boundary.date,timeZone:boundary.zone,earlyOpeningDays:0}))).assignment.id
+  assert.equal((await req(ac(zoned),{},client())).status,201)
+  assert.equal((await patch({expectedRevision:1,position:0,answers:requiredAnswers()},linked,ac(zoned))).status,200)
+  assert.equal((await req(ac(zoned)+'/submit',{expectedRevision:2},client())).status,200)
+  const zonedRow=(await history(clientHistory+'?limit=50',client())).items.find((row:{assignmentId:string})=>row.assignmentId===zoned)
+  assert.equal(zonedRow.date,boundary.date);assert.notEqual(zonedRow.date,zonedRow.submittedAt.slice(0,10))
+  assert.deepEqual(zonedRow.result,{status:'UNSCORED'})
   for(const table of ['client_test_results','client_test_result_releases']){
     await db.query('SAVEPOINT immutable_result')
     await assert.rejects(db.query('UPDATE '+table+' SET attempt_id=attempt_id WHERE attempt_id=$1',[receipt.id]),{code:'23514'})

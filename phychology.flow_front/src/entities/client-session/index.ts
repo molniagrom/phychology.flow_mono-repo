@@ -98,3 +98,9 @@ export function clientOccurrenceRead(actorId:string,membershipId:string,assignme
  const path='/memberships/'+uuid.parse(membershipId)+'/assignments/'+uuid.parse(assignmentId)+'/occurrences'+(occurrenceId?'/'+uuid.parse(occurrenceId):'')
  return clientRequest(path,{headers:actorHeaders(actorId),signal})
 }
+
+/** Exact client-owned read-only T0 page. No arbitrary URL or persistent result cache. */
+export function clientResultHistoryRead(actorId:string,membershipId:string,page:number,limit:number,signal?:AbortSignal){
+ const query=new URLSearchParams({page:String(z.int().min(1).max(10000).parse(page)),limit:String(z.int().min(1).max(50).parse(limit))})
+ return clientRequest('/memberships/'+uuid.parse(membershipId)+'/results?'+query,{headers:actorHeaders(actorId),signal})
+}

@@ -21,7 +21,9 @@ import { createPsychAssignmentRouter,createClientAssignmentRouter,type Assignmen
 
 import {createClientAttemptRouter,createPsychAttemptRouter,type AttemptTransactionRunner} from './modules/test-attempts/attempt.routes.js'
 
-export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner, runClientIdentityTransaction?: ClientIdentityTransactionRunner, runAssignmentTransaction?: AssignmentTransactionRunner, runAttemptTransaction?: AttemptTransactionRunner) {
+import {createPsychHistoryRouter,createClientHistoryRouter,type HistoryTransactionRunner} from './modules/test-history/history.routes.js'
+
+export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner, runClientIdentityTransaction?: ClientIdentityTransactionRunner, runAssignmentTransaction?: AssignmentTransactionRunner, runAttemptTransaction?: AttemptTransactionRunner, runHistoryTransaction?: HistoryTransactionRunner) {
   const app = express()
   app.disable('x-powered-by')
   app.use((_req, res, next) => {
@@ -97,6 +99,8 @@ export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, ru
   app.use('/api/v1/client/memberships/:membershipId/assignments/:assignmentId/occurrences/:occurrenceId/attempt',createClientAttemptRouter(runAttemptTransaction))
   app.use('/api/v1/psychologist/client-cards/:cardId/assignments/:assignmentId/attempt',createPsychAttemptRouter(runAttemptTransaction))
   app.use('/api/v1/client/memberships/:membershipId/assignments/:assignmentId/attempt',createClientAttemptRouter(runAttemptTransaction))
+  app.use('/api/v1/psychologist/client-cards/:cardId/results',createPsychHistoryRouter(runHistoryTransaction))
+  app.use('/api/v1/client/memberships/:membershipId/results',createClientHistoryRouter(runHistoryTransaction))
   app.use('/api/v1/psychologist/client-cards/:cardId/assignments',createPsychAssignmentRouter(runAssignmentTransaction))
   app.use('/api/v1/client/memberships/:membershipId/assignments',createClientAssignmentRouter(runAssignmentTransaction))
   app.use('/api/v1/psychologist/client-cards', createClientCardRouter(runCardTransaction))
