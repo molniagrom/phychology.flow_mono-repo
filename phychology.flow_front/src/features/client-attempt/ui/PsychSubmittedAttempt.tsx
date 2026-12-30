@@ -1,16 +1,18 @@
 import {useLayoutEffect,useRef} from 'react'
 import type {Language} from '@/shared/i18n'
+import type {OccurrenceRef} from '@/entities/occurrence'
 import {attemptCopy} from '../copy'
 import {usePsychSubmittedAttempt} from '../model/usePsychSubmittedAttempt'
 import './clientAttempt.css'
 
-export function PsychSubmittedAttempt({actorId,cardId,assignmentId,language,close,accessBoundary}:{actorId:string;cardId:string;assignmentId:string;language:Language;close:()=>void;accessBoundary:()=>void}){
+export function PsychSubmittedAttempt({actorId,cardId,assignmentId,language,occurrence,close,accessBoundary}:{actorId:string;cardId:string;assignmentId:string;language:Language;occurrence?:OccurrenceRef;close:()=>void;accessBoundary:()=>void}){
  const copy=attemptCopy[language],heading=useRef<HTMLHeadingElement>(null)
- const {state,refresh}=usePsychSubmittedAttempt({actorId,cardId,assignmentId,accessBoundary})
+ const {state,refresh}=usePsychSubmittedAttempt({actorId,cardId,assignmentId,occurrence,accessBoundary})
  useLayoutEffect(()=>{heading.current?.focus()},[])
  const attempt=state.kind==='ready'?state.attempt:null
  return <section className="client-attempt">
   <div className="client-attempt-heading"><h4 tabIndex={-1} ref={heading}>{copy.psychTitle}</h4><button type="button" className="button button-outline" onClick={close}>{copy.psychClose}</button></div>
+  {occurrence&&<p className="client-attempt-status">{copy.occurrence} №{occurrence.slotNo}</p>}
   <p className="client-attempt-muted">{copy.psychNotice}</p>
   {state.kind==='loading'&&<p role="status" className="client-attempt-status">{copy.loading}</p>}
   {state.kind==='retired'&&<p role="status" className="client-attempt-status">{copy.auth}</p>}

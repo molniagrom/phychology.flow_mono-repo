@@ -17,7 +17,7 @@ import type {AssignmentTransactionRunner} from '../src/modules/test-assignments/
 import {addCalendarDays} from '../src/modules/therapy-domain/series-schedule.js'
 
 const origin=process.env.APP_ORIGIN??'',root='/api/v1/psychologist/client-cards',clientRoot='/api/v1/client/memberships'
-const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments']
+const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_occurrences']
 let db:PoolClient,server:Server,url:string,owner:ProtocolActor,other:ProtocolActor,admin:TestTemplateActor,ownerToken:string,otherToken:string
 let ownVersion:{versionId:string;templateId:string;versionNumber:number;title:string},foreignVersion:typeof ownVersion,globalVersion:typeof ownVersion
 let linked:{cardId:string;membershipId:string;clientId:string;cookie:string},second:typeof linked,foreignLinked:typeof linked,unlinked:string
@@ -191,18 +191,22 @@ test('real concurrent request replay serializes on linked card without duplicate
       CREATE TABLE protocol_stages(version_id uuid,id uuid,PRIMARY KEY(version_id,id));
       CREATE TABLE client_cards(id uuid PRIMARY KEY,owner_psychologist_id uuid,protocol_version_id uuid,stage_id uuid);
       CREATE TABLE client_invitations(id uuid PRIMARY KEY,card_id uuid,consumed_at timestamptz,revoked_at timestamptz);
-      CREATE TABLE client_memberships(card_id uuid PRIMARY KEY,invitation_id uuid);
+      CREATE TABLE client_memberships(card_id uuid PRIMARY KEY,invitation_id uuid,id uuid UNIQUE DEFAULT gen_random_uuid());
       CREATE TABLE test_templates(id uuid PRIMARY KEY,scope text,owner_psychologist_id uuid);
       CREATE TABLE test_template_versions(id uuid PRIMARY KEY,template_id uuid,version_number int,title text);`)
     const migrationPath='../migrations/1797682128553_create-client-test-assignments.mjs'
     const migration=await import(migrationPath) as {up(pgm:{sql(s:string):void}):void}
     let sql='';migration.up({sql(s){sql=s}});assert.ok(sql);await a.query(sql)
+    for(const path of ['../migrations/1797682128554_create-client-test-attempts.mjs','../migrations/1797682128555_create-client-test-occurrences.mjs']){
+      const next=await import(path) as {up(pgm:{sql(s:string):void}):void}
+      sql='';next.up({sql(s){sql=s}});assert.ok(sql);await a.query(sql)
+    }
     const actor=randomUUID(),card=randomUUID(),version=randomUUID(),stage=randomUUID(),invite=randomUUID()
     await a.query('INSERT INTO users VALUES($1)',[actor])
     await a.query('INSERT INTO protocol_stages VALUES($1,$2)',[version,stage])
     await a.query('INSERT INTO client_cards VALUES($1,$2,$3,$4)',[card,actor,version,stage])
     await a.query('INSERT INTO client_invitations VALUES($1,$2,now(),NULL)',[invite,card])
-    await a.query('INSERT INTO client_memberships VALUES($1,$2)',[card,invite])
+    await a.query('INSERT INTO client_memberships(card_id,invitation_id) VALUES($1,$2)',[card,invite])
     const pid=(await b.query('SELECT pg_backend_pid() pid')).rows[0].pid
     await a.query('BEGIN ISOLATION LEVEL READ COMMITTED');await b.query('BEGIN ISOLATION LEVEL READ COMMITTED')
     await b.query("SET LOCAL lock_timeout='5s'")
@@ -230,7 +234,7 @@ test('real concurrent request replay serializes on linked card without duplicate
     if(created){
       assert.match(name,/^assignment_race_[a-f0-9]{32}$/)
       const tables=(await a.query('SELECT tablename FROM pg_tables WHERE schemaname=$1',[name])).rows.map(r=>r.tablename)
-      assert.ok(tables.every(t=>['users','protocol_stages','client_cards','client_invitations','client_memberships','test_templates','test_template_versions','client_test_assignments'].includes(t)))
+      assert.ok(tables.every(t=>['users','protocol_stages','client_cards','client_invitations','client_memberships','test_templates','test_template_versions','client_test_assignments','client_test_occurrences','client_test_attempts'].includes(t)))
       await a.query('DROP SCHEMA "'+name+'" CASCADE')
       assert.equal((await a.query('SELECT to_regnamespace($1) schema',[name])).rows[0].schema,null)
     }

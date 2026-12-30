@@ -21,7 +21,7 @@ import type {AssignmentTransactionRunner} from '../src/modules/test-assignments/
 import {addCalendarDays} from '../src/modules/therapy-domain/series-schedule.js'
 
 const origin=process.env.APP_ORIGIN??'',root='/api/v1/psychologist/client-cards',clientRoot='/api/v1/client/memberships'
-const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts']
+const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences']
 let db:PoolClient,server:Server,url:string,owner:ProtocolActor,other:ProtocolActor,admin:TestTemplateActor,ownerToken:string,otherToken:string
 let ownVersion:{versionId:string;templateId:string;versionNumber:number;title:string},foreignVersion:typeof ownVersion,globalVersion:typeof ownVersion
 let linked:{cardId:string;membershipId:string;clientId:string;cookie:string},second:typeof linked,foreignLinked:typeof linked,unlinked:string
@@ -227,7 +227,7 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
       CREATE TABLE client_invitations(id uuid PRIMARY KEY,card_id uuid,consumed_at timestamptz,revoked_at timestamptz);
       CREATE TABLE test_template_versions(id uuid PRIMARY KEY,kind text,title text,author text,instructions text,questions jsonb);
       CREATE TABLE client_test_assignments(id uuid PRIMARY KEY,card_id uuid,owner_psychologist_id uuid,kind text,test_version_id uuid,
-        protocol_version_id uuid,stage_id uuid,time_zone text,opens_on date);`)
+        protocol_version_id uuid,stage_id uuid,time_zone text,opens_on date,first_date date,early_opening_days integer);`)
     const migrationPath='../migrations/1797682128554_create-client-test-attempts.mjs'
     const migration=await import(migrationPath) as {up(pgm:{sql(s:string):void}):void}
     let sql='';migration.up({sql(s){sql=s}});assert.ok(sql);await a.query(sql)
@@ -240,7 +240,21 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
     await a.query('INSERT INTO client_invitations VALUES($1,$2,now(),NULL)',[invite,card])
     await a.query('INSERT INTO client_memberships VALUES($1,$2,$3,$4)',[membership,card,actor,invite])
     await a.query("INSERT INTO test_template_versions VALUES($1,'UNSCORED','Synthetic race','','',$2::jsonb)",[version,JSON.stringify([{id:question,type:'NUMBER',prompt:'Generic race value',required:true,min:-5,max:5}])])
-    await a.query("INSERT INTO client_test_assignments VALUES($1,$2,$3,'BUILT_IN',$4,$5,$6,'UTC',DATE '2000-01-01')",[assignment,card,randomUUID(),version,protocol,stage])
+    await a.query("INSERT INTO client_test_assignments VALUES($1,$2,$3,'BUILT_IN',$4,$5,$6,'UTC',DATE '2000-01-01',DATE '2000-01-01',0)",[assignment,card,randomUUID(),version,protocol,stage])
+    // Legacy submitted row created before migration 11; compare every original
+    // column after backfill without reading or rewriting it in the migration.
+    const legacyAssignment=randomUUID(),legacyAttempt=randomUUID()
+    await a.query("INSERT INTO client_test_assignments VALUES($1,$2,$3,'BUILT_IN',$4,$5,$6,'UTC',DATE '2000-01-01',DATE '2000-01-01',0)",[legacyAssignment,card,randomUUID(),version,protocol,stage])
+    await a.query('INSERT INTO client_test_attempts(id,assignment_id,membership_id,test_version_id,protocol_version_id,stage_id) VALUES($1,$2,$3,$4,$5,$6)',[legacyAttempt,legacyAssignment,membership,version,protocol,stage])
+    await a.query("UPDATE client_test_attempts SET answers=$2::jsonb,revision=2 WHERE id=$1",[legacyAttempt,JSON.stringify([{questionId:question,type:'NUMBER',value:0}])])
+    await a.query("UPDATE client_test_attempts SET status='SUBMITTED',revision=3 WHERE id=$1",[legacyAttempt])
+    const legacyBefore=(await a.query('SELECT to_jsonb(t) snapshot FROM client_test_attempts t WHERE id=$1',[legacyAttempt])).rows[0].snapshot
+    const occurrenceMigrationPath='../migrations/1797682128555_create-client-test-occurrences.mjs'
+    const occurrenceMigration=await import(occurrenceMigrationPath) as {up(pgm:{sql(s:string):void}):void}
+    sql='';occurrenceMigration.up({sql(s){sql=s}});assert.ok(sql);await a.query(sql)
+    const legacyAfter=(await a.query('SELECT to_jsonb(t) snapshot FROM client_test_attempts t WHERE id=$1',[legacyAttempt])).rows[0].snapshot
+    assert.equal(legacyAfter.slot_no,1);delete legacyAfter.slot_no;assert.deepEqual(legacyAfter,legacyBefore)
+    assert.equal((await a.query('SELECT count(*)::int n FROM client_test_occurrences WHERE assignment_id=$1 AND slot_no=1',[legacyAssignment])).rows[0].n,1)
     const pid=(await b.query('SELECT pg_backend_pid() pid')).rows[0].pid
     async function waitBlocked(){
       for(let i=0;i<60;i++){
@@ -268,17 +282,125 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
     const replay=attemptService(b).submit(token,actor,membership,assignment,2);pending=replay;void replay.catch(()=>undefined)
     await waitBlocked();await a.query('COMMIT')
     assert.deepEqual(await replay,submitted);pending=undefined;await b.query('COMMIT')
-    const rows=(await a.query('SELECT status,revision,answers FROM client_test_attempts')).rows
+    const rows=(await a.query('SELECT status,revision,answers FROM client_test_attempts WHERE assignment_id=$1',[assignment])).rows
     assert.equal(rows.length,1);assert.equal(rows[0].revision,3);assert.equal(rows[0].status,'SUBMITTED');assert.deepEqual(rows[0].answers,[{questionId:question,type:'NUMBER',value:0}])
+    // Actual after-completion race materializes exactly one next row using
+    // the real submitted_at date, not original planned date or a retry time.
+    const recurring=randomUUID(),oldDate='2000-01-01'
+    await a.query("INSERT INTO client_test_assignments(id,card_id,owner_psychologist_id,kind,test_version_id,protocol_version_id,stage_id,time_zone,opens_on,first_date,early_opening_days,schedule_mode,total_slots,interval_days) VALUES($1,$2,$3,'BUILT_IN',$4,$5,$6,'UTC',$7::date-1,$7::date,1,'afterCompletion',2,1)",[recurring,card,randomUUID(),version,protocol,stage,oldDate])
+    const slot1=(await a.query('SELECT id FROM client_test_occurrences WHERE assignment_id=$1 AND slot_no=1',[recurring])).rows[0].id
+    await a.query('BEGIN');const recurringStart=await attemptService(a).start(token,actor,membership,recurring,slot1);assert.equal(recurringStart.created,true)
+    await attemptService(a).save(token,actor,membership,recurring,{expectedRevision:1,position:0,answers:[{questionId:question,type:'NUMBER',value:0}]},slot1)
+    await a.query('COMMIT')
+    await a.query('BEGIN');await b.query('BEGIN')
+    const recurringSubmit=await attemptService(a).submit(token,actor,membership,recurring,2,slot1);assert.equal(recurringSubmit.attempt.status,'SUBMITTED')
+    const retryRecurring=attemptService(b).submit(token,actor,membership,recurring,2,slot1);pending=retryRecurring;void retryRecurring.catch(()=>undefined)
+    await waitBlocked();await a.query('COMMIT');assert.deepEqual(await retryRecurring,recurringSubmit);pending=undefined;await b.query('COMMIT')
+    const generated=(await a.query("SELECT slot_no,id,to_char(planned_date,'YYYY-MM-DD') planned FROM client_test_occurrences WHERE assignment_id=$1 ORDER BY slot_no",[recurring])).rows
+    assert.equal(generated.length,2);assert.equal(generated[1].slot_no,2)
+    const completedDate=(await a.query("SELECT to_char((submitted_at AT TIME ZONE 'UTC')::date,'YYYY-MM-DD') AS civil_day FROM client_test_attempts WHERE assignment_id=$1 AND slot_no=1",[recurring])).rows[0].civil_day
+    assert.equal(generated[1].planned,addCalendarDays(completedDate,1));assert.notEqual(generated[1].planned,addCalendarDays(oldDate,1))
+    await a.query('BEGIN');const slot2=await attemptService(a).start(token,actor,membership,recurring,generated[1].id);assert.equal(slot2.created,true);await a.query('COMMIT')
+    assert.equal((await a.query("SELECT count(*)::int n FROM client_test_attempts WHERE assignment_id=$1 AND status='DRAFT'",[recurring])).rows[0].n,1)
+
+    // Calendar adjacent start blocks behind actor/assignment until first
+    // slot is atomically submitted, then only next becomes eligible.
+    const calendar=randomUUID(),today=(await a.query("SELECT to_char((statement_timestamp() AT TIME ZONE 'UTC')::date,'YYYY-MM-DD') AS civil_day")).rows[0].civil_day
+    const planned=addCalendarDays(today,1)
+    await a.query("INSERT INTO client_test_assignments(id,card_id,owner_psychologist_id,kind,test_version_id,protocol_version_id,stage_id,time_zone,opens_on,first_date,early_opening_days,schedule_mode,total_slots,interval_days,missed_policy) VALUES($1,$2,$3,'BUILT_IN',$4,$5,$6,'UTC',$7::date-2,$7::date,2,'calendar',2,1,'continue')",[calendar,card,randomUUID(),version,protocol,stage,planned])
+    const calendarSlots=(await a.query('SELECT id FROM client_test_occurrences WHERE assignment_id=$1 ORDER BY slot_no',[calendar])).rows
+    await b.query('BEGIN');await assert.rejects(attemptService(b).start(token,actor,membership,calendar,calendarSlots[1].id),{message:'ASSIGNMENT_NOT_OPEN'});await b.query('ROLLBACK')
+    await a.query('BEGIN');await attemptService(a).start(token,actor,membership,calendar,calendarSlots[0].id)
+    await attemptService(a).save(token,actor,membership,calendar,{expectedRevision:1,position:0,answers:[{questionId:question,type:'NUMBER',value:0}]},calendarSlots[0].id)
+    await a.query('COMMIT')
+    await a.query('BEGIN');await b.query('BEGIN')
+    await attemptService(a).submit(token,actor,membership,calendar,2,calendarSlots[0].id)
+    const adjacent=attemptService(b).start(token,actor,membership,calendar,calendarSlots[1].id);pending=adjacent;void adjacent.catch(()=>undefined)
+    await waitBlocked();await a.query('COMMIT');const adjacentStart=await adjacent;pending=undefined;assert.equal(adjacentStart.created,true);await b.query('COMMIT')
+    assert.equal((await a.query("SELECT count(*)::int n FROM client_test_attempts WHERE assignment_id=$1 AND status='DRAFT'",[calendar])).rows[0].n,1)
   }finally{
     await a.query('ROLLBACK');if(pending)await pending.catch(()=>undefined);await b.query('ROLLBACK')
     await a.query('RESET search_path');await b.query('RESET search_path')
     if(created){
       assert.match(name,/^attempt_race_[a-f0-9]{32}$/)
       const tables=(await a.query('SELECT tablename FROM pg_tables WHERE schemaname=$1',[name])).rows.map(r=>r.tablename)
-      assert.ok(tables.every(t=>['protocol_stages','client_accounts','client_sessions','client_memberships','client_invitations','test_template_versions','client_test_assignments','client_test_attempts'].includes(t)))
+      assert.ok(tables.every(t=>['protocol_stages','client_accounts','client_sessions','client_memberships','client_invitations','test_template_versions','client_test_assignments','client_test_attempts','client_test_occurrences'].includes(t)))
       await a.query('DROP SCHEMA "'+name+'" CASCADE');assert.equal((await a.query('SELECT to_regnamespace($1) schema',[name])).rows[0].schema,null)
     }
     a.release();b.release()
   }
+})
+const occurrencePath=(assignment:string,membership=linked.membershipId)=>clientPath(membership)+'/'+assignment+'/occurrences'
+const psychOccurrences=(assignment:string,card=linked.cardId)=>psychPath(card)+'/'+assignment+'/occurrences'
+const requiredAnswers:()=>Answer[]=()=>[{questionId:qText,type:'TEXT',value:'Synthetic recurring response'},{questionId:qChoice,type:'SINGLE_CHOICE',value:0},{questionId:qNumber,type:'NUMBER',value:0}]
+async function completeOccurrence(assignment:string,occurrenceId:string){
+  const path=occurrencePath(assignment)+'/'+occurrenceId+'/attempt'
+  const started=await req(path,{},client());assert.equal(started.status,201);const a=(await started.json()).attempt
+  assert.equal(a.occurrenceId,occurrenceId);assert.equal(a.revision,1)
+  const saved=await req(path,{expectedRevision:1,position:1,answers:requiredAnswers()},client(),'PATCH');assert.equal(saved.status,200)
+  assert.equal((await saved.json()).attempt.revision,2)
+  const submitted=await req(path+'/submit',{expectedRevision:2},client());assert.equal(submitted.status,200)
+  const completion=(await submitted.json()).attempt;assert.equal(completion.status,'SUBMITTED');assert.deepEqual(completion.answers,[])
+  const retry=await req(path+'/submit',{expectedRevision:2},client());assert.equal(retry.status,200);assert.deepEqual((await retry.json()).attempt,completion)
+  return completion
+}
+test('calendar CONTINUE: missed nominal slot, one current, pinned occurrence scope and completed count',async()=>{
+  const input=built(ownVersion.versionId,{...schedule,mode:'calendar',total:3,intervalDays:7,missedPolicy:'continue',firstDate:addCalendarDays(schedule.firstDate,-7),earlyOpeningDays:2})
+  const response=await req(psychPath(),input,psych());assert.equal(response.status,201)
+  const assigned=(await response.json()).assignment,assignment=assigned.id
+  assert.equal(assigned.schedule.mode,'calendar');assert.equal(assigned.schedule.completed,0);assert.equal(assigned.schedule.nextPlannedDate,schedule.firstDate)
+  const replay=await req(psychPath(),input,psych());assert.equal(replay.status,200);assert.equal((await replay.json()).assignment.id,assignment)
+  await denied(await req(psychPath(),{...input,schedule:{...input.schedule,intervalDays:8}},psych()),409,'ASSIGNMENT_CONFLICT')
+  await denied(await req(clientPath()+'/'+assignment,undefined,client()),404,'NOT_FOUND')
+  await denied(await req(ac(assignment),{},client()),404,'NOT_FOUND')
+  const all=(await (await req(occurrencePath(assignment),undefined,client())).json())
+  assert.deepEqual(all.items.map((o:{status:string})=>o.status),['MISSED','AVAILABLE','NOT_YET_OPEN'])
+  assert.equal(all.completed,0);assert.equal(all.total,3);assert.equal(all.nextOccurrenceId,all.items[1].id)
+  const psychAll=await req(psychOccurrences(assignment),undefined,psych());assert.deepEqual(await psychAll.json(),all)
+  await denied(await req(occurrencePath(assignment),undefined,client(foreignLinked)),404,'NOT_FOUND')
+  await denied(await req(occurrencePath(assignment,second.membershipId),undefined,client()),404,'NOT_FOUND')
+  await denied(await req(psychOccurrences(assignment),undefined,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(occurrencePath(assignment)+'/'+all.items[0].id+'/attempt',{},client()),409,'OCCURRENCE_NOT_CURRENT')
+  await denied(await req(occurrencePath(assignment)+'/'+all.items[2].id,undefined,client()),409,'ASSIGNMENT_NOT_OPEN')
+  const detail=await req(occurrencePath(assignment)+'/'+all.items[1].id,undefined,client());assert.equal(detail.status,200)
+  const occurrence=(await detail.json()).occurrence;assert.equal(occurrence.content.title,'Synthetic V1');assert.equal(occurrence.content.questions[0].id,qText)
+  const completed=await completeOccurrence(assignment,all.items[1].id)
+  assert.equal(completed.slotNo,2)
+  const after=await (await req(occurrencePath(assignment),undefined,client())).json();assert.equal(after.completed,1)
+  assert.deepEqual(after.items.map((o:{status:string})=>o.status),['MISSED','SUBMITTED','NOT_YET_OPEN'])
+  assert.equal(after.items[1].completedOn,schedule.firstDate);assert.equal(after.items[1].submittedAt,completed.submittedAt)
+  const submitted=await req(psychOccurrences(assignment)+'/'+all.items[1].id+'/attempt',undefined,psych());assert.equal(submitted.status,200)
+  const read=(await submitted.json()).attempt;assert.equal(read.occurrenceId,all.items[1].id);assert.deepEqual(read.answers,requiredAnswers())
+  assert.deepEqual(await (await req(psychOccurrences(assignment)+'/'+all.items[0].id+'/attempt',undefined,psych())).json(),{attempt:null})
+  assert.equal((await db.query('SELECT count(*)::int n FROM client_test_attempts WHERE assignment_id=$1',[assignment])).rows[0].n,1)
+})
+test('after-completion generates only next date from actual submission and rejects unmaterialized slot',async()=>{
+  const input=built(ownVersion.versionId,{...schedule,mode:'afterCompletion',total:3,intervalDays:7,firstDate:addCalendarDays(schedule.firstDate,-2)})
+  const received=await req(psychPath(),input,psych());assert.equal(received.status,201);const assignment=(await received.json()).assignment.id
+  const before=await (await req(occurrencePath(assignment),undefined,client())).json();assert.equal(before.items.length,1);assert.equal(before.total,3)
+  await denied(await req(occurrencePath(assignment)+'/'+randomUUID()+'/attempt',{},client()),404,'NOT_FOUND')
+  await completeOccurrence(assignment,before.items[0].id)
+  const after=await (await req(occurrencePath(assignment),undefined,client())).json()
+  assert.equal(after.items.length,2);assert.equal(after.completed,1);assert.equal(after.items[1].plannedDate,addCalendarDays(schedule.firstDate,7));assert.equal(after.items[1].status,'NOT_YET_OPEN')
+  assert.notEqual(after.items[1].plannedDate,addCalendarDays(input.schedule.firstDate,7))
+  assert.equal((await db.query('SELECT count(*)::int n FROM client_test_occurrences WHERE assignment_id=$1',[assignment])).rows[0].n,2)
+  await denied(await req(occurrencePath(assignment)+'/'+after.items[1].id+'/attempt',{},client()),409,'ASSIGNMENT_NOT_OPEN')
+})
+test('overlapping early windows enable only earliest unresolved occurrence and end exactly at total',async()=>{
+  const input=built(ownVersion.versionId,{...schedule,mode:'calendar',total:2,intervalDays:1,missedPolicy:'continue',firstDate:addCalendarDays(schedule.firstDate,1),earlyOpeningDays:2})
+  const create=await req(psychPath(),input,psych());assert.equal(create.status,201);const assignment=(await create.json()).assignment.id
+  const first=await (await req(occurrencePath(assignment),undefined,client())).json()
+  assert.deepEqual(first.items.map((o:{status:string})=>o.status),['AVAILABLE_EARLY','NOT_YET_OPEN'])
+  assert.ok(first.items[1].opensOn<=schedule.firstDate)
+  await denied(await req(occurrencePath(assignment)+'/'+first.items[1].id+'/attempt',{},client()),409,'ASSIGNMENT_NOT_OPEN')
+  await completeOccurrence(assignment,first.items[0].id)
+  const next=await (await req(occurrencePath(assignment),undefined,client())).json()
+  assert.equal(next.nextOccurrenceId,first.items[1].id);assert.equal(next.items[1].status,'AVAILABLE_EARLY')
+  await completeOccurrence(assignment,first.items[1].id)
+  const ended=await (await req(occurrencePath(assignment),undefined,client())).json()
+  assert.equal(ended.completed,2);assert.equal(ended.nextOccurrenceId,null);assert.deepEqual(ended.items.map((o:{status:string})=>o.status),['SUBMITTED','SUBMITTED'])
+  const rows=await (await req(psychPath(),undefined,psych())).json()
+  assert.equal(rows.items.find((a:{id:string})=>a.id===assignment).schedule.availability,'COMPLETED')
+  assert.equal(assignmentCreate.safeParse({...input,source:external().source}).success,false)
+  assert.equal(assignmentCreate.safeParse({...input,schedule:{...input.schedule,missedPolicy:'pause'}}).success,false)
 })

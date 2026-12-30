@@ -34,17 +34,18 @@ async function operation<T>(run:AttemptTransactionRunner,work:(service:AttemptSe
       case 'VALIDATION_ERROR':throw invalid()
       case 'UNAUTHENTICATED':throw new AuthError(401,'UNAUTHENTICATED','Необходимо войти')
       case 'SESSION_CHANGED':throw new AuthError(409,'SESSION_CHANGED','Сессия изменилась. Обновите страницу')
+      case 'OCCURRENCE_NOT_CURRENT':throw new AuthError(409,'OCCURRENCE_NOT_CURRENT','Прохождение не является текущим')
       case 'ASSIGNMENT_NOT_OPEN':throw new AuthError(409,'ASSIGNMENT_NOT_OPEN','Назначение ещё недоступно')
       case 'ATTEMPT_CONFLICT':throw new AuthError(409,'ATTEMPT_CONFLICT','Прохождение уже изменилось. Обновите данные')
       case 'ATTEMPT_INCOMPLETE':throw new AuthError(422,'ATTEMPT_INCOMPLETE','Ответьте на обязательные вопросы',error.fields)
     }
   }
 }
-type ClientParams={membershipId:string;assignmentId:string}
+type ClientParams={membershipId:string;assignmentId:string;occurrenceId?:string}
 function clientContext(req:express.Request<ClientParams>){
   noQuery(req.originalUrl)
   return {membership:parse(attemptId,req.params.membershipId),assignment:parse(attemptId,req.params.assignmentId),
-    token:req.cookies?.[COOKIE_NAME] as unknown,expected:expectedClient(req.get('X-Expected-Client-Id'))}
+    token:req.cookies?.[COOKIE_NAME] as unknown,expected:expectedClient(req.get('X-Expected-Client-Id')),occurrence:req.params.occurrenceId===undefined?undefined:parse(attemptId,req.params.occurrenceId)}
 }
 export function createClientAttemptRouter(run:AttemptTransactionRunner=actual){
   const router=Router({mergeParams:true})
@@ -54,30 +55,30 @@ export function createClientAttemptRouter(run:AttemptTransactionRunner=actual){
     skip:req=>['GET','HEAD','OPTIONS'].includes(req.method),handler:(_req,res)=>{res.status(429).json({error:{code:'RATE_LIMITED',message:'Слишком много запросов. Попробуйте позже'}})}}))
   router.get<ClientParams>('/',async(req,res)=>{
     const c=clientContext(req)
-    res.json(await operation(run,service=>service.get(c.token,c.expected,c.membership,c.assignment)))
+    res.json(await operation(run,service=>service.get(c.token,c.expected,c.membership,c.assignment,c.occurrence)))
   })
   router.post<ClientParams>('/',requireJson,json,async(req,res)=>{
     const c=clientContext(req);parse(attemptStart,req.body)
-    const result=await operation(run,service=>service.start(c.token,c.expected,c.membership,c.assignment))
+    const result=await operation(run,service=>service.start(c.token,c.expected,c.membership,c.assignment,c.occurrence))
     res.status(result.created?201:200).json({attempt:result.attempt})
   })
   router.patch<ClientParams>('/',requireJson,json,async(req,res)=>{
     const c=clientContext(req),input=parse(attemptSave,req.body)
-    res.json(await operation(run,service=>service.save(c.token,c.expected,c.membership,c.assignment,input)))
+    res.json(await operation(run,service=>service.save(c.token,c.expected,c.membership,c.assignment,input,c.occurrence)))
   })
   router.post<ClientParams>('/submit',requireJson,json,async(req,res)=>{
     const c=clientContext(req),input=parse(attemptSubmit,req.body)
-    res.json(await operation(run,service=>service.submit(c.token,c.expected,c.membership,c.assignment,input.expectedRevision)))
+    res.json(await operation(run,service=>service.submit(c.token,c.expected,c.membership,c.assignment,input.expectedRevision,c.occurrence)))
   })
   return router
 }
 export function createPsychAttemptRouter(run:AttemptTransactionRunner=actual){
   const router=Router({mergeParams:true})
   router.use(noStore,requireSameOrigin,cookieParser(),requirePsychologist,expectedPsych)
-  router.get<{cardId:string;assignmentId:string}>('/',async(req,res)=>{
+  router.get<{cardId:string;assignmentId:string;occurrenceId?:string}>('/',async(req,res)=>{
     noQuery(req.originalUrl)
     const cardId=parse(attemptId,req.params.cardId),assignmentId=parse(attemptId,req.params.assignmentId)
-    res.json(await operation(run,service=>service.getPsych(owner(res),cardId,assignmentId)))
+    res.json(await operation(run,service=>service.getPsych(owner(res),cardId,assignmentId,req.params.occurrenceId===undefined?undefined:parse(attemptId,req.params.occurrenceId))))
   })
   return router
 }

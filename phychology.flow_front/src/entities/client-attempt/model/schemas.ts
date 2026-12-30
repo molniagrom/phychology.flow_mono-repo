@@ -13,13 +13,15 @@ const answerSchema=z.discriminatedUnion('type',[
 export type AttemptAnswer=z.infer<typeof answerSchema>
 const answers=z.array(answerSchema).max(60).refine(a=>new Set(a.map(x=>x.questionId)).size===a.length)
 const common={id:uuid,assignmentId:uuid,revision,startedAt:date,updatedAt:date}
-export const clientAttemptSchema=z.discriminatedUnion('status',[
- z.strictObject({...common,status:z.literal('DRAFT'),position,submittedAt:z.null(),answers}),
- z.strictObject({...common,status:z.literal('SUBMITTED'),position,submittedAt:date,answers:z.tuple([])}),
-])
-export type ClientAttempt=z.infer<typeof clientAttemptSchema>
+const draftSchema=z.strictObject({...common,status:z.literal('DRAFT'),position,submittedAt:z.null(),answers})
+const submittedSchema=z.strictObject({...common,status:z.literal('SUBMITTED'),position,submittedAt:date,answers:z.tuple([])})
+const slotFields={occurrenceId:uuid,slotNo:z.int().min(1).max(60)}
+export const clientAttemptSchema=z.discriminatedUnion('status',[draftSchema,submittedSchema])
+export const recurringAttemptSchema=z.discriminatedUnion('status',[draftSchema.extend(slotFields),submittedSchema.extend(slotFields)])
+export type ClientAttempt=z.infer<typeof clientAttemptSchema>|z.infer<typeof recurringAttemptSchema>
 export const psychSubmittedSchema=z.strictObject({...common,status:z.literal('SUBMITTED'),submittedAt:date,answers,content:builtInAssignmentContentSchema.omit({kind:true})})
-export type PsychSubmittedAttempt=z.infer<typeof psychSubmittedSchema>
+export const recurringPsychSubmittedSchema=psychSubmittedSchema.extend(slotFields)
+export type PsychSubmittedAttempt=z.infer<typeof psychSubmittedSchema>|z.infer<typeof recurringPsychSubmittedSchema>
 export const saveAttemptSchema=z.strictObject({expectedRevision:revision,position,answers}).refine(a=>new TextEncoder().encode(JSON.stringify(a)).byteLength<=256*1024)
 export type SaveAttemptInput=z.infer<typeof saveAttemptSchema>
 export const submitAttemptSchema=z.strictObject({expectedRevision:revision})

@@ -4,18 +4,27 @@ import {clientIdentityRepository} from '../client-identity/client-identity.repos
 import {externalHttpsUrl,draftContentSchema,publicationContent} from '../test-templates/test-template.schemas.js'
 import {assignmentQueries,runAssignmentTransaction,type AssignmentRow,type Availability} from './assignment.repository.js'
 import type {AssignmentInput,AssignmentPage} from './assignment.schemas.js'
+import {storedSchedule} from '../therapy-domain/series-row.js'
+import {seriesState} from '../therapy-domain/series-state.js'
 
-type Schedule=AssignmentInput['schedule']&{opensOn:string;availability:Availability}
+type Schedule=AssignmentInput['schedule']&{opensOn:string;availability:Availability|'COMPLETED'|'ENDED_WITH_MISSES';completed?:number;nextOccurrenceId?:string|null;nextPlannedDate?:string|null;nextOpensOn?:string|null}
 type BuiltInSource={kind:'BUILT_IN';title:string;versionId:string;versionNumber:number;resultVisibility:'FULL'|'AFTER_REVIEW'}
 type ExternalSource={kind:'EXTERNAL';title:string;url:string;sourceNote:string}
 export type PsychAssignment={id:string;cardId:string;protocolVersionId:string;stageId:string;createdAt:string;schedule:Schedule;source:BuiltInSource|ExternalSource}
 export type ClientAssignment={id:string;createdAt:string;schedule:Schedule;source:Omit<BuiltInSource,'resultVisibility'>|Pick<ExternalSource,'kind'|'title'>}
 
 export class AssignmentError extends Error{
-  constructor(public readonly code:'NOT_FOUND'|'ASSIGNMENT_CONFLICT'|'ASSIGNMENT_NOT_OPEN'|'VALIDATION_ERROR'|'UNAUTHENTICATED'|'SESSION_CHANGED'){super(code)}
+  constructor(public readonly code:'NOT_FOUND'|'ASSIGNMENT_CONFLICT'|'ASSIGNMENT_NOT_OPEN'|'VALIDATION_ERROR'|'UNAUTHENTICATED'|'SESSION_CHANGED'|'OCCURRENCE_NOT_CURRENT'){super(code)}
 }
-function schedule(r:AssignmentRow):Schedule{return {mode:'single',total:1,firstDate:r.firstDate,timeZone:r.timeZone,earlyOpeningDays:r.earlyOpeningDays,
-  opensOn:r.opensOn,availability:r.availability}}
+function state(r:AssignmentRow){return seriesState(storedSchedule(r),r.today,r.occurrences)}
+function schedule(r:AssignmentRow):Schedule{
+  if(r.mode==='single')return {mode:'single',total:1,firstDate:r.firstDate,timeZone:r.timeZone,earlyOpeningDays:r.earlyOpeningDays,opensOn:r.opensOn,availability:r.availability}
+  const summary=state(r),next=summary.items.find(o=>o.id===summary.nextOccurrenceId)
+  const common={total:r.total,firstDate:r.firstDate,timeZone:r.timeZone,earlyOpeningDays:r.earlyOpeningDays,intervalDays:r.intervalDays!,
+    opensOn:r.opensOn,availability:next?next.status as Availability:summary.completed===r.total?'COMPLETED' as const:'ENDED_WITH_MISSES' as const,
+    completed:summary.completed,nextOccurrenceId:summary.nextOccurrenceId,nextPlannedDate:next?.plannedDate??null,nextOpensOn:next?.opensOn??null}
+  return r.mode==='calendar'?{...common,mode:'calendar',missedPolicy:'continue'}:{...common,mode:'afterCompletion'}
+}
 function psychDto(r:AssignmentRow):PsychAssignment{
   const source:PsychAssignment['source']=r.kind==='BUILT_IN'
     ?{kind:'BUILT_IN',versionId:r.versionId!,versionNumber:r.versionNumber!,title:r.versionTitle!,resultVisibility:r.resultVisibility!}
@@ -30,7 +39,7 @@ function clientDto(r:AssignmentRow):ClientAssignment{
 }
 function matches(row:AssignmentRow,input:AssignmentInput){
   const s=input.schedule
-  if(row.firstDate!==s.firstDate||row.timeZone!==s.timeZone||row.earlyOpeningDays!==s.earlyOpeningDays||row.kind!==input.source.kind)return false
+  if(row.firstDate!==s.firstDate||row.timeZone!==s.timeZone||row.earlyOpeningDays!==s.earlyOpeningDays||row.kind!==input.source.kind||row.mode!==s.mode||row.total!==s.total||row.intervalDays!==(s.mode==='single'?null:s.intervalDays)||row.missedPolicy!==(s.mode==='calendar'?s.missedPolicy:null))return false
   const src=input.source
   return src.kind==='BUILT_IN'?row.versionId===src.versionId&&row.resultVisibility===src.resultVisibility
     :row.externalTitle===src.title&&row.externalUrl===src.url&&row.externalSourceNote===src.sourceNote
@@ -79,10 +88,35 @@ export function assignmentService(db:PoolClient){
       const result=await queries.listMembership(cardId,membershipId,clientId,page)
       return {...result,items:result.items.map(clientDto)}
     },
+    async listPsychOccurrences(owner:string,cardId:string,assignmentId:string){
+      await requireOwnedLinkedCard(owner,cardId)
+      const row=await queries.findOwnedAssignment(owner,cardId,assignmentId)
+      if(!row||row.mode==='single'||row.kind!=='BUILT_IN')throw new AssignmentError('NOT_FOUND')
+      return state(row)
+    },
+    async listClientOccurrences(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string){
+      const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
+      const row=await queries.findMembershipAssignment(cardId,membershipId,clientId,assignmentId)
+      if(!row||row.mode==='single'||row.kind!=='BUILT_IN')throw new AssignmentError('NOT_FOUND')
+      return state(row)
+    },
+    async getOccurrenceContent(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,occurrenceId:string){
+      const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
+      const row=await queries.findMembershipAssignment(cardId,membershipId,clientId,assignmentId)
+      if(!row||row.mode==='single'||row.kind!=='BUILT_IN'||!row.versionId)throw new AssignmentError('NOT_FOUND')
+      const occurrence=state(row).items.find(item=>item.id===occurrenceId)
+      if(!occurrence)throw new AssignmentError('NOT_FOUND')
+      if(occurrence.status==='NOT_YET_OPEN')throw new AssignmentError('ASSIGNMENT_NOT_OPEN')
+      if(occurrence.status!=='AVAILABLE'&&occurrence.status!=='AVAILABLE_EARLY')throw new AssignmentError('OCCURRENCE_NOT_CURRENT')
+      const version=await queries.findPublishedContent(row.versionId)
+      const parsed=draftContentSchema.safeParse(version),content=parsed.success?publicationContent(parsed.data):null
+      if(!content)throw new AssignmentError('NOT_FOUND')
+      return {...occurrence,content:{kind:'BUILT_IN' as const,title:content.title,instructions:content.instructions,questions:content.questions}}
+    },
     async getClient(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string){
       const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
       const row=await queries.findMembershipAssignment(cardId,membershipId,clientId,assignmentId)
-      if(!row)throw new AssignmentError('NOT_FOUND')
+      if(!row||row.mode!=='single')throw new AssignmentError('NOT_FOUND')
       // Repository provides authoritative DB civil-date status; use case owns content access policy.
       if(row.availability==='NOT_YET_OPEN')throw new AssignmentError('ASSIGNMENT_NOT_OPEN')
       if(row.kind==='EXTERNAL'){

@@ -23,7 +23,8 @@ export async function createAssignment(actorId:string,cardId:string,input:Assign
  const checked=assignmentInputSchema.parse(input)
  const assignment=decode(z.strictObject({assignment:psychSchema}),await request(psychPath(cardId),{headers:psychHeaders(actorId),method:'POST',body:JSON.stringify(checked),signal,redirect:'error',referrerPolicy:'no-referrer'})).assignment
  const s=assignment.schedule
- if(assignment.cardId!==cardId||s.firstDate!==checked.schedule.firstDate||s.timeZone!==checked.schedule.timeZone||s.earlyOpeningDays!==checked.schedule.earlyOpeningDays||assignment.source.kind!==checked.source.kind)throw new ProtocolError()
+ if(assignment.cardId!==cardId||s.firstDate!==checked.schedule.firstDate||s.timeZone!==checked.schedule.timeZone||s.earlyOpeningDays!==checked.schedule.earlyOpeningDays||s.mode!==checked.schedule.mode||s.total!==checked.schedule.total||assignment.source.kind!==checked.source.kind)throw new ProtocolError()
+ if(checked.schedule.mode!=='single'&&(s.mode==='single'||s.intervalDays!==checked.schedule.intervalDays)||checked.schedule.mode==='calendar'&&(s.mode!=='calendar'||s.missedPolicy!==checked.schedule.missedPolicy))throw new ProtocolError()
  if(checked.source.kind==='BUILT_IN'&&(assignment.source.kind!=='BUILT_IN'||assignment.source.versionId!==checked.source.versionId||assignment.source.resultVisibility!==checked.source.resultVisibility))throw new ProtocolError()
  if(checked.source.kind==='EXTERNAL'&&(assignment.source.kind!=='EXTERNAL'||assignment.source.title!==checked.source.title.trim()||assignment.source.url!==checked.source.url||assignment.source.sourceNote!==checked.source.sourceNote))throw new ProtocolError()
  return assignment
@@ -34,7 +35,7 @@ async function clientGet(actorId:string,path:string,signal?:AbortSignal){
 }
 export async function getClientAssignments(actorId:string,membershipId:string,page:number,signal?:AbortSignal){
  const result=decodePage(clientSchema,await clientGet(actorId,clientPath(membershipId)+pageParams(page),signal),page)
- if(new Set(result.items.map(a=>a.id)).size!==result.items.length)throw new ProtocolError()
+ if(result.items.some(a=>a.source.kind==='EXTERNAL'&&a.schedule.mode!=='single')||new Set(result.items.map(a=>a.id)).size!==result.items.length)throw new ProtocolError()
  return result
 }
 export async function getClientAssignment(actorId:string,membershipId:string,assignmentId:string,signal?:AbortSignal){

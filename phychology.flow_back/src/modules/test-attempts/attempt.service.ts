@@ -4,8 +4,11 @@ import {clientIdentityRepository} from '../client-identity/client-identity.repos
 import {draftContentSchema,publicationContent,type Question} from '../test-templates/test-template.schemas.js'
 import {answersSchema,type Answer,type AttemptSave} from './attempt.schemas.js'
 import {attemptQueries,runAttemptTransaction,type AssignmentAttemptContext,type AttemptRow} from './attempt.repository.js'
+import {storedSchedule} from '../therapy-domain/series-row.js'
+import {seriesState,type OccurrenceDto} from '../therapy-domain/series-state.js'
+import {regularOccurrenceWindow} from '../therapy-domain/series-schedule.js'
 
-type ErrorCode='NOT_FOUND'|'UNAUTHENTICATED'|'SESSION_CHANGED'|'ASSIGNMENT_NOT_OPEN'|'VALIDATION_ERROR'|'ATTEMPT_CONFLICT'|'ATTEMPT_INCOMPLETE'
+type ErrorCode='NOT_FOUND'|'UNAUTHENTICATED'|'SESSION_CHANGED'|'ASSIGNMENT_NOT_OPEN'|'VALIDATION_ERROR'|'ATTEMPT_CONFLICT'|'ATTEMPT_INCOMPLETE'|'OCCURRENCE_NOT_CURRENT'
 export class AttemptError extends Error{
   constructor(public readonly code:ErrorCode,public readonly fields?:Record<string,string>){super(code)}
 }
@@ -34,16 +37,16 @@ function stableAnswers(row:AttemptRow,questions:Question[]){
   if(!answers||row.position<0||row.position>=questions.length)throw new AttemptError('NOT_FOUND')
   return answers
 }
-function clientDto(row:AttemptRow,questions:Question[]){
-  return {id:row.id,assignmentId:row.assignmentId,status:row.status,revision:row.revision,position:row.position,
+function clientDto(row:AttemptRow,questions:Question[],context:AssignmentAttemptContext,occurrence:OccurrenceDto){
+  return {id:row.id,assignmentId:row.assignmentId,...(context.mode==='single'?{}:{occurrenceId:occurrence.id,slotNo:occurrence.slotNo}),status:row.status,revision:row.revision,position:row.position,
     startedAt:row.startedAt.toISOString(),updatedAt:row.updatedAt.toISOString(),submittedAt:row.submittedAt?.toISOString()??null,
     answers:row.status==='DRAFT'?stableAnswers(row,questions):[]}
 }
-function psychDto(row:AttemptRow,content:{title:string;instructions:string;questions:Question[]}){
+function psychDto(row:AttemptRow,content:{title:string;instructions:string;questions:Question[]},context:AssignmentAttemptContext,occurrence:OccurrenceDto){
   if(row.status!=='SUBMITTED'||!row.submittedAt)throw new AttemptError('NOT_FOUND')
   const answers=stableAnswers(row,content.questions)
   if(Object.keys(missingRequired(answers,content.questions)).length)throw new AttemptError('NOT_FOUND')
-  return {id:row.id,assignmentId:row.assignmentId,status:'SUBMITTED' as const,revision:row.revision,
+  return {id:row.id,assignmentId:row.assignmentId,...(context.mode==='single'?{}:{occurrenceId:occurrence.id,slotNo:occurrence.slotNo}),status:'SUBMITTED' as const,revision:row.revision,
     startedAt:row.startedAt.toISOString(),updatedAt:row.updatedAt.toISOString(),submittedAt:row.submittedAt.toISOString(),
     answers,content:{title:content.title,instructions:content.instructions,questions:content.questions}}
 }
@@ -64,80 +67,111 @@ export function attemptService(db:PoolClient){
     if(!content)throw new AttemptError('NOT_FOUND')
     return content
   }
-  async function clientContext(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,lock:boolean){
+  function occurrenceOf(context:AssignmentAttemptContext,occurrenceId:string|undefined){
+    if((context.mode==='single')!==(occurrenceId===undefined))throw new AttemptError('NOT_FOUND')
+    const items=seriesState(storedSchedule(context),context.today,context.occurrences).items
+    const occurrence=occurrenceId===undefined?items.find(item=>item.slotNo===1):items.find(item=>item.id===occurrenceId)
+    if(!occurrence)throw new AttemptError('NOT_FOUND')
+    return occurrence
+  }
+  function requireCurrent(occurrence:OccurrenceDto){
+    if(occurrence.status==='NOT_YET_OPEN')throw new AttemptError('ASSIGNMENT_NOT_OPEN')
+    if(occurrence.status!=='AVAILABLE'&&occurrence.status!=='AVAILABLE_EARLY')throw new AttemptError('OCCURRENCE_NOT_CURRENT')
+  }
+  async function clientContext(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,lock:boolean,occurrenceId?:string){
     // Lock/revalidate real account first, then exact assignment, then attempt.
     const authenticated=await identity.authorizeAssignmentAccess(token,expected)
     if('failure' in authenticated)throw new AttemptError(authenticated.failure==='UNAUTHENTICATED'?'UNAUTHENTICATED':'SESSION_CHANGED')
     const context=requireBuiltIn(await queries.findClientAssignment(authenticated.id,membershipId,assignmentId,lock))
-    if(!context.isOpen)throw new AttemptError('ASSIGNMENT_NOT_OPEN')
-    return {context,content:await contentOf(context)}
+    const occurrence=occurrenceOf(context,occurrenceId)
+    if(occurrence.status!=='SUBMITTED')requireCurrent(occurrence)
+    return {context,occurrence,content:await contentOf(context)}
   }
-  async function existing(context:AssignmentAttemptContext,lock:boolean){
-    const row=await queries.findAttempt(context.assignmentId,context.membershipId,lock)
+  async function existing(context:AssignmentAttemptContext,occurrence:OccurrenceDto,lock:boolean){
+    const row=await queries.findAttempt(context.assignmentId,context.membershipId,occurrence.slotNo,lock)
     if(row&&row.versionId!==context.versionId)throw new AttemptError('NOT_FOUND')
     return row
   }
   return {
-    async get(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string){
-      const {context,content}=await clientContext(token,expected,membershipId,assignmentId,false)
-      const row=await existing(context,false)
-      return {attempt:row?clientDto(row,content.questions):null}
+    async get(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,occurrenceId?:string){
+      const {context,occurrence,content}=await clientContext(token,expected,membershipId,assignmentId,false,occurrenceId)
+      const row=await existing(context,occurrence,false)
+      return {attempt:row?clientDto(row,content.questions,context,occurrence):null}
     },
-    async start(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string){
-      const {context,content}=await clientContext(token,expected,membershipId,assignmentId,true)
-      const row=await existing(context,true)
-      if(row)return {created:false,attempt:clientDto(row,content.questions)}
-      const inserted=await queries.insert(randomUUID(),context)
+    async start(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,occurrenceId?:string){
+      const {context,occurrence,content}=await clientContext(token,expected,membershipId,assignmentId,true,occurrenceId)
+      const row=await existing(context,occurrence,true)
+      if(row)return {created:false,attempt:clientDto(row,content.questions,context,occurrence)}
+      requireCurrent(occurrence)
+      const inserted=await queries.insert(randomUUID(),context,occurrence.slotNo)
       if(!inserted)throw new Error('Attempt insert unavailable')
-      return {created:true,attempt:clientDto(inserted,content.questions)}
+      return {created:true,attempt:clientDto(inserted,content.questions,context,occurrence)}
     },
-    async save(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,input:AttemptSave){
-      const {context,content}=await clientContext(token,expected,membershipId,assignmentId,true)
-      const row=await existing(context,true)
+    async save(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,input:AttemptSave,occurrenceId?:string){
+      const {context,occurrence,content}=await clientContext(token,expected,membershipId,assignmentId,true,occurrenceId)
+      const row=await existing(context,occurrence,true)
       if(!row)throw new AttemptError('NOT_FOUND')
       if(row.status!=='DRAFT')throw new AttemptError('ATTEMPT_CONFLICT')
+      requireCurrent(occurrence)
       const answers=canonicalAnswers(input.answers,content.questions)
       if(!answers||input.position>=content.questions.length||input.position<0)throw new AttemptError('VALIDATION_ERROR')
       const same=sameSnapshot(row,input.position,answers,content.questions)
       if(input.expectedRevision!==row.revision){
-        // Immediate lost-response replay only; never overwrite an intervening different draft.
-        if(input.expectedRevision===row.revision-1&&same)return {attempt:clientDto(row,content.questions)}
+        if(input.expectedRevision===row.revision-1&&same)return {attempt:clientDto(row,content.questions,context,occurrence)}
         throw new AttemptError('ATTEMPT_CONFLICT')
       }
-      if(same)return {attempt:clientDto(row,content.questions)}
+      if(same)return {attempt:clientDto(row,content.questions,context,occurrence)}
       if(row.revision>=2147483647)throw new AttemptError('ATTEMPT_CONFLICT')
       const updated=await queries.save(row,input.expectedRevision,input.position,answers)
       if(!updated)throw new AttemptError('ATTEMPT_CONFLICT')
-      return {attempt:clientDto(updated,content.questions)}
+      return {attempt:clientDto(updated,content.questions,context,occurrence)}
     },
-    async submit(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,expectedRevision:number){
-      const {context,content}=await clientContext(token,expected,membershipId,assignmentId,true)
-      const row=await existing(context,true)
+    async submit(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,expectedRevision:number,occurrenceId?:string){
+      const {context,occurrence,content}=await clientContext(token,expected,membershipId,assignmentId,true,occurrenceId)
+      const row=await existing(context,occurrence,true)
       if(!row)throw new AttemptError('NOT_FOUND')
       if(row.status==='SUBMITTED'){
-        if(expectedRevision===row.revision-1)return {attempt:clientDto(row,content.questions)}
+        if(expectedRevision===row.revision-1)return {attempt:clientDto(row,content.questions,context,occurrence)}
         throw new AttemptError('ATTEMPT_CONFLICT')
       }
+      requireCurrent(occurrence)
       if(expectedRevision!==row.revision||row.revision>=2147483647)throw new AttemptError('ATTEMPT_CONFLICT')
       const answers=stableAnswers(row,content.questions)
       const missing=missingRequired(answers,content.questions)
       if(Object.keys(missing).length)throw new AttemptError('ATTEMPT_INCOMPLETE',missing)
       const submitted=await queries.submit(row,expectedRevision)
       if(!submitted)throw new AttemptError('ATTEMPT_CONFLICT')
-      return {attempt:clientDto(submitted,content.questions)}
+      if(context.mode==='afterCompletion'&&occurrence.slotNo<context.total){
+        const completedOn=await queries.completedOn(submitted.id)
+        if(!completedOn)throw new Error('Completion date missing')
+        let next
+        try{next=regularOccurrenceWindow(storedSchedule(context),occurrence.slotNo+1,completedOn)}
+        catch{throw new AttemptError('VALIDATION_ERROR')}
+        if(!next)throw new Error('Expected next occurrence')
+        await queries.insertNextOccurrence(context.assignmentId,occurrence.slotNo+1,next)
+      }
+      return {attempt:clientDto(submitted,content.questions,context,occurrence)}
     },
-    async getPsych(owner:string,cardId:string,assignmentId:string){
+    async getPsych(owner:string,cardId:string,assignmentId:string,occurrenceId?:string){
       const context=requireBuiltIn(await queries.findPsychAssignment(owner,cardId,assignmentId))
+      const occurrence=occurrenceOf(context,occurrenceId)
       // No draft lookup, even status/revision/timestamps must remain invisible.
-      const submitted=await queries.findSubmitted(assignmentId,context.membershipId,owner,cardId)
+      const submitted=await queries.findSubmitted(assignmentId,context.membershipId,occurrence.slotNo,owner,cardId)
       if(!submitted)return {attempt:null}
       if(submitted.versionId!==context.versionId)throw new AttemptError('NOT_FOUND')
       const content=await contentOf(context)
-      return {attempt:psychDto(submitted,content)}
+      return {attempt:psychDto(submitted,content,context,occurrence)}
     },
   }
 }
 export type AttemptService=ReturnType<typeof attemptService>
 export function withAttemptTransaction<T>(pool:Pool,work:(service:AttemptService)=>Promise<T>):Promise<T>{
-  return runAttemptTransaction(pool,db=>work(attemptService(db)))
+  return runAttemptTransaction(pool,db=>work(attemptService(db))).catch(error=>{
+    // A write crossing the DB's nominal-date boundary rolls back before this mapping.
+    if(error&&typeof error==='object'&&'code' in error&&error.code==='23514'&&'message' in error&&
+      (error.message==='Occurrence no longer current'||error.message==='Attempt requires current open assigned occurrence')){
+      throw new AttemptError('OCCURRENCE_NOT_CURRENT')
+    }
+    throw error
+  })
 }

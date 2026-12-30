@@ -35,7 +35,7 @@ async function clientRequest(path:string,{body,headers,signal,omit,method}:Optio
   const fields:Record<string,string>={}
   try{
    const data=await response.json() as {error?:{code?:unknown;fields?:unknown}}
-   if(typeof data?.error?.code==='string'&&['INVITATION_UNAVAILABLE','INVALID_CREDENTIALS','SESSION_CHANGED','CREDENTIALS_CHANGED','ASSIGNMENT_NOT_OPEN','ATTEMPT_CONFLICT','ATTEMPT_INCOMPLETE'].includes(data.error.code))code=data.error.code
+   if(typeof data?.error?.code==='string'&&['INVITATION_UNAVAILABLE','INVALID_CREDENTIALS','SESSION_CHANGED','CREDENTIALS_CHANGED','ASSIGNMENT_NOT_OPEN','ATTEMPT_CONFLICT','ATTEMPT_INCOMPLETE','OCCURRENCE_NOT_CURRENT'].includes(data.error.code))code=data.error.code
    if(code==='ATTEMPT_INCOMPLETE'&&data.error?.fields&&typeof data.error.fields==='object'&&!Array.isArray(data.error.fields)){
     const entries=Object.entries(data.error.fields)
     if(entries.length<=60&&entries.every(([key,value])=>uuid.safeParse(key).success&&value==='REQUIRED'))for(const [key] of entries)fields[key]='REQUIRED'
@@ -84,11 +84,16 @@ export function clientPrivateRead(actorId:string,path:string,signal?:AbortSignal
  return clientRequest(path,{headers:actorHeaders(actorId),signal})
 }
 /** The only client attempt transport: exact owned ids and methods, no arbitrary URL or persisted body. */
-export function clientAttemptTransport(actorId:string,membershipId:string,assignmentId:string,operation:'read'|'start'|'save'|'submit',body?:unknown,signal?:AbortSignal){
- const path='/memberships/'+uuid.parse(membershipId)+'/assignments/'+uuid.parse(assignmentId)+'/attempt'
+export function clientAttemptTransport(actorId:string,membershipId:string,assignmentId:string,operation:'read'|'start'|'save'|'submit',body?:unknown,signal?:AbortSignal,occurrenceId?:string){
+ const path='/memberships/'+uuid.parse(membershipId)+'/assignments/'+uuid.parse(assignmentId)+(occurrenceId?'/occurrences/'+uuid.parse(occurrenceId):'')+'/attempt'
  const headers=actorHeaders(actorId)
  if(operation==='read')return clientRequest(path,{headers,signal})
  if(operation==='start')return clientRequest(path,{headers,signal,body:{}})
  if(operation==='save')return clientRequest(path,{headers,signal,body,method:'PATCH'})
  return clientRequest(path+'/submit',{headers,signal,body})
+}
+/** Exact recurring occurrence metadata/content paths; no arbitrary client URL. */
+export function clientOccurrenceRead(actorId:string,membershipId:string,assignmentId:string,occurrenceId?:string,signal?:AbortSignal){
+ const path='/memberships/'+uuid.parse(membershipId)+'/assignments/'+uuid.parse(assignmentId)+'/occurrences'+(occurrenceId?'/'+uuid.parse(occurrenceId):'')
+ return clientRequest(path,{headers:actorHeaders(actorId),signal})
 }

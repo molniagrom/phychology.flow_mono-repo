@@ -6,20 +6,36 @@ export const ASSIGNMENT_LIMIT=20
 const title=z.string().min(1).max(200).refine(s=>s===s.trim()&&!s.includes('\u0000'))
 const normalizeZone=(s:string)=>{if(s!=='UTC'&&!/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){1,3}$/.test(s))return null;try{return new Intl.DateTimeFormat('en-US',{timeZone:s}).resolvedOptions().timeZone??null}catch{return null}}
 const timeZone=z.string().max(128).refine(s=>normalizeZone(s)!==null).transform(s=>normalizeZone(s)!)
-const scheduleInput=z.strictObject({mode:z.literal('single'),firstDate:civil,timeZone,earlyOpeningDays:z.int().min(0).max(30),total:z.literal(1)})
-const scheduleSchema=scheduleInput.extend({opensOn:civil,availability:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE'])})
+const scheduleCommon={firstDate:civil,timeZone,earlyOpeningDays:z.int().min(0).max(30)}
+const singleSchedule=z.strictObject({...scheduleCommon,mode:z.literal('single'),total:z.literal(1)})
+const recurringCommon={...scheduleCommon,total:z.int().min(2).max(60),intervalDays:z.int().min(1).max(365)}
+const calendarSchedule=z.strictObject({...recurringCommon,mode:z.literal('calendar'),missedPolicy:z.literal('continue')})
+const completionSchedule=z.strictObject({...recurringCommon,mode:z.literal('afterCompletion')})
+const scheduleInput=z.discriminatedUnion('mode',[singleSchedule,calendarSchedule,completionSchedule])
+const singleScheduleSchema=singleSchedule.extend({opensOn:civil,availability:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE'])})
  .refine(s=>Date.parse(s.firstDate+'T00:00:00Z')-Date.parse(s.opensOn+'T00:00:00Z')===s.earlyOpeningDays*86400000)
+const recurringProjection={opensOn:civil,availability:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE','COMPLETED','ENDED_WITH_MISSES']),completed:z.int().min(0).max(60),nextOccurrenceId:uuid.nullable(),nextPlannedDate:civil.nullable(),nextOpensOn:civil.nullable()}
+const validSeries=(s:z.infer<typeof calendarSchedule>&z.infer<z.ZodObject<typeof recurringProjection>>|z.infer<typeof completionSchedule>&z.infer<z.ZodObject<typeof recurringProjection>>)=>{
+ if(s.completed>s.total||Date.parse(s.firstDate+'T00:00:00Z')-Date.parse(s.opensOn+'T00:00:00Z')!==s.earlyOpeningDays*86400000)return false
+ const terminal=s.availability==='COMPLETED'||s.availability==='ENDED_WITH_MISSES'
+ if(terminal)return s.nextOccurrenceId===null&&s.nextPlannedDate===null&&s.nextOpensOn===null&&(s.availability==='COMPLETED'?s.completed===s.total:s.completed<s.total&&s.mode==='calendar')
+ return s.completed<s.total&&s.nextOccurrenceId!==null&&s.nextPlannedDate!==null&&s.nextOpensOn!==null&&Date.parse(s.nextPlannedDate+'T00:00:00Z')-Date.parse(s.nextOpensOn+'T00:00:00Z')===s.earlyOpeningDays*86400000
+}
+const calendarScheduleSchema=calendarSchedule.extend(recurringProjection).refine(validSeries)
+const completionScheduleSchema=completionSchedule.extend(recurringProjection).refine(validSeries)
+const scheduleSchema=z.discriminatedUnion('mode',[singleScheduleSchema,calendarScheduleSchema,completionScheduleSchema])
+export type RecurringSchedule=z.infer<typeof calendarScheduleSchema>|z.infer<typeof completionScheduleSchema>
 const visibility=z.enum(['FULL','AFTER_REVIEW'])
 const builtInInput=z.strictObject({kind:z.literal('BUILT_IN'),versionId:uuid,resultVisibility:visibility})
 const noControls=(s:string)=>[...s].every(ch=>{const n=ch.charCodeAt(0);return n>31&&(n<127||n>159)})
 const externalSource=z.strictObject({kind:z.literal('EXTERNAL'),title:z.string().max(200).refine(noControls).transform(s=>s.trim()).pipe(z.string().min(1)),url:externalInputSchema.shape.url.transform(s=>new URL(s).href),sourceNote:z.string().max(500).refine(noControls)})
-export const assignmentInputSchema=z.strictObject({clientRequestId:uuid,schedule:scheduleInput,source:z.discriminatedUnion('kind',[builtInInput,externalSource])})
+export const assignmentInputSchema=z.strictObject({clientRequestId:uuid,schedule:scheduleInput,source:z.discriminatedUnion('kind',[builtInInput,externalSource])}).refine(a=>a.source.kind==='BUILT_IN'||a.schedule.mode==='single')
 export type AssignmentInput=z.infer<typeof assignmentInputSchema>
 const builtInSummary=z.strictObject({kind:z.literal('BUILT_IN'),versionId:uuid,versionNumber:z.int().positive(),title})
 const externalSummary=z.strictObject({kind:z.literal('EXTERNAL'),title})
 const psychSource=z.discriminatedUnion('kind',[builtInSummary.extend({resultVisibility:visibility}),externalSource])
 const base={id:uuid,schedule:scheduleSchema,createdAt:stamp}
-export const psychSchema=z.strictObject({...base,cardId:uuid,protocolVersionId:uuid,stageId:uuid,source:psychSource})
+export const psychSchema=z.strictObject({...base,cardId:uuid,protocolVersionId:uuid,stageId:uuid,source:psychSource}).refine(a=>a.source.kind==='BUILT_IN'||a.schedule.mode==='single')
 export const clientSchema=z.strictObject({...base,source:z.discriminatedUnion('kind',[builtInSummary,externalSummary])})
 const text=(n:number)=>z.string().max(n).refine(s=>!s.includes('\u0000'))
 const questionBase={id:uuid,prompt:text(500).refine(s=>s.trim().length>0),required:z.boolean()}
@@ -36,7 +52,7 @@ const contentSchema=z.discriminatedUnion('kind',[
  builtInAssignmentContentSchema,
  z.strictObject({kind:z.literal('EXTERNAL'),title,url:externalInputSchema.shape.url}),
 ])
-export const clientDetailSchema=clientSchema.extend({content:contentSchema}).refine(a=>a.source.kind===a.content.kind&&a.source.title===a.content.title&&a.schedule.availability!=='NOT_YET_OPEN')
+export const clientDetailSchema=clientSchema.extend({content:contentSchema}).refine(a=>a.source.kind===a.content.kind&&a.source.title===a.content.title&&a.schedule.mode==='single'&&a.schedule.availability!=='NOT_YET_OPEN')
 export type PsychAssignment=z.infer<typeof psychSchema>
 export type ClientAssignment=z.infer<typeof clientSchema>
 export type ClientAssignmentDetail=z.infer<typeof clientDetailSchema>

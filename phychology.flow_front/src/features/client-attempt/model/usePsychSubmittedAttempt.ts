@@ -1,10 +1,11 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {ApiError} from '@/shared/api/http'
 import {getSession} from '@/entities/session'
+import type {OccurrenceRef} from '@/entities/occurrence'
 import {getPsychSubmittedAttempt,type PsychSubmittedAttempt} from '@/entities/client-attempt'
 
 type State={kind:'loading'}|{kind:'error'}|{kind:'retired'}|{kind:'ready';attempt:PsychSubmittedAttempt|null}
-export function usePsychSubmittedAttempt({actorId,cardId,assignmentId,accessBoundary}:{actorId:string;cardId:string;assignmentId:string;accessBoundary:()=>void}){
+export function usePsychSubmittedAttempt({actorId,cardId,assignmentId,occurrence,accessBoundary}:{actorId:string;cardId:string;assignmentId:string;occurrence?:OccurrenceRef;accessBoundary:()=>void}){
  const [state,setState]=useState<State>({kind:'loading'}),[epoch,setEpoch]=useState(0)
  const boundaryRef=useRef(accessBoundary)
  useLayoutEffect(()=>{boundaryRef.current=accessBoundary},[accessBoundary])
@@ -17,7 +18,7 @@ export function usePsychSubmittedAttempt({actorId,cardId,assignmentId,accessBoun
   window.addEventListener('focus',focus);document.addEventListener('visibilitychange',visible);window.addEventListener('pagehide',hide);window.addEventListener('pageshow',show)
   void (async()=>{
    try{
-    const attempt=await getPsychSubmittedAttempt(actorId,cardId,assignmentId,controller.signal)
+    const attempt=await getPsychSubmittedAttempt(actorId,cardId,assignmentId,controller.signal,occurrence)
     if(controller.signal.aborted)return
     const session=await getSession(controller.signal)
     if(controller.signal.aborted)return
@@ -30,7 +31,7 @@ export function usePsychSubmittedAttempt({actorId,cardId,assignmentId,accessBoun
    }
   })()
   return()=>{controller.abort();window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',visible);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show)}
- },[actorId,cardId,assignmentId,epoch])
+ },[actorId,cardId,assignmentId,occurrence,epoch])
  function refresh(){setState({kind:'loading'});setEpoch(n=>n+1)}
  return {state,refresh}
 }

@@ -1,6 +1,7 @@
 const ru={
+ totalOccurrences:'Всего прохождений',scheduleMode:'Режим расписания',chooseMode:'Выберите режим',calendar:'По календарю',afterCompletion:'После прохождения',interval:'Интервал (дней)',missedPolicy:'При пропуске — продолжать по календарю. Управление пропуском пока недоступно.',series:'Серия',completed:'Завершено',endedWithMisses:'Серия закончилась с пропусками',missed:'Пропущено',nextDate:'Следующая плановая дата',nextOpen:'Следующее открытие',occurrence:'Прохождение',actualDate:'Фактическая дата',submittedAt:'Отправлено',seriesOpen:'Открыть серию',seriesClose:'Закрыть серию',currentOccurrence:'Текущее прохождение',receipts:'Завершённые прохождения',upcoming:'Расписание прохождений',openOccurrence:'Открыть прохождение',noCurrent:'Сейчас нет доступного прохождения.',seriesWait:'Следующее прохождение появится после завершения текущего.',seriesError:'Не удалось загрузить прохождения.',missedNotice:'Пропуск не считается завершением. Изменение расписания пропуска пока недоступно.',
  title:'Назначения',open:'Открыть назначения',close:'Закрыть назначения',back:'Назад',newAssignment:'Назначить тест',
- intro:'Ручное назначение одного прохождения. Встроенную форму клиент может заполнить и отправить; серии, автоматизация, баллы и результаты пока не реализованы.',
+ intro:'Ручные разовые и повторяющиеся назначения встроенных форм. Внешние ссылки только разовые. Автоматические назначения, баллы и результаты пока не реализованы.',
  clientIntro:'Здесь назначения только этой карточки. Встроенные формы можно заполнить и отправить, внешние ссылки только открыть. Баллы и результаты пока не показываются.',
  warning:'Техническая демонстрация. Не используйте реальные клиентские данные.',
  loading:'Загрузка…',empty:'Назначений пока нет.',error:'Не удалось загрузить назначения.',retry:'Повторить загрузку',refresh:'Обновить список',
@@ -23,8 +24,9 @@ const ru={
  assignmentFor:'Назначения карточки',connected:'Подключение',clientCard:'Карточка',
 }
 const en:typeof ru={
+ totalOccurrences:'Total occurrences',scheduleMode:'Schedule mode',chooseMode:'Choose a mode',calendar:'By calendar',afterCompletion:'After completion',interval:'Interval (days)',missedPolicy:'When a slot is missed, continue by calendar. Missed-slot management is not available yet.',series:'Series',completed:'Completed',endedWithMisses:'Series ended with misses',missed:'Missed',nextDate:'Next planned date',nextOpen:'Next opening',occurrence:'Occurrence',actualDate:'Actual date',submittedAt:'Submitted',seriesOpen:'Open series',seriesClose:'Close series',currentOccurrence:'Current occurrence',receipts:'Completed occurrences',upcoming:'Occurrence schedule',openOccurrence:'Open occurrence',noCurrent:'No occurrence is available right now.',seriesWait:'The next occurrence will appear after the current one is submitted.',seriesError:'Could not load occurrences.',missedNotice:'A missed slot does not count as completed. Changing missed-slot schedules is not available yet.',
  title:'Assignments',open:'Open assignments',close:'Close assignments',back:'Back',newAssignment:'Assign a test',
- intro:'Manually assign one occurrence. Clients can fill in and submit built-in forms; series, automation, scores and results are not implemented yet.',
+ intro:'Manual single and recurring built-in assignments. External links are single only. Automatic assignment, scores and results are not implemented yet.',
  clientIntro:'Only assignments for this card are shown. Built-in forms can be filled and submitted; external links can only be opened. Scores and results are not shown yet.',
  warning:'Technical demonstration. Do not use real client data.',
  loading:'Loading…',empty:'No assignments yet.',error:'Could not load assignments.',retry:'Retry loading',refresh:'Refresh list',

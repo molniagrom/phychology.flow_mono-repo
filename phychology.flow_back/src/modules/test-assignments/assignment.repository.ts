@@ -1,8 +1,10 @@
 import type {Pool,PoolClient} from 'pg'
 import type {AssignmentInput,AssignmentPage} from './assignment.schemas.js'
+import type {SeriesRowFields} from '../therapy-domain/series-row.js'
+import {seriesColumns} from './occurrence.repository.js'
 
 export type Availability='NOT_YET_OPEN'|'AVAILABLE_EARLY'|'AVAILABLE'
-export type AssignmentRow={
+export type AssignmentRow=SeriesRowFields&{
  id:string;cardId:string;protocolVersionId:string;stageId:string;createdAt:Date|string;
  firstDate:string;timeZone:string;earlyOpeningDays:number;opensOn:string;availability:Availability;
  kind:'BUILT_IN'|'EXTERNAL';versionId:string|null;versionNumber:number|null;versionTitle:string|null;
@@ -16,7 +18,7 @@ const projection=`
     CASE WHEN (statement_timestamp() AT TIME ZONE a.time_zone)::date<a.opens_on THEN 'NOT_YET_OPEN'
          WHEN (statement_timestamp() AT TIME ZONE a.time_zone)::date<a.first_date THEN 'AVAILABLE_EARLY' ELSE 'AVAILABLE' END AS availability,
     a.kind,a.test_version_id AS "versionId",v.version_number AS "versionNumber",v.title AS "versionTitle",
-    a.result_visibility AS "resultVisibility",a.external_title AS "externalTitle",a.external_url AS "externalUrl",a.external_source_note AS "externalSourceNote"
+    a.result_visibility AS "resultVisibility",a.external_title AS "externalTitle",a.external_url AS "externalUrl",a.external_source_note AS "externalSourceNote", ${seriesColumns}
   FROM client_test_assignments a LEFT JOIN test_template_versions v ON v.id=a.test_version_id
 `
 const membershipScope=`EXISTS (SELECT 1 FROM client_memberships m JOIN client_invitations i ON i.id=m.invitation_id AND i.card_id=m.card_id
@@ -59,12 +61,12 @@ export function assignmentQueries(db:PoolClient){
     async insert(id:string,owner:string,cardId:string,card:LinkedCardRow,input:AssignmentInput){
       const {schedule:s,source:src}=input
       await db.query(`INSERT INTO client_test_assignments(id,card_id,owner_psychologist_id,client_request_id,protocol_version_id,stage_id,kind,
-        test_version_id,result_visibility,external_title,external_url,external_source_note,first_date,time_zone,early_opening_days)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::date,$14,$15)`,[
+        test_version_id,result_visibility,external_title,external_url,external_source_note,first_date,time_zone,early_opening_days,schedule_mode,total_slots,interval_days,missed_policy)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::date,$14,$15,$16,$17,$18,$19)`,[
         id,cardId,owner,input.clientRequestId,card.protocol_version_id,card.stage_id,src.kind,
         src.kind==='BUILT_IN'?src.versionId:null,src.kind==='BUILT_IN'?src.resultVisibility:null,
         src.kind==='EXTERNAL'?src.title:null,src.kind==='EXTERNAL'?src.url:null,src.kind==='EXTERNAL'?src.sourceNote:null,
-        s.firstDate,s.timeZone,s.earlyOpeningDays])
+        s.firstDate,s.timeZone,s.earlyOpeningDays,s.mode,s.total,s.mode==='single'?null:s.intervalDays,s.mode==='calendar'?s.missedPolicy:null])
       return (await db.query<AssignmentRow>(projection+' WHERE a.id=$1 AND a.card_id=$2 AND a.owner_psychologist_id=$3',[id,cardId,owner])).rows[0]
     },
     listOwned(owner:string,cardId:string,page:AssignmentPage){
@@ -72,6 +74,9 @@ export function assignmentQueries(db:PoolClient){
     },
     listMembership(cardId:string,membershipId:string,clientId:string,page:AssignmentPage){
       return pageOf('WHERE a.card_id=$1 AND '+membershipScope,[cardId,membershipId,clientId],page)
+    },
+    async findOwnedAssignment(owner:string,cardId:string,assignmentId:string){
+      return (await db.query<AssignmentRow>(projection+' WHERE a.card_id=$1 AND a.owner_psychologist_id=$2 AND a.id=$3',[cardId,owner,assignmentId])).rows[0]
     },
     async findMembershipAssignment(cardId:string,membershipId:string,clientId:string,assignmentId:string){
       return (await db.query<AssignmentRow>(projection+' WHERE a.card_id=$1 AND '+membershipScope+' AND a.id=$4',[cardId,membershipId,clientId,assignmentId])).rows[0]

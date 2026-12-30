@@ -6,6 +6,7 @@ import {assignmentsCopy,type AssignmentsCopy} from './copy'
 import {Availability,Pagination,ScheduleMeta} from './components'
 import {usePsychAssignments,type Outcome} from './model/usePsychAssignments'
 import {PsychSubmittedAttempt} from '@/features/client-attempt'
+import {PsychSeries} from './PsychSeries'
 import {attemptCopy} from '@/features/client-attempt/copy'
 import './assignments.css'
 
@@ -15,9 +16,9 @@ export function PsychAssignments({actorId,cardId,cardNumber,language,verified,cl
  const copy=assignmentsCopy[language],heading=useRef<HTMLHeadingElement>(null)
  const {
   visible,ready,data,catalog,page,setPage,sourcePage,editor,busy,notice,outcome,uncertain,hasAttempt,checked,fieldsDisabled,
-  kind,versionId,visibility,title,url,sourceNote,firstDate,zone,early,availableZones,
+  kind,versionId,visibility,title,url,sourceNote,firstDate,zone,early,total,mode,interval,availableZones,
   openEditor,cancelEditor:cancel,submit:save,check,submittedSelection,openSubmitted,closeSubmitted,changeKind,changeVisibility,fillSavedLink,changeSourcePage,
-  setVersionId,setTitle,setUrl,setSourceNote,setFirstDate,setZone,setEarly,
+  setVersionId,setTitle,setUrl,setSourceNote,setFirstDate,setZone,setEarly,changeTotal,changeMode,setInterval,
   listLoading,listFailed,reloadList,sourceLoading,sourceFailed,reloadSources,
  }=usePsychAssignments({actorId,cardId,verified,accessBoundary})
  useLayoutEffect(()=>{heading.current?.focus()},[])
@@ -46,6 +47,13 @@ export function PsychAssignments({actorId,cardId,cardNumber,language,verified,cl
      {kind&&sourceLoading&&<p role="status">{copy.loading}</p>}
      {kind&&sourceFailed&&<p role="alert" className="assignments-error">{copy.sourceError} <button className="button button-outline" type="button" disabled={fieldsDisabled} onClick={()=>void reloadSources()}>{copy.retry}</button></p>}
      {kind&&catalog&&<><Pagination page={sourcePage} total={catalog.total} limit={TEMPLATE_LIMIT} disabled={fieldsDisabled} copy={copy} change={changeSourcePage}/>{!catalog.items.length&&<p className="assignments-muted">{copy.sourceEmpty}</p>}</>}
+     {kind==='BUILT_IN'&&<div className="assignments-schedule-fields">
+      <label className="assignments-field">{copy.totalOccurrences}<input type="number" min={1} max={60} step={1} required value={total} disabled={fieldsDisabled} onChange={e=>changeTotal(e.target.value)}/></label>
+      {Number(total)>1&&<><label className="assignments-field">{copy.scheduleMode}<select required value={mode} disabled={fieldsDisabled} onChange={e=>changeMode(e.target.value)}><option value="">{copy.chooseMode}</option><option value="calendar">{copy.calendar}</option><option value="afterCompletion">{copy.afterCompletion}</option></select></label>
+       <label className="assignments-field">{copy.interval}<input type="number" min={1} max={365} step={1} required value={interval} disabled={fieldsDisabled} onChange={e=>setInterval(e.target.value)}/></label>
+       {mode==='calendar'&&<p className="assignments-muted">{copy.missedPolicy}</p>}
+      </>}
+     </div>}
      <label className="assignments-field">{copy.date}<input type="date" required value={firstDate} disabled={fieldsDisabled} onChange={e=>setFirstDate(e.target.value)}/></label>
      <label className="assignments-field">{copy.timezone}<input required list="assignment-timezones" maxLength={128} value={zone} disabled={fieldsDisabled} onChange={e=>setZone(e.target.value)}/><datalist id="assignment-timezones">{availableZones.map(x=><option key={x} value={x}/>)}</datalist><span className="assignments-muted">{copy.timezoneHint}</span></label>
      <label className="assignments-field">{copy.early}<input type="number" min={0} max={30} step={1} required value={early} disabled={fieldsDisabled} onChange={e=>setEarly(e.target.value)}/><span className="assignments-muted">{copy.earlyHint}</span></label>
@@ -59,7 +67,7 @@ export function PsychAssignments({actorId,cardId,cardNumber,language,verified,cl
     <div className="assignments-panel">{!data.items.length?<p>{copy.empty}</p>:<ul className="assignments-list">{data.items.map(item=><li className="assignments-item" key={item.id}>
      <div className="assignments-heading"><h3>{item.source.title}</h3><Availability schedule={item.schedule} copy={copy}/></div><p className="assignments-muted">{item.source.kind==='BUILT_IN'?copy.builtIn+' · '+copy.version+' '+item.source.versionNumber:copy.external}</p>
      <ScheduleMeta schedule={item.schedule} copy={copy}/>
-     {item.source.kind==='BUILT_IN'?<><p>{copy.visibility}: {item.source.resultVisibility==='FULL'?copy.full:copy.afterReview}</p>{submittedSelection===item.id?<PsychSubmittedAttempt key={actorId+':'+cardId+':'+item.id} actorId={actorId} cardId={cardId} assignmentId={item.id} language={language} close={()=>{closeSubmitted();heading.current?.focus()}} accessBoundary={accessBoundary}/>:<button className='button button-outline' type='button' disabled={busy||editor||!!submittedSelection} onClick={()=>openSubmitted(item.id)}>{attemptCopy[language].psychOpen}</button>}</>:<p className="assignments-muted">{item.source.url}{item.source.sourceNote&&' · '+item.source.sourceNote}</p>}
+     {item.source.kind==='BUILT_IN'?<><p>{copy.visibility}: {item.source.resultVisibility==='FULL'?copy.full:copy.afterReview}</p>{submittedSelection===item.id?(item.schedule.mode!=='single'?<PsychSeries key={actorId+':'+cardId+':'+item.id} actorId={actorId} cardId={cardId} assignmentId={item.id} schedule={item.schedule} language={language} close={()=>{closeSubmitted();heading.current?.focus()}} accessBoundary={accessBoundary}/>:<PsychSubmittedAttempt key={actorId+':'+cardId+':'+item.id} actorId={actorId} cardId={cardId} assignmentId={item.id} language={language} close={()=>{closeSubmitted();heading.current?.focus()}} accessBoundary={accessBoundary}/>):<button className='button button-outline' type='button' disabled={busy||editor||!!submittedSelection} onClick={()=>openSubmitted(item.id)}>{item.schedule.mode==='single'?attemptCopy[language].psychOpen:copy.seriesOpen}</button>}</>:<p className="assignments-muted">{item.source.url}{item.source.sourceNote&&' · '+item.source.sourceNote}</p>}
     </li>)}</ul>}
      <Pagination page={page} total={data.total} limit={ASSIGNMENT_LIMIT} copy={copy} disabled={busy||editor||!!submittedSelection} change={setPage}/>
      <button className="button button-outline" type="button" disabled={busy} onClick={()=>void reloadList()}>{copy.refresh}</button>

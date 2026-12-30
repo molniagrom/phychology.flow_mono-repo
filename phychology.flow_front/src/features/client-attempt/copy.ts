@@ -1,5 +1,5 @@
 const ru={
- title:'Прохождение теста',start:'Начать тест',resume:'Продолжить прохождение',loading:'Загрузка…',retry:'Повторить загрузку',
+ title:'Прохождение теста',occurrence:'Прохождение',backOccurrences:'К прохождениям',start:'Начать тест',resume:'Продолжить прохождение',loading:'Загрузка…',retry:'Повторить загрузку',
  intro:'Ответы сохраняются как личный черновик. Психолог увидит их только после отдельной отправки.',
  warning:'Техническая демонстрация. Не вводите реальные клиентские данные.',
  position:'Вопрос',answered:'Отвечено',required:'Обязательный',optional:'Необязательный',previous:'Назад',next:'Далее',skip:'Пропустить',review:'Проверить ответы',
@@ -19,7 +19,7 @@ const ru={
  psychNotice:'Только отправленные ответы. Оценки и клиническая интерпретация отсутствуют.',noAnswer:'Нет ответа',psychRefresh:'Обновить',
 }
 const en:typeof ru={
- title:'Test attempt',start:'Start test',resume:'Resume attempt',loading:'Loading…',retry:'Retry loading',
+ title:'Test attempt',occurrence:'Occurrence',backOccurrences:'Back to occurrences',start:'Start test',resume:'Resume attempt',loading:'Loading…',retry:'Retry loading',
  intro:'Answers are saved as a private draft. Your psychologist will see them only after separate submission.',
  warning:'Technical demonstration. Do not enter real client data.',
  position:'Question',answered:'Answered',required:'Required',optional:'Optional',previous:'Back',next:'Next',skip:'Skip',review:'Review answers',

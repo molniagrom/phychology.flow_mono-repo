@@ -6769,7 +6769,7 @@
         ],
         "operationId": "createPsychAssignment",
         "summary": "Create one manually scheduled assignment",
-        "description": "Exact published accessible version or validated external HTTPS metadata, linked owner-only card with pinned protocol and stage. Explicit single civil date/timezone/early opening; no automatic first assignment, recurrence, attempts or results. Same canonical request ID replay returns original assignment 200; mismatched replay 409. Exact Origin and JSON body <=16KiB, 20 writes/min per actor.",
+        "description": "Exact accessible published version or validated external HTTPS metadata, linked owner-only card with pinned protocol/stage. Single or built-in recurring calendar CONTINUE or afterCompletion. Explicit IANA zone, civil dates, total/interval/early days. External single only. Same canonical replay 200; mismatch409. No PAUSE, cancellation, replacement, extension, automatic assignment, scoring or clinical results. Exact Origin and JSON <=16KiB.",
         "security": [
           {
             "PfSession": []
@@ -7228,7 +7228,7 @@
         ],
         "operationId": "getClientAssignmentContent",
         "summary": "Read opened exact assigned content",
-        "description": "Only own exact membership and assignment; database time in explicit IANA zone gates all form content/URL (including direct requests). Read-only generic unscored questions or validated HTTPS link; no external fetch, source note, attempts, submission or results.",
+        "description": "Only own exact membership and assignment; database time in explicit IANA zone gates all form content/URL (including direct requests). Read-only generic unscored questions or validated HTTPS link; no external fetch, source note, attempts, submission or results. Legacy detail is single-only; recurring content requires explicit occurrence endpoint.",
         "security": [
           {
             "clientCookie": []
@@ -7445,7 +7445,7 @@
         ],
         "operationId": "readClientAttempt",
         "summary": "Read own single built-in attempt",
-        "description": "Exact authenticated membership and currently open pinned unscored built-in assignment only. Null before explicit start. Submitted metadata only; no result or raw answer after submission.",
+        "description": "Exact authenticated membership and currently open pinned unscored built-in assignment only. Null before explicit start. Submitted metadata only; no result or raw answer after submission. Single-only legacy path; recurring requires explicit occurrence.",
         "responses": {
           "200": {
             "description": "Attempt or null",
@@ -7625,7 +7625,7 @@
         ],
         "operationId": "startClientAttempt",
         "summary": "Explicitly start or reuse attempt",
-        "description": "One immutable identity per assignment. Exact Origin; explicit empty JSON. Existing draft or submitted metadata returned 200, new empty draft revision1 position0 returned201. Local IP writes limited; no scoring.",
+        "description": "One immutable identity per assignment. Exact Origin; explicit empty JSON. Existing draft or submitted metadata returned 200, new empty draft revision1 position0 returned201. Local IP writes limited; no scoring. Single-only legacy path; recurring requires explicit occurrence.",
         "requestBody": {
           "required": true,
           "content": {
@@ -7852,7 +7852,7 @@
         ],
         "operationId": "saveClientAttempt",
         "summary": "Save complete draft snapshot with CAS",
-        "description": "Validate against exact pinned questions. Optional skipped omitted; position in bounds. Same current snapshot is no-op; exact immediately-prior revision replay returns current. Changed stale or terminal attempt gives409. JSON <=256KiB, exact Origin.",
+        "description": "Validate against exact pinned questions. Optional skipped omitted; position in bounds. Same current snapshot is no-op; exact immediately-prior revision replay returns current. Changed stale or terminal attempt gives409. JSON <=256KiB, exact Origin. Single-only legacy path; recurring requires explicit occurrence.",
         "requestBody": {
           "required": true,
           "content": {
@@ -8057,7 +8057,7 @@
         ],
         "operationId": "submitClientAttempt",
         "summary": "Submit persisted complete draft once",
-        "description": "All required questions must have valid saved answers. Atomic terminal SUBMITTED, increments revision once; exact original expectedRevision replay returns same completion metadata. No raw answers returned to client and no clinical results or scoring.",
+        "description": "All required questions must have valid saved answers. Atomic terminal SUBMITTED, increments revision once; exact original expectedRevision replay returns same completion metadata. No raw answers returned to client and no clinical results or scoring. Single-only legacy path; recurring requires explicit occurrence.",
         "requestBody": {
           "required": true,
           "content": {
@@ -8248,7 +8248,7 @@
         ],
         "operationId": "readPsychSubmittedAttempt",
         "summary": "Read submitted generic answers for owned card",
-        "description": "Actual psychologist cookie plus expected actor and exact linked card. Only SUBMITTED rows queried: absent and draft indistinguishable null. Submitted generic answers with exact pinned labels; no draft metadata, scoring, clinical results or writes. ResultVisibility is future result policy, not raw submitted answer access. External unsupported.",
+        "description": "Actual psychologist cookie plus expected actor and exact linked card. Only SUBMITTED rows queried: absent and draft indistinguishable null. Submitted generic answers with exact pinned labels; no draft metadata, scoring, clinical results or writes. ResultVisibility is future result policy, not raw submitted answer access. External unsupported. Single-only legacy path; recurring requires explicit occurrence.",
         "security": [
           {
             "PfSession": []
@@ -8402,6 +8402,1637 @@
                           "type": "string",
                           "enum": [
                             "SESSION_CHANGED"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/assignments/{assignmentId}/occurrences": {
+      "get": {
+        "tags": [
+          "Recurring Test Occurrences"
+        ],
+        "operationId": "listPsychOccurrences",
+        "summary": "List recurring occurrence metadata of owned card",
+        "description": "Calendar CONTINUE nominal dates or materialized after-completion slots only; submitted counts, no draft existence or content. Missed incomplete slot begins at next nominal date; last remains open until completed.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Occurrence list",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestOccurrenceList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, absent or unsupported",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Actor changed, future or missed occurrence",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "ASSIGNMENT_NOT_OPEN",
+                            "OCCURRENCE_NOT_CURRENT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/client/memberships/{membershipId}/assignments/{assignmentId}/occurrences": {
+      "get": {
+        "tags": [
+          "Recurring Test Occurrences"
+        ],
+        "operationId": "listClientOccurrences",
+        "summary": "List recurring occurrence metadata for exact own membership",
+        "description": "Only one effective current slot. No future or missed content/answers. After-completion future slots are not materialized before actual submission.",
+        "security": [
+          {
+            "clientCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Client-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Must match actual dedicated client cookie session; never authorization by submitted ID alone."
+          },
+          {
+            "name": "membershipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Occurrence list",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestOccurrenceList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, absent or unsupported",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Actor changed, future or missed occurrence",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "ASSIGNMENT_NOT_OPEN",
+                            "OCCURRENCE_NOT_CURRENT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/client/memberships/{membershipId}/assignments/{assignmentId}/occurrences/{occurrenceId}": {
+      "get": {
+        "tags": [
+          "Recurring Test Occurrences"
+        ],
+        "operationId": "readCurrentOccurrenceContent",
+        "summary": "Read exact current opened occurrence content",
+        "description": "Only AVAILABLE or AVAILABLE_EARLY exact occurrence; no old missed, completed or future content. Exact immutable pinned built-in UNSCORED questions.",
+        "security": [
+          {
+            "clientCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Client-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Must match actual dedicated client cookie session; never authorization by submitted ID alone."
+          },
+          {
+            "name": "membershipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "occurrenceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current content",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestOccurrenceDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, absent or unsupported",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Actor changed, future or missed occurrence",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "ASSIGNMENT_NOT_OPEN",
+                            "OCCURRENCE_NOT_CURRENT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/client/memberships/{membershipId}/assignments/{assignmentId}/occurrences/{occurrenceId}/attempt": {
+      "get": {
+        "tags": [
+          "Recurring Test Occurrences"
+        ],
+        "security": [
+          {
+            "clientCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Client-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Must match actual dedicated client cookie session; never authorization by submitted ID alone."
+          },
+          {
+            "name": "membershipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "occurrenceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "operationId": "readRecurringClientAttempt",
+        "summary": "Read own single built-in attempt for exact occurrence",
+        "description": "Exact authenticated membership and currently open pinned unscored built-in assignment only. Null before explicit start. Submitted metadata only; no result or raw answer after submission. Recurring explicit occurrence ID required; old missed and future cannot mutate; completed receipt/replay only. Calendar CONTINUE or afterCompletion.",
+        "responses": {
+          "200": {
+            "description": "Attempt or null",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringClientAttemptReadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing or unsupported attempt/assignment",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Actor, date/current slot, revision or lifecycle conflict",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "ASSIGNMENT_NOT_OPEN",
+                            "OCCURRENCE_NOT_CURRENT",
+                            "ATTEMPT_CONFLICT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Recurring Test Occurrences"
+        ],
+        "security": [
+          {
+            "clientCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Client-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Must match actual dedicated client cookie session; never authorization by submitted ID alone."
+          },
+          {
+            "name": "membershipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "occurrenceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "operationId": "startRecurringClientAttempt",
+        "summary": "Explicitly start or reuse attempt for exact occurrence",
+        "description": "One immutable identity per assignment. Exact Origin; explicit empty JSON. Existing draft or submitted metadata returned 200, new empty draft revision1 position0 returned201. Local IP writes limited; no scoring. Recurring explicit occurrence ID required; old missed and future cannot mutate; completed receipt/replay only. Calendar CONTINUE or afterCompletion.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttemptStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing attempt",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringClientAttemptResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New attempt",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringClientAttemptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing or unsupported attempt/assignment",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Actor, date/current slot, revision or lifecycle conflict",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "ASSIGNMENT_NOT_OPEN",
+                            "OCCURRENCE_NOT_CURRENT",
+                            "ATTEMPT_CONFLICT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Recurring Test Occurrences"
+        ],
+        "security": [
+          {
+            "clientCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Client-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Must match actual dedicated client cookie session; never authorization by submitted ID alone."
+          },
+          {
+            "name": "membershipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "occurrenceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "operationId": "saveRecurringClientAttempt",
+        "summary": "Save complete draft snapshot with CAS for exact occurrence",
+        "description": "Validate against exact pinned questions. Optional skipped omitted; position in bounds. Same current snapshot is no-op; exact immediately-prior revision replay returns current. Changed stale or terminal attempt gives409. JSON <=256KiB, exact Origin. Recurring explicit occurrence ID required; old missed and future cannot mutate; completed receipt/replay only. Calendar CONTINUE or afterCompletion.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttemptSaveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft stored or exact replay",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringClientAttemptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing or unsupported attempt/assignment",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Actor, date/current slot, revision or lifecycle conflict",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "ASSIGNMENT_NOT_OPEN",
+                            "OCCURRENCE_NOT_CURRENT",
+                            "ATTEMPT_CONFLICT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/client/memberships/{membershipId}/assignments/{assignmentId}/occurrences/{occurrenceId}/attempt/submit": {
+      "post": {
+        "tags": [
+          "Recurring Test Occurrences"
+        ],
+        "security": [
+          {
+            "clientCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Client-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Must match actual dedicated client cookie session; never authorization by submitted ID alone."
+          },
+          {
+            "name": "membershipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "occurrenceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "operationId": "submitRecurringClientAttempt",
+        "summary": "Submit exact current occurrence once",
+        "description": "All required questions must have valid saved answers. Atomic terminal SUBMITTED, increments revision once; exact original expectedRevision replay returns same completion metadata. No raw answers returned to client and no clinical results or scoring. After-completion materializes exactly next slot from real persisted completion civil date in assignment zone, atomically. Calendar dates do not move.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttemptSubmitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Submitted metadata",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringClientAttemptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing or unsupported attempt/assignment",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Actor, current slot, revision or lifecycle conflict",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "ASSIGNMENT_NOT_OPEN",
+                            "OCCURRENCE_NOT_CURRENT",
+                            "ATTEMPT_CONFLICT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "description": "Missing required question(s); persisted draft unchanged. fields maps only missing question IDs to REQUIRED.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/assignments/{assignmentId}/occurrences/{occurrenceId}/attempt": {
+      "get": {
+        "tags": [
+          "Recurring Test Occurrences"
+        ],
+        "operationId": "readPsychSubmittedOccurrenceAttempt",
+        "summary": "Read submitted generic answers for exact owned occurrence",
+        "description": "No draft existence or details. Exact assigned version; no result/T0/scoring.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "occurrenceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Submitted attempt or null",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringPsychAttemptReadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, absent or unsupported",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Actor changed, future or missed occurrence",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "ASSIGNMENT_NOT_OPEN",
+                            "OCCURRENCE_NOT_CURRENT"
                           ]
                         },
                         "message": {
@@ -8656,7 +10287,8 @@
                   "ASSIGNMENT_CONFLICT",
                   "ASSIGNMENT_NOT_OPEN",
                   "ATTEMPT_CONFLICT",
-                  "ATTEMPT_INCOMPLETE"
+                  "ATTEMPT_INCOMPLETE",
+                  "OCCURRENCE_NOT_CURRENT"
                 ]
               },
               "message": {
@@ -10479,88 +12111,30 @@
         "properties": {}
       },
       "AssignmentScheduleInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "mode",
-          "total",
-          "firstDate",
-          "timeZone",
-          "earlyOpeningDays"
-        ],
-        "properties": {
-          "mode": {
-            "type": "string",
-            "const": "single"
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SingleAssignmentScheduleInput"
           },
-          "total": {
-            "type": "integer",
-            "const": 1
+          {
+            "$ref": "#/components/schemas/CalendarAssignmentScheduleInput"
           },
-          "firstDate": {
-            "type": "string",
-            "format": "date"
-          },
-          "timeZone": {
-            "type": "string",
-            "maxLength": 128,
-            "description": "Recognized IANA time zone or UTC; canonicalized, no numeric offsets."
-          },
-          "earlyOpeningDays": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 30
+          {
+            "$ref": "#/components/schemas/AfterCompletionAssignmentScheduleInput"
           }
-        }
+        ]
       },
       "AssignmentSchedule": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "mode",
-          "total",
-          "firstDate",
-          "timeZone",
-          "earlyOpeningDays",
-          "opensOn",
-          "availability"
-        ],
-        "properties": {
-          "mode": {
-            "type": "string",
-            "const": "single"
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SingleAssignmentSchedule"
           },
-          "total": {
-            "type": "integer",
-            "const": 1
+          {
+            "$ref": "#/components/schemas/CalendarAssignmentSchedule"
           },
-          "firstDate": {
-            "type": "string",
-            "format": "date"
-          },
-          "timeZone": {
-            "type": "string",
-            "maxLength": 128,
-            "description": "Recognized IANA time zone or UTC; canonicalized, no numeric offsets."
-          },
-          "earlyOpeningDays": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 30
-          },
-          "opensOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "availability": {
-            "type": "string",
-            "enum": [
-              "NOT_YET_OPEN",
-              "AVAILABLE_EARLY",
-              "AVAILABLE"
-            ]
+          {
+            "$ref": "#/components/schemas/AfterCompletionAssignmentSchedule"
           }
-        }
+        ]
       },
       "AssignmentSourceInput": {
         "oneOf": [
@@ -10997,7 +12571,7 @@
             "format": "date-time"
           },
           "schedule": {
-            "$ref": "#/components/schemas/AssignmentSchedule"
+            "$ref": "#/components/schemas/SingleAssignmentSchedule"
           },
           "source": {
             "$ref": "#/components/schemas/ClientAssignmentSource"
@@ -11403,6 +12977,890 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 2147483647
+          }
+        }
+      },
+      "SingleAssignmentScheduleInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "total",
+          "firstDate",
+          "timeZone",
+          "earlyOpeningDays"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "single"
+          },
+          "total": {
+            "type": "integer",
+            "const": 1
+          },
+          "firstDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "timeZone": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Recognized IANA time zone or UTC; canonicalized, no numeric offsets."
+          },
+          "earlyOpeningDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30
+          }
+        }
+      },
+      "SingleAssignmentSchedule": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "total",
+          "firstDate",
+          "timeZone",
+          "earlyOpeningDays",
+          "opensOn",
+          "availability"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "single"
+          },
+          "total": {
+            "type": "integer",
+            "const": 1
+          },
+          "firstDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "timeZone": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Recognized IANA time zone or UTC; canonicalized, no numeric offsets."
+          },
+          "earlyOpeningDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "opensOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "NOT_YET_OPEN",
+              "AVAILABLE_EARLY",
+              "AVAILABLE"
+            ]
+          }
+        }
+      },
+      "CalendarAssignmentScheduleInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "total",
+          "firstDate",
+          "timeZone",
+          "earlyOpeningDays",
+          "intervalDays",
+          "missedPolicy"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "calendar"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60
+          },
+          "firstDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "timeZone": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Recognized IANA time zone or UTC; canonicalized, no numeric offsets."
+          },
+          "earlyOpeningDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "intervalDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "missedPolicy": {
+            "type": "string",
+            "const": "continue"
+          }
+        }
+      },
+      "AfterCompletionAssignmentScheduleInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "total",
+          "firstDate",
+          "timeZone",
+          "earlyOpeningDays",
+          "intervalDays"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "afterCompletion"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60
+          },
+          "firstDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "timeZone": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Recognized IANA time zone or UTC; canonicalized, no numeric offsets."
+          },
+          "earlyOpeningDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "intervalDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          }
+        }
+      },
+      "CalendarAssignmentSchedule": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "total",
+          "firstDate",
+          "timeZone",
+          "earlyOpeningDays",
+          "intervalDays",
+          "missedPolicy",
+          "opensOn",
+          "availability",
+          "completed",
+          "nextOccurrenceId",
+          "nextPlannedDate",
+          "nextOpensOn"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "calendar"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60
+          },
+          "firstDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "timeZone": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Recognized IANA time zone or UTC; canonicalized, no numeric offsets."
+          },
+          "earlyOpeningDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "intervalDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "missedPolicy": {
+            "type": "string",
+            "const": "continue"
+          },
+          "opensOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "NOT_YET_OPEN",
+              "AVAILABLE_EARLY",
+              "AVAILABLE",
+              "COMPLETED",
+              "ENDED_WITH_MISSES"
+            ]
+          },
+          "completed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60
+          },
+          "nextOccurrenceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextPlannedDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextOpensOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AfterCompletionAssignmentSchedule": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "total",
+          "firstDate",
+          "timeZone",
+          "earlyOpeningDays",
+          "intervalDays",
+          "opensOn",
+          "availability",
+          "completed",
+          "nextOccurrenceId",
+          "nextPlannedDate",
+          "nextOpensOn"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "afterCompletion"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60
+          },
+          "firstDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "timeZone": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Recognized IANA time zone or UTC; canonicalized, no numeric offsets."
+          },
+          "earlyOpeningDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "intervalDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "opensOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "NOT_YET_OPEN",
+              "AVAILABLE_EARLY",
+              "AVAILABLE",
+              "COMPLETED",
+              "ENDED_WITH_MISSES"
+            ]
+          },
+          "completed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60
+          },
+          "nextOccurrenceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextPlannedDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextOpensOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TestOccurrence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "slotNo",
+          "plannedDate",
+          "opensOn",
+          "status",
+          "submittedAt",
+          "completedOn"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slotNo": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          },
+          "plannedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "opensOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_YET_OPEN",
+              "AVAILABLE_EARLY",
+              "AVAILABLE",
+              "MISSED",
+              "SUBMITTED"
+            ],
+            "description": "NOT_YET_OPEN includes a future overlapping early window blocked by an earlier unresolved slot."
+          },
+          "submittedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completedOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TestOccurrenceList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "completed",
+          "total",
+          "nextOccurrenceId"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 60,
+            "items": {
+              "$ref": "#/components/schemas/TestOccurrence"
+            }
+          },
+          "completed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60
+          },
+          "nextOccurrenceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TestOccurrenceDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "slotNo",
+          "plannedDate",
+          "opensOn",
+          "status",
+          "submittedAt",
+          "completedOn",
+          "content"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slotNo": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          },
+          "plannedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "opensOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_YET_OPEN",
+              "AVAILABLE_EARLY",
+              "AVAILABLE",
+              "MISSED",
+              "SUBMITTED"
+            ],
+            "description": "NOT_YET_OPEN includes a future overlapping early window blocked by an earlier unresolved slot."
+          },
+          "submittedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completedOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "title",
+              "instructions",
+              "questions"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "BUILT_IN"
+              },
+              "title": {
+                "type": "string"
+              },
+              "instructions": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "questions": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 60,
+                "items": {
+                  "$ref": "#/components/schemas/PublishedTestQuestion"
+                }
+              }
+            }
+          }
+        }
+      },
+      "TestOccurrenceDetailResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "occurrence"
+        ],
+        "properties": {
+          "occurrence": {
+            "$ref": "#/components/schemas/TestOccurrenceDetail"
+          }
+        }
+      },
+      "RecurringClientDraftAttempt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "assignmentId",
+          "revision",
+          "startedAt",
+          "updatedAt",
+          "status",
+          "position",
+          "submittedAt",
+          "answers",
+          "occurrenceId",
+          "slotNo"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assignmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "const": "DRAFT"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 59,
+            "description": "Zero-based index within exact assigned published questions."
+          },
+          "submittedAt": {
+            "type": "null"
+          },
+          "answers": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "$ref": "#/components/schemas/AttemptAnswer"
+            },
+            "description": "Unique exact question IDs; canonical pinned question order."
+          },
+          "occurrenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slotNo": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          }
+        }
+      },
+      "RecurringClientSubmittedAttempt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "assignmentId",
+          "revision",
+          "startedAt",
+          "updatedAt",
+          "status",
+          "position",
+          "submittedAt",
+          "answers",
+          "occurrenceId",
+          "slotNo"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assignmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "const": "SUBMITTED"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 59,
+            "description": "Zero-based index within exact assigned published questions."
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "answers": {
+            "type": "array",
+            "maxItems": 0,
+            "items": {
+              "$ref": "#/components/schemas/AttemptAnswer"
+            },
+            "description": "No result/answers shown after submission in this slice."
+          },
+          "occurrenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slotNo": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          }
+        }
+      },
+      "RecurringClientAttempt": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RecurringClientDraftAttempt"
+          },
+          {
+            "$ref": "#/components/schemas/RecurringClientSubmittedAttempt"
+          }
+        ]
+      },
+      "RecurringClientAttemptResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "attempt"
+        ],
+        "properties": {
+          "attempt": {
+            "$ref": "#/components/schemas/RecurringClientAttempt"
+          }
+        }
+      },
+      "RecurringClientAttemptReadResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "attempt"
+        ],
+        "properties": {
+          "attempt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecurringClientAttempt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RecurringPsychSubmittedAttempt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "assignmentId",
+          "revision",
+          "startedAt",
+          "updatedAt",
+          "status",
+          "submittedAt",
+          "answers",
+          "content",
+          "occurrenceId",
+          "slotNo"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assignmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "const": "SUBMITTED"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "answers": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "$ref": "#/components/schemas/AttemptAnswer"
+            },
+            "description": "Unique exact question IDs; canonical pinned question order."
+          },
+          "content": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "title",
+              "instructions",
+              "questions"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "instructions": {
+                "type": "string"
+              },
+              "questions": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 60,
+                "items": {
+                  "$ref": "#/components/schemas/PublishedTestQuestion"
+                }
+              }
+            }
+          },
+          "occurrenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slotNo": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          }
+        }
+      },
+      "RecurringPsychAttemptReadResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "attempt"
+        ],
+        "properties": {
+          "attempt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecurringPsychSubmittedAttempt"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       }

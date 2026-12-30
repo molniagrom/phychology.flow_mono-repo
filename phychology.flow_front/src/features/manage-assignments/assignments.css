@@ -318,3 +318,87 @@
     gap: var(--space-1);
   }
 }
+
+/* Recurring assignments: the server supplies dates and status, not CSS. */
+.assignments-workspace :is(.assignments-series, .assignments-schedule-fields) {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+}
+
+.assignments-workspace .assignments-progress {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.assignments-workspace .assignments-progress progress {
+  width: 100%;
+  max-inline-size: 100%;
+  height: var(--space-2);
+  accent-color: var(--accent-ink);
+}
+
+.assignments-workspace .assignments-occurrences {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assignments-workspace :is(.assignments-occurrence, .assignments-receipt) {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+
+.assignments-workspace :is(.assignments-occurrences, .assignments-series) > summary {
+  display: list-item;
+  min-block-size: 44px;
+  padding-block: var(--space-2);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.assignments-workspace .assignments-occurrence time {
+  font-variant-numeric: tabular-nums;
+}
+
+.assignments-workspace .assignments-series h4 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.assignments-workspace .assignments-progress progress {
+  appearance: none;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  overflow: hidden;
+}
+
+.assignments-workspace .assignments-progress progress::-webkit-progress-bar {
+  background: var(--wash);
+}
+
+.assignments-workspace .assignments-progress progress::-webkit-progress-value {
+  background: var(--accent-ink);
+}
+
+.assignments-workspace .assignments-progress progress::-moz-progress-bar {
+  background: var(--accent-ink);
+}

@@ -45,6 +45,7 @@ async function operation<T>(run:AssignmentTransactionRunner,work:(service:Assign
       case 'UNAUTHENTICATED':throw new AuthError(401,'UNAUTHENTICATED','Необходимо войти')
       case 'SESSION_CHANGED':throw new AuthError(409,'SESSION_CHANGED','Сессия изменилась. Обновите страницу')
       case 'ASSIGNMENT_CONFLICT':throw new AuthError(409,'ASSIGNMENT_CONFLICT','Запрос назначения уже использован с другими данными')
+      case 'OCCURRENCE_NOT_CURRENT':throw new AuthError(409,'OCCURRENCE_NOT_CURRENT','Прохождение не является текущим')
       case 'ASSIGNMENT_NOT_OPEN':throw new AuthError(409,'ASSIGNMENT_NOT_OPEN','Назначение ещё недоступно')
     }
   }
@@ -58,6 +59,11 @@ export function createPsychAssignmentRouter(run:AssignmentTransactionRunner=actu
   router.get<{cardId:string}>('/',async(req,res)=>{
     const id=parse(assignmentId,req.params.cardId),page=pageQuery(req.originalUrl)
     res.json(await operation(run,service=>service.listPsych(owner(res),id,page)))
+  })
+  router.get<{cardId:string;assignmentId:string}>('/:assignmentId/occurrences',async(req,res)=>{
+    requireNoQuery(req.originalUrl)
+    const cardId=parse(assignmentId,req.params.cardId),id=parse(assignmentId,req.params.assignmentId)
+    res.json(await operation(run,service=>service.listPsychOccurrences(owner(res),cardId,id)))
   })
   router.post<{cardId:string}>('/',requireJson,express.json({limit:'16kb'}),async(req,res)=>{
     requireNoQuery(req.originalUrl)
@@ -73,6 +79,17 @@ export function createClientAssignmentRouter(run:AssignmentTransactionRunner=act
   router.get<{membershipId:string}>('/',async(req,res)=>{
     const membershipId=parse(assignmentId,req.params.membershipId),page=pageQuery(req.originalUrl)
     res.json(await operation(run,service=>service.listClient(req.cookies?.[COOKIE_NAME],expectedClient(req.get('X-Expected-Client-Id')),membershipId,page)))
+  })
+  router.get<{membershipId:string;assignmentId:string}>('/:assignmentId/occurrences',async(req,res)=>{
+    requireNoQuery(req.originalUrl)
+    const membershipId=parse(assignmentId,req.params.membershipId),id=parse(assignmentId,req.params.assignmentId)
+    res.json(await operation(run,service=>service.listClientOccurrences(req.cookies?.[COOKIE_NAME],expectedClient(req.get('X-Expected-Client-Id')),membershipId,id)))
+  })
+  router.get<{membershipId:string;assignmentId:string;occurrenceId:string}>('/:assignmentId/occurrences/:occurrenceId',async(req,res)=>{
+    requireNoQuery(req.originalUrl)
+    const membershipId=parse(assignmentId,req.params.membershipId),id=parse(assignmentId,req.params.assignmentId),occurrenceId=parse(assignmentId,req.params.occurrenceId)
+    const occurrence=await operation(run,service=>service.getOccurrenceContent(req.cookies?.[COOKIE_NAME],expectedClient(req.get('X-Expected-Client-Id')),membershipId,id,occurrenceId))
+    res.json({occurrence})
   })
   router.get<{membershipId:string;assignmentId:string}>('/:assignmentId',async(req,res)=>{
     requireNoQuery(req.originalUrl)

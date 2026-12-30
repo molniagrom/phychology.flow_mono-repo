@@ -2,6 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {ApiError,ProtocolError} from '@/shared/api/http'
 import {getClientSession} from '@/entities/client-session'
 import type {BuiltInAssignmentContent} from '@/entities/assignment'
+import type {OccurrenceRef} from '@/entities/occurrence'
 import {getClientAttempt,startClientAttempt,saveClientAttempt,submitClientAttempt,saveAttemptSchema,sameAnswers,validPinnedAnswers,type ClientAttempt,type SaveAttemptInput} from '@/entities/client-attempt'
 import {fieldsFromAnswers,snapshotFromFields,type AnswerFields} from './answerDraft'
 
@@ -10,10 +11,10 @@ type Failure='failed'|'invalid'|'too-large'|'uncertain'|'conflict'|'incomplete'|
 type Draft=Extract<ClientAttempt,{status:'DRAFT'}>
 type Busy='read'|'start'|'save'|'submit'|null
 const authBoundary=(error:unknown)=>error instanceof ApiError&&(error.status===401||error.status===403||error.code==='SESSION_CHANGED')
-const unavailable=(error:unknown)=>error instanceof ApiError&&(error.status===404||error.code==='ASSIGNMENT_NOT_OPEN')
+const unavailable=(error:unknown)=>error instanceof ApiError&&(error.status===404||error.code==='ASSIGNMENT_NOT_OPEN'||error.code==='OCCURRENCE_NOT_CURRENT')
 const ambiguous=(error:unknown)=>!(error instanceof ApiError)||error.status>=500
 
-export function useClientAttempt({actorId,membershipId,assignmentId,content,accessBoundary}:{actorId:string;membershipId:string;assignmentId:string;content:BuiltInAssignmentContent;accessBoundary:()=>void}){
+export function useClientAttempt({actorId,membershipId,assignmentId,content,occurrence,accessBoundary}:{actorId:string;membershipId:string;assignmentId:string;content:BuiltInAssignmentContent;occurrence?:OccurrenceRef;accessBoundary:()=>void}){
  const questions=content.questions
  const [state,setState]=useState<'loading'|'ready'|'error'|'retired'>('loading'),[attempt,setAttempt]=useState<ClientAttempt|null>(null)
  const [fields,setFields]=useState<AnswerFields>({}),[position,setPosition]=useState(0),[busy,setBusy]=useState<Busy>(null)
@@ -39,7 +40,7 @@ export function useClientAttempt({actorId,membershipId,assignmentId,content,acce
   if(notify)boundaryRef.current()
  }
  function validAttempt(value:ClientAttempt|null){
-  if(value&&(value.assignmentId!==assignmentId||attempt&&value.id!==attempt.id||value.position>=questions.length||!validPinnedAnswers(value.answers,questions)))throw new ProtocolError()
+  if(value&&(value.assignmentId!==assignmentId||occurrence&&(!("occurrenceId" in value)||value.occurrenceId!==occurrence.occurrenceId||value.slotNo!==occurrence.slotNo)||attempt&&value.id!==attempt.id||value.position>=questions.length||!validPinnedAnswers(value.answers,questions)))throw new ProtocolError()
   return value
  }
  async function verify(signal:AbortSignal){
@@ -52,7 +53,7 @@ export function useClientAttempt({actorId,membershipId,assignmentId,content,acce
   const valid=()=>mounted.current&&!retired.current&&!controller.signal.aborted&&generation.current===token
   void (async()=>{
    try{
-    const result=validAttempt(await getClientAttempt(actorId,membershipId,assignmentId,controller.signal))
+    const result=validAttempt(await getClientAttempt(actorId,membershipId,assignmentId,controller.signal,occurrence))
     if(!valid())return
     if(!await verify(controller.signal)){if(valid())retire(true);return}
     if(valid())adopt(result)
@@ -71,7 +72,7 @@ export function useClientAttempt({actorId,membershipId,assignmentId,content,acce
   return()=>{mounted.current=false;retired.current=true;active.current?.abort();active.current=null;window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show)}
  // The surrounding membership/assignment panel is keyed by actor + membership + assignment. It remounts on identity change.
  // eslint-disable-next-line react-hooks/exhaustive-deps
- },[actorId,membershipId,assignmentId])
+ },[actorId,membershipId,assignmentId,occurrence?.occurrenceId,occurrence?.slotNo])
 
  /** A response may have committed server state even if it is lost. Always verify the current actor before using it. */
  async function run(phase:Exclude<Busy,null>,work:(signal:AbortSignal)=>Promise<ClientAttempt|null>,success:(result:ClientAttempt|null)=>void,failure:(error:unknown)=>void){
@@ -113,9 +114,9 @@ export function useClientAttempt({actorId,membershipId,assignmentId,content,acce
  }
  function runOperation(operation:Pending,replay=false){
   setError(null);setChecked(false);setConfirm(false)
-  if(operation.kind==='start')return run('start',signal=>startClientAttempt(actorId,membershipId,assignmentId,signal),adopt,err=>failWrite(operation,err,replay))
-  if(operation.kind==='save')return run('save',signal=>saveClientAttempt(actorId,membershipId,assignmentId,operation.input,signal),acceptSaved,err=>failWrite(operation,err,replay))
-  return run('submit',signal=>submitClientAttempt(actorId,membershipId,assignmentId,operation.expectedRevision,signal),adopt,err=>failWrite(operation,err,replay))
+  if(operation.kind==='start')return run('start',signal=>startClientAttempt(actorId,membershipId,assignmentId,signal,occurrence),adopt,err=>failWrite(operation,err,replay))
+  if(operation.kind==='save')return run('save',signal=>saveClientAttempt(actorId,membershipId,assignmentId,operation.input,signal,occurrence),acceptSaved,err=>failWrite(operation,err,replay))
+  return run('submit',signal=>submitClientAttempt(actorId,membershipId,assignmentId,operation.expectedRevision,signal,occurrence),adopt,err=>failWrite(operation,err,replay))
  }
  function start(){if(state==='ready'&&!attempt&&!pending&&!busy&&!active.current)void runOperation({kind:'start'})}
  function buildInput(base:Draft,values:AnswerFields,at:number){
@@ -169,7 +170,7 @@ export function useClientAttempt({actorId,membershipId,assignmentId,content,acce
  function reload(){
   if(busy||active.current||retired.current)return
   if(!pending&&error!=='conflict'){setState('loading');setError(null)}
-  void run('read',signal=>getClientAttempt(actorId,membershipId,assignmentId,signal),latest=>{
+  void run('read',signal=>getClientAttempt(actorId,membershipId,assignmentId,signal,occurrence),latest=>{
    if(latest?.status==='SUBMITTED'){adopt(latest);return}
    if(pending){
     if(pending.kind==='start'){if(latest)adopt(latest);else{setChecked(true);setState('ready')}return}

@@ -33,7 +33,7 @@ export function useClientAssignments({actorId,membershipId,language,accessBounda
   return()=>controller.abort()
  },[actorId,membershipId,page,epoch])
  useEffect(()=>{
-  if(!selected)return
+  if(!selected||selected.schedule.mode!=='single')return
   const controller=new AbortController()
   void (async()=>{
    try{

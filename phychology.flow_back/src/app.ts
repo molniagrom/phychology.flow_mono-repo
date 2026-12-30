@@ -93,6 +93,8 @@ export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, ru
   app.post('/api/v1/admin/auth/login', adminLoginLimiter, requireJson, express.json({ limit: '16kb' }))
   app.use('/api/v1/admin', cookieParser(), adminRouter)
   app.use('/api/v1/psychologist/protocols', createProtocolRouter(runProtocolTransaction))
+  app.use('/api/v1/psychologist/client-cards/:cardId/assignments/:assignmentId/occurrences/:occurrenceId/attempt',createPsychAttemptRouter(runAttemptTransaction))
+  app.use('/api/v1/client/memberships/:membershipId/assignments/:assignmentId/occurrences/:occurrenceId/attempt',createClientAttemptRouter(runAttemptTransaction))
   app.use('/api/v1/psychologist/client-cards/:cardId/assignments/:assignmentId/attempt',createPsychAttemptRouter(runAttemptTransaction))
   app.use('/api/v1/client/memberships/:membershipId/assignments/:assignmentId/attempt',createClientAttemptRouter(runAttemptTransaction))
   app.use('/api/v1/psychologist/client-cards/:cardId/assignments',createPsychAssignmentRouter(runAssignmentTransaction))
