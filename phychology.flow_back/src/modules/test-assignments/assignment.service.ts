@@ -1,0 +1,105 @@
+import {randomUUID} from 'node:crypto'
+import type {Pool,PoolClient} from 'pg'
+import {clientIdentityRepository} from '../client-identity/client-identity.repository.js'
+import {externalHttpsUrl,draftContentSchema,publicationContent} from '../test-templates/test-template.schemas.js'
+import {assignmentQueries,runAssignmentTransaction,type AssignmentRow,type Availability} from './assignment.repository.js'
+import type {AssignmentInput,AssignmentPage} from './assignment.schemas.js'
+
+type Schedule=AssignmentInput['schedule']&{opensOn:string;availability:Availability}
+type BuiltInSource={kind:'BUILT_IN';title:string;versionId:string;versionNumber:number;resultVisibility:'FULL'|'AFTER_REVIEW'}
+type ExternalSource={kind:'EXTERNAL';title:string;url:string;sourceNote:string}
+export type PsychAssignment={id:string;cardId:string;protocolVersionId:string;stageId:string;createdAt:string;schedule:Schedule;source:BuiltInSource|ExternalSource}
+export type ClientAssignment={id:string;createdAt:string;schedule:Schedule;source:Omit<BuiltInSource,'resultVisibility'>|Pick<ExternalSource,'kind'|'title'>}
+
+export class AssignmentError extends Error{
+  constructor(public readonly code:'NOT_FOUND'|'ASSIGNMENT_CONFLICT'|'ASSIGNMENT_NOT_OPEN'|'VALIDATION_ERROR'|'UNAUTHENTICATED'|'SESSION_CHANGED'){super(code)}
+}
+function schedule(r:AssignmentRow):Schedule{return {mode:'single',total:1,firstDate:r.firstDate,timeZone:r.timeZone,earlyOpeningDays:r.earlyOpeningDays,
+  opensOn:r.opensOn,availability:r.availability}}
+function psychDto(r:AssignmentRow):PsychAssignment{
+  const source:PsychAssignment['source']=r.kind==='BUILT_IN'
+    ?{kind:'BUILT_IN',versionId:r.versionId!,versionNumber:r.versionNumber!,title:r.versionTitle!,resultVisibility:r.resultVisibility!}
+    :{kind:'EXTERNAL',title:r.externalTitle!,url:r.externalUrl!,sourceNote:r.externalSourceNote!}
+  return {id:r.id,cardId:r.cardId,protocolVersionId:r.protocolVersionId,stageId:r.stageId,createdAt:new Date(r.createdAt).toISOString(),schedule:schedule(r),source}
+}
+function clientDto(r:AssignmentRow):ClientAssignment{
+  const source:ClientAssignment['source']=r.kind==='BUILT_IN'
+    ?{kind:'BUILT_IN',versionId:r.versionId!,versionNumber:r.versionNumber!,title:r.versionTitle!}
+    :{kind:'EXTERNAL',title:r.externalTitle!}
+  return {id:r.id,createdAt:new Date(r.createdAt).toISOString(),schedule:schedule(r),source}
+}
+function matches(row:AssignmentRow,input:AssignmentInput){
+  const s=input.schedule
+  if(row.firstDate!==s.firstDate||row.timeZone!==s.timeZone||row.earlyOpeningDays!==s.earlyOpeningDays||row.kind!==input.source.kind)return false
+  const src=input.source
+  return src.kind==='BUILT_IN'?row.versionId===src.versionId&&row.resultVisibility===src.resultVisibility
+    :row.externalTitle===src.title&&row.externalUrl===src.url&&row.externalSourceNote===src.sourceNote
+}
+/** Assignment application use cases. SQL operations and client identity checks share the same transaction. */
+export function assignmentService(db:PoolClient){
+  const queries=assignmentQueries(db)
+  const identity=clientIdentityRepository(db)
+  async function requireOwnedLinkedCard(owner:string,cardId:string,lock=false){
+    const card=await queries.findOwnedLinkedCard(owner,cardId,lock)
+    if(!card)throw new AssignmentError('NOT_FOUND')
+    return card
+  }
+  async function requireClientMembership(token:unknown,expected:string|undefined,membershipId:string){
+    const authenticated=await identity.authorizeAssignmentAccess(token,expected)
+    if('failure' in authenticated)throw new AssignmentError(authenticated.failure==='UNAUTHENTICATED'?'UNAUTHENTICATED':'SESSION_CHANGED')
+    const membership=await queries.findClientMembership(authenticated.id,membershipId)
+    if(!membership)throw new AssignmentError('NOT_FOUND')
+    return {cardId:membership.card_id,clientId:authenticated.id}
+  }
+  return {
+    async create(owner:string,cardId:string,input:AssignmentInput){
+      // Lock owned card before replay checks/insert; no new transaction or release.
+      const card=await requireOwnedLinkedCard(owner,cardId,true)
+      const existing=await queries.findByRequest(owner,cardId,input.clientRequestId)
+      if(existing){
+        if(!matches(existing,input))throw new AssignmentError('ASSIGNMENT_CONFLICT')
+        return {created:false,assignment:psychDto(existing)}
+      }
+      const {schedule:s,source:src}=input
+      if(!await queries.hasTimeZone(s.timeZone))throw new AssignmentError('VALIDATION_ERROR')
+      if(src.kind==='BUILT_IN'){
+        if(!await queries.hasAccessiblePublishedVersion(owner,src.versionId))throw new AssignmentError('NOT_FOUND')
+      }else if(!externalHttpsUrl(src.url))throw new AssignmentError('VALIDATION_ERROR')
+      const row=await queries.insert(randomUUID(),owner,cardId,card,input)
+      if(!row)throw new Error('Inserted assignment is unavailable')
+      return {created:true,assignment:psychDto(row)}
+    },
+    async listPsych(owner:string,cardId:string,page:AssignmentPage){
+      await requireOwnedLinkedCard(owner,cardId)
+      const result=await queries.listOwned(owner,cardId,page)
+      return {...result,items:result.items.map(psychDto)}
+    },
+    async listClient(token:unknown,expected:string|undefined,membershipId:string,page:AssignmentPage){
+      const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
+      const result=await queries.listMembership(cardId,membershipId,clientId,page)
+      return {...result,items:result.items.map(clientDto)}
+    },
+    async getClient(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string){
+      const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
+      const row=await queries.findMembershipAssignment(cardId,membershipId,clientId,assignmentId)
+      if(!row)throw new AssignmentError('NOT_FOUND')
+      // Repository provides authoritative DB civil-date status; use case owns content access policy.
+      if(row.availability==='NOT_YET_OPEN')throw new AssignmentError('ASSIGNMENT_NOT_OPEN')
+      if(row.kind==='EXTERNAL'){
+        const url=row.externalUrl===null?null:externalHttpsUrl(row.externalUrl)
+        if(!url)throw new AssignmentError('NOT_FOUND')
+        return {...clientDto(row),content:{kind:'EXTERNAL' as const,title:row.externalTitle!,url}}
+      }
+      const version=row.versionId===null?undefined:await queries.findPublishedContent(row.versionId)
+      const parsed=draftContentSchema.safeParse(version)
+      const content=parsed.success?publicationContent(parsed.data):null
+      // A malformed privileged SQL import must never leak extra question keys.
+      if(!content)throw new AssignmentError('NOT_FOUND')
+      return {...clientDto(row),content:{kind:'BUILT_IN' as const,title:content.title,instructions:content.instructions,questions:content.questions}}
+    },
+  }
+}
+export type AssignmentService=ReturnType<typeof assignmentService>
+export function withAssignmentTransaction<T>(pool:Pool,work:(service:AssignmentService)=>Promise<T>):Promise<T>{
+  return runAssignmentTransaction(pool,db=>work(assignmentService(db)))
+}

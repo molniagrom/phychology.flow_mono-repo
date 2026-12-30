@@ -7,9 +7,9 @@ import {AuthError} from '../auth/auth.errors.js'
 import {requireSameOrigin} from '../auth/request-origin.js'
 import {COOKIE_NAME} from '../client-identity/client-identity.repository.js'
 import {assignmentId,assignmentCreate,assignmentPage} from './assignment.schemas.js'
-import {AssignmentError,withAssignmentTransaction,type AssignmentRepository} from './assignment.repository.js'
+import {AssignmentError,withAssignmentTransaction,type AssignmentService} from './assignment.service.js'
 
-export type AssignmentTransactionRunner=<T>(work:(repo:AssignmentRepository)=>Promise<T>)=>Promise<T>
+export type AssignmentTransactionRunner=<T>(work:(service:AssignmentService)=>Promise<T>)=>Promise<T>
 const actual:AssignmentTransactionRunner=work=>withAssignmentTransaction(pool,work)
 const noStore:RequestHandler=(_req,res,next)=>{res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');next()}
 const invalid=()=>new AuthError(422,'VALIDATION_ERROR','Проверьте данные запроса')
@@ -36,7 +36,7 @@ const expectedPsych:RequestHandler=(req,res,next)=>{
   next()
 }
 function expectedClient(value:unknown){const r=assignmentId.safeParse(value);return r.success?r.data:undefined}
-async function operation<T>(run:AssignmentTransactionRunner,work:(repo:AssignmentRepository)=>Promise<T>):Promise<T>{
+async function operation<T>(run:AssignmentTransactionRunner,work:(service:AssignmentService)=>Promise<T>):Promise<T>{
   try{return await run(work)}catch(error){
     if(!(error instanceof AssignmentError))throw error
     switch(error.code){
@@ -57,12 +57,12 @@ export function createPsychAssignmentRouter(run:AssignmentTransactionRunner=actu
     handler:(_req,res)=>{res.status(429).json({error:{code:'RATE_LIMITED',message:'Слишком много запросов. Попробуйте позже'}})}}))
   router.get<{cardId:string}>('/',async(req,res)=>{
     const id=parse(assignmentId,req.params.cardId),page=pageQuery(req.originalUrl)
-    res.json(await operation(run,repo=>repo.listPsych(owner(res),id,page)))
+    res.json(await operation(run,service=>service.listPsych(owner(res),id,page)))
   })
   router.post<{cardId:string}>('/',requireJson,express.json({limit:'16kb'}),async(req,res)=>{
     requireNoQuery(req.originalUrl)
     const id=parse(assignmentId,req.params.cardId),input=parse(assignmentCreate,req.body)
-    const result=await operation(run,repo=>repo.create(owner(res),id,input))
+    const result=await operation(run,service=>service.create(owner(res),id,input))
     res.status(result.created?201:200).json({assignment:result.assignment})
   })
   return router
@@ -72,12 +72,12 @@ export function createClientAssignmentRouter(run:AssignmentTransactionRunner=act
   router.use(noStore,requireSameOrigin,cookieParser())
   router.get<{membershipId:string}>('/',async(req,res)=>{
     const membershipId=parse(assignmentId,req.params.membershipId),page=pageQuery(req.originalUrl)
-    res.json(await operation(run,repo=>repo.listClient(req.cookies?.[COOKIE_NAME],expectedClient(req.get('X-Expected-Client-Id')),membershipId,page)))
+    res.json(await operation(run,service=>service.listClient(req.cookies?.[COOKIE_NAME],expectedClient(req.get('X-Expected-Client-Id')),membershipId,page)))
   })
   router.get<{membershipId:string;assignmentId:string}>('/:assignmentId',async(req,res)=>{
     requireNoQuery(req.originalUrl)
     const membershipId=parse(assignmentId,req.params.membershipId),id=parse(assignmentId,req.params.assignmentId)
-    const assignment=await operation(run,repo=>repo.getClient(req.cookies?.[COOKIE_NAME],expectedClient(req.get('X-Expected-Client-Id')),membershipId,id))
+    const assignment=await operation(run,service=>service.getClient(req.cookies?.[COOKIE_NAME],expectedClient(req.get('X-Expected-Client-Id')),membershipId,id))
     res.json({assignment})
   })
   return router

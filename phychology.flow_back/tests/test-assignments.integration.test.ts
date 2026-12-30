@@ -11,7 +11,7 @@ import {protocolRepository,type ProtocolActor} from '../src/modules/protocols/pr
 import {testTemplateRepository,type TestTemplateActor} from '../src/modules/test-templates/test-template.repository.js'
 import {clientCardRepository} from '../src/modules/client-cards/client-card.repository.js'
 import {clientIdentityRepository} from '../src/modules/client-identity/client-identity.repository.js'
-import {assignmentRepository} from '../src/modules/test-assignments/assignment.repository.js'
+import {assignmentService} from '../src/modules/test-assignments/assignment.service.js'
 import {assignmentCreate,type AssignmentInput} from '../src/modules/test-assignments/assignment.schemas.js'
 import type {AssignmentTransactionRunner} from '../src/modules/test-assignments/assignment.routes.js'
 import {addCalendarDays} from '../src/modules/therapy-domain/series-schedule.js'
@@ -53,7 +53,7 @@ async function linkedCard(actor:ProtocolActor,protocolVersionId:string,stageId:s
 }
 const runner:AssignmentTransactionRunner=async work=>{
   await db.query('SAVEPOINT assignment_http')
-  try{const result=await work(assignmentRepository(db));await db.query('RELEASE SAVEPOINT assignment_http');return result}
+  try{const result=await work(assignmentService(db));await db.query('RELEASE SAVEPOINT assignment_http');return result}
   catch(e){await db.query('ROLLBACK TO SAVEPOINT assignment_http');await db.query('RELEASE SAVEPOINT assignment_http');throw e}
 }
 before(async()=>{
@@ -166,7 +166,7 @@ test('malformed privileged JSON cannot leak keys; DB immutability and differing 
   const badId=randomUUID()
   await db.query("INSERT INTO test_template_versions(id,template_id,version_number,title,questions) VALUES($1,$2,99,'Synthetic corrupted import',$3::jsonb)",[badId,ownVersion.templateId,JSON.stringify([{id:randomUUID(),type:'TEXT',required:false,prompt:'Synthetic',score:42}])])
   // Use repository directly to keep per-actor HTTP limiter tests independent.
-  const repo=assignmentRepository(db)
+  const repo=assignmentService(db)
   const invalid=await repo.create(owner.id,linked.cardId,built(badId))
   await denied(await req(clientPath()+'/'+invalid.assignment.id,undefined,client()),404,'NOT_FOUND')
   await db.query('SAVEPOINT immutable_assignment')
@@ -207,8 +207,8 @@ test('real concurrent request replay serializes on linked card without duplicate
     await a.query('BEGIN ISOLATION LEVEL READ COMMITTED');await b.query('BEGIN ISOLATION LEVEL READ COMMITTED')
     await b.query("SET LOCAL lock_timeout='5s'")
     const input=external()
-    const first=await assignmentRepository(a).create(actor,card,input);assert.equal(first.created,true)
-    const next=assignmentRepository(b).create(actor,card,input);pending=next;void next.catch(()=>undefined)
+    const first=await assignmentService(a).create(actor,card,input);assert.equal(first.created,true)
+    const next=assignmentService(b).create(actor,card,input);pending=next;void next.catch(()=>undefined)
     let blocked=false
     for(let i=0;i<60;i++){
       await a.query('SELECT pg_stat_clear_snapshot()')
@@ -222,7 +222,7 @@ test('real concurrent request replay serializes on linked card without duplicate
     await b.query('COMMIT')
     assert.equal((await a.query('SELECT count(*)::int n FROM client_test_assignments')).rows[0].n,1)
     await b.query('BEGIN')
-    await assert.rejects(assignmentRepository(b).create(actor,card,{...input,schedule:{...input.schedule,earlyOpeningDays:1}}),{message:'ASSIGNMENT_CONFLICT'})
+    await assert.rejects(assignmentService(b).create(actor,card,{...input,schedule:{...input.schedule,earlyOpeningDays:1}}),{message:'ASSIGNMENT_CONFLICT'})
     await b.query('ROLLBACK')
   }finally{
     await a.query('ROLLBACK');if(pending)await pending.catch(()=>undefined);await b.query('ROLLBACK')

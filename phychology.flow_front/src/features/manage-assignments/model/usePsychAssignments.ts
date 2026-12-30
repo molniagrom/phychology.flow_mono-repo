@@ -1,0 +1,125 @@
+import {useEffect,useLayoutEffect,useRef,useState} from 'react'
+import {useQuery,useQueryClient} from '@tanstack/react-query'
+import {ApiError} from '@/shared/api/http'
+import {SESSION_KEY,PSYCHOLOGIST_LOGOUT_KEY,type SessionUser} from '@/entities/session'
+import {assignmentInputSchema,assignmentsKey,assignmentsOptions,createAssignment,type AssignmentInput} from '@/entities/assignment'
+import {getPublishedTemplates,getExternalLinks} from '@/entities/test-template'
+
+const isBoundary=(e:unknown)=>e instanceof ApiError&&(e.status===401||e.status===403||e.code==='SESSION_CHANGED')
+export type Outcome='uncertain'|'invalid'|'missing'|'conflict'|'failed'
+function issue(error:unknown):Outcome{
+ if(!(error instanceof ApiError)||error.status>=500)return 'uncertain'
+ if(error.code==='ASSIGNMENT_CONFLICT')return 'conflict'
+ if(error.status===404)return 'missing'
+ if(error.status===422||error.status===400)return 'invalid'
+ return 'failed'
+}
+
+export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{actorId:string;cardId:string;verified:boolean;accessBoundary:()=>void}){
+ const client=useQueryClient()
+ const [page,setPage]=useState(1),[editor,setEditor]=useState(false),[busy,setBusy]=useState(false)
+ const [documentReady,setDocumentReady]=useState(true)
+ const [previousVerified,setPreviousVerified]=useState(verified)
+ const [notice,setNotice]=useState(false),[outcome,setOutcome]=useState<Outcome|null>(null),[attempt,setAttempt]=useState<AssignmentInput|null>(null),[checked,setChecked]=useState(false)
+ const [kind,setKind]=useState<''|'BUILT_IN'|'EXTERNAL'>(''),[sourcePage,setSourcePage]=useState(1),[versionId,setVersionId]=useState(''),[visibility,setVisibility]=useState<''|'FULL'|'AFTER_REVIEW'>('')
+ const [title,setTitle]=useState(''),[url,setUrl]=useState(''),[sourceNote,setSourceNote]=useState('')
+ const [firstDate,setFirstDate]=useState(''),[zone,setZone]=useState(''),[early,setEarly]=useState('0')
+ const [requestId,setRequestId]=useState(()=>crypto.randomUUID())
+ const mounted=useRef(false),live=useRef(false),lock=useRef(false),handled=useRef(false),generation=useRef(0),write=useRef<AbortController|null>(null),documentEpoch=useRef(0)
+ const query=useQuery({...assignmentsOptions(actorId,cardId,page),enabled:verified&&documentReady})
+ const sources=useQuery({
+  queryKey:[...assignmentsKey(actorId,cardId),'source',kind,sourcePage],
+  queryFn:async({signal})=>kind==='BUILT_IN'?{kind:'BUILT_IN' as const,...await getPublishedTemplates({role:'PSYCHOLOGIST',id:actorId},sourcePage,signal)}:{kind:'EXTERNAL' as const,...await getExternalLinks({role:'PSYCHOLOGIST',id:actorId},sourcePage,signal)},
+  enabled:verified&&documentReady&&editor&&!!kind,gcTime:0,staleTime:0,retry:false,refetchOnWindowFocus:false,networkMode:'always',
+ })
+ if(previousVerified!==verified){setPreviousVerified(verified);if(!verified){setChecked(false);if(busy){setBusy(false);setOutcome('uncertain')}}}
+ const boundary=isBoundary(query.error)||isBoundary(sources.error)
+ const ready=verified&&documentReady&&!boundary&&query.isSuccess&&!query.isFetching
+ const catalog=verified&&documentReady&&!boundary&&sources.isSuccess&&!sources.isFetching?sources.data:undefined
+ const data=ready?query.data:undefined
+ useLayoutEffect(()=>{live.current=ready;return()=>{live.current=false}},[ready])
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;write.current?.abort();write.current=null}},[])
+ // A departing/hidden document or session verification retires in-flight callbacks.
+ // Keep an ambiguous immutable payload only in this same actor/card component.
+ useLayoutEffect(()=>{
+  if(verified&&documentReady)return
+  live.current=false;generation.current++
+  if(write.current){write.current.abort();write.current=null;lock.current=false}
+ },[verified,documentReady])
+ useEffect(()=>{
+  function hide(){
+   documentEpoch.current++;live.current=false;setDocumentReady(false);generation.current++;setChecked(false)
+   if(write.current){write.current.abort();write.current=null;lock.current=false;setBusy(false);setOutcome('uncertain');setChecked(false)}
+  }
+  async function verify(){
+   hide()
+   const epoch=documentEpoch.current
+   await client.invalidateQueries({queryKey:SESSION_KEY}).catch(()=>{})
+   if(mounted.current&&documentEpoch.current===epoch&&client.getQueryState(SESSION_KEY)?.status==='success'&&client.getQueryState(SESSION_KEY)?.fetchStatus==='idle'&&client.getQueryData<SessionUser|null>(SESSION_KEY)?.id===actorId)setDocumentReady(true)
+  }
+  const visibility=()=>{if(document.visibilityState==='hidden')hide();else void verify()}
+  const focus=()=>void verify()
+  const show=(event:PageTransitionEvent)=>{if(event.persisted)void verify()}
+  window.addEventListener('focus',focus);document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',hide);window.addEventListener('pageshow',show)
+  return()=>{window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show)}
+ },[actorId,client])
+ useEffect(()=>{
+  if(boundary&&!handled.current){handled.current=true;accessBoundary()}
+  if(!boundary)handled.current=false
+ },[boundary,accessBoundary])
+ function canAct(){return mounted.current&&live.current&&client.getQueryState(SESSION_KEY)?.fetchStatus==='idle'&&client.getQueryData<SessionUser|null>(SESSION_KEY)?.id===actorId&&client.isMutating({mutationKey:PSYCHOLOGIST_LOGOUT_KEY,exact:true})===0}
+ function reset(){
+  setKind('');setSourcePage(1);setVersionId('');setVisibility('');setTitle('');setUrl('');setSourceNote('');setFirstDate('');setZone('');setEarly('0');setRequestId(crypto.randomUUID());setAttempt(null);setOutcome(null);setChecked(false)
+ }
+ function openEditor(){reset();setNotice(false);setEditor(true)}
+ function cancelEditor(){reset();setEditor(false)}
+ const uncertain=outcome==='uncertain'
+ const fieldsDisabled=busy||uncertain||!ready
+ async function submit(){
+  if(lock.current||!canAct()||uncertain&&(!checked||!attempt))return
+  if(!uncertain&&kind==='BUILT_IN'&&(!catalog||catalog.kind!=='BUILT_IN'||!catalog.items.some(x=>x.versionId===versionId))){setOutcome('invalid');return}
+  const candidate=uncertain&&attempt?attempt:{clientRequestId:requestId,schedule:{mode:'single',firstDate,timeZone:zone,earlyOpeningDays:early===''?-1:Number(early),total:1},source:kind==='BUILT_IN'?{kind,versionId,resultVisibility:visibility}:kind==='EXTERNAL'?{kind,title,url,sourceNote}:null}
+  const parsed=assignmentInputSchema.safeParse(candidate)
+  if(!parsed.success){setOutcome('invalid');return}
+  const input=parsed.data
+  setAttempt(input);lock.current=true;setBusy(true);setChecked(false);setNotice(false);setOutcome(null)
+  const controller=new AbortController(),token=++generation.current;write.current=controller
+  const current=()=>mounted.current&&!controller.signal.aborted&&generation.current===token
+  try{
+   await createAssignment(actorId,cardId,input,controller.signal)
+   if(!current())return
+   if(!canAct()){setOutcome('uncertain');return}
+   reset();setEditor(false);setNotice(true);setPage(1);void client.invalidateQueries({queryKey:assignmentsKey(actorId,cardId)});return true
+  }catch(error){
+   if(!current())return
+   if(isBoundary(error)){accessBoundary();return}
+   const result=issue(error)
+   if(uncertain&&attempt){setOutcome('uncertain');setNotice(false);setChecked(false);return}
+   setOutcome(result)
+   // Reuse the key exclusively for ambiguous same-payload replay. Known validation/missing/conflict allow a new deliberate request.
+   if(result!=='uncertain'){setAttempt(null);setRequestId(crypto.randomUUID())}
+   if(result==='conflict'||result==='missing')void client.invalidateQueries({queryKey:assignmentsKey(actorId,cardId)})
+  }finally{if(write.current===controller){write.current=null;lock.current=false;if(current())setBusy(false)}}
+ }
+ async function check(){
+  if(lock.current||busy||!verified)return
+  lock.current=true;setChecked(false)
+  const token=generation.current,documentToken=documentEpoch.current
+  try{const result=await query.refetch();if(mounted.current&&generation.current===token&&documentEpoch.current===documentToken&&document.visibilityState==="visible"&&result.isSuccess&&!isBoundary(result.error)&&client.getQueryState(SESSION_KEY)?.fetchStatus==="idle"&&client.getQueryData<SessionUser|null>(SESSION_KEY)?.id===actorId&&client.isMutating({mutationKey:PSYCHOLOGIST_LOGOUT_KEY,exact:true})===0)setChecked(true)}finally{lock.current=false}
+ }
+ const detected=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone}catch{return 'UTC'}})()
+ const availableZones=[...new Set(['UTC',detected,'Europe/Chisinau','Europe/Bucharest','Europe/Warsaw','Europe/Berlin','Europe/London','America/New_York','Asia/Almaty'])]
+ function changeKind(value:string){setKind(value==='BUILT_IN'||value==='EXTERNAL'?value:'');setVersionId('');setVisibility('');setSourcePage(1)}
+ function changeVisibility(value:string){setVisibility(value==='FULL'?'FULL':value==='AFTER_REVIEW'?'AFTER_REVIEW':'')}
+ function fillSavedLink(id:string){if(catalog?.kind==='EXTERNAL'){const item=catalog.items.find(x=>x.id===id);if(item){setTitle(item.title);setUrl(item.url);setSourceNote(item.sourceNote)}}}
+ function changeSourcePage(value:number){setSourcePage(value);setVersionId('')}
+ return {
+  visible:verified&&documentReady&&!boundary,ready,data,catalog,page,setPage,sourcePage,
+  editor,busy,notice,outcome,uncertain,hasAttempt:!!attempt,checked,fieldsDisabled,
+  kind,versionId,visibility,title,url,sourceNote,firstDate,zone,early,availableZones,
+  openEditor,cancelEditor,submit,check,changeKind,changeVisibility,fillSavedLink,changeSourcePage,
+  setVersionId,setTitle,setUrl,setSourceNote,setFirstDate,setZone,setEarly,
+  listLoading:query.isFetching,listFailed:query.isError&&!query.isFetching,reloadList:query.refetch,
+  sourceLoading:sources.isFetching,sourceFailed:sources.isError,reloadSources:sources.refetch,
+ }
+}
