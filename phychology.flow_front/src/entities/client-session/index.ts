@@ -32,7 +32,7 @@ async function clientRequest(path:string,{body,headers,signal,omit}:Options={}){
  const response=await fetch('/api/v1/client'+path,{method:body===undefined?'GET':'POST',headers:h,body:body===undefined?undefined:JSON.stringify(body),credentials:omit?'omit':'include',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',signal})
  if(!response.ok){
   let code='HTTP_ERROR'
-  try{const data=await response.json() as {error?:{code?:unknown}};if(typeof data?.error?.code==='string'&&['INVITATION_UNAVAILABLE','INVALID_CREDENTIALS','SESSION_CHANGED','CREDENTIALS_CHANGED'].includes(data.error.code))code=data.error.code}catch{/* never retain response body */}
+  try{const data=await response.json() as {error?:{code?:unknown}};if(typeof data?.error?.code==='string'&&['INVITATION_UNAVAILABLE','INVALID_CREDENTIALS','SESSION_CHANGED','CREDENTIALS_CHANGED','ASSIGNMENT_NOT_OPEN'].includes(data.error.code))code=data.error.code}catch{/* never retain response body */}
   throw new ApiError(response.status,code)
  }
  if(response.status===204)return undefined
@@ -68,4 +68,10 @@ export async function recoverClient(input:z.input<typeof recoverInput>,signal?:A
 }
 export async function rotateRecovery(actorId:string,input:z.input<typeof rotateInput>,signal?:AbortSignal){
  return decode(recoveryEnvelope,await clientRequest('/auth/recovery/rotate',{headers:actorHeaders(actorId),body:rotateInput.parse(input),signal}))
+}
+
+/** Client-owned assignment reads use the same fixed-origin authenticated transport. */
+export function clientPrivateRead(actorId:string,path:string,signal?:AbortSignal){
+ if(!/^\/memberships\/[0-9a-f-]+\/assignments(?:\/[0-9a-f-]+|\?page=\d+&limit=\d+)$/.test(path))throw new ProtocolError()
+ return clientRequest(path,{headers:actorHeaders(actorId),signal})
 }

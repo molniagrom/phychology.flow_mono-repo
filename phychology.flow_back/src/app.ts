@@ -17,7 +17,9 @@ import { createClientCardRouter, createInvitationPreviewRouter, type CardTransac
 
 import { createClientIdentityRouter, type ClientIdentityTransactionRunner } from './modules/client-identity/client-identity.routes.js'
 
-export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner, runClientIdentityTransaction?: ClientIdentityTransactionRunner) {
+import { createPsychAssignmentRouter,createClientAssignmentRouter,type AssignmentTransactionRunner } from './modules/test-assignments/assignment.routes.js'
+
+export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner, runClientIdentityTransaction?: ClientIdentityTransactionRunner, runAssignmentTransaction?: AssignmentTransactionRunner) {
   const app = express()
   app.disable('x-powered-by')
   app.use((_req, res, next) => {
@@ -89,6 +91,8 @@ export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, ru
   app.post('/api/v1/admin/auth/login', adminLoginLimiter, requireJson, express.json({ limit: '16kb' }))
   app.use('/api/v1/admin', cookieParser(), adminRouter)
   app.use('/api/v1/psychologist/protocols', createProtocolRouter(runProtocolTransaction))
+  app.use('/api/v1/psychologist/client-cards/:cardId/assignments',createPsychAssignmentRouter(runAssignmentTransaction))
+  app.use('/api/v1/client/memberships/:membershipId/assignments',createClientAssignmentRouter(runAssignmentTransaction))
   app.use('/api/v1/psychologist/client-cards', createClientCardRouter(runCardTransaction))
   app.use('/api/v1/client-invitations', createInvitationPreviewRouter(runCardTransaction))
   app.use('/api/v1/client', createClientIdentityRouter(runClientIdentityTransaction))

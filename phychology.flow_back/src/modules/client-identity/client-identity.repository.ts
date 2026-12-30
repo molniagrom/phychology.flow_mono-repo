@@ -153,6 +153,11 @@ export function clientIdentityRepository(db:PoolClient){
     await revokeAll(a.id)
   }
   return {
+    async authorizeAssignmentAccess(token:unknown,expected:string|undefined){
+      const current=await actor(token,expected,true)
+      if('failure' in current)return current
+      return expected===undefined?fail('SESSION_CHANGED'):{id:current.account.id}
+    },
     async prepare(token:string,code:string){
       const pair=(await preflight(token,code))?await recoveryPair():null
       const i=await validCode(token,code);if('failure' in i)return i

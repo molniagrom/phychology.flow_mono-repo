@@ -5,6 +5,8 @@ import {clientLoginInput,getClientSession,loginClient,logoutClient,recoverClient
 import type {Language} from '@/shared/i18n'
 import {clientOnboardingCopy,type ClientCopy} from './copy'
 import {ClientPanel,RecoveryOnce} from './components'
+import {ClientAssignments} from '@/features/manage-assignments/ClientAssignments'
+import {assignmentsCopy} from '@/features/manage-assignments/copy'
 import {errorMessage,uncertain} from './errors'
 import {usePrivateAction} from './usePrivateAction'
 import './clientOnboarding.css'
@@ -79,6 +81,8 @@ type SessionState={kind:'checking'}|{kind:'error'}|{kind:'guest'}|{kind:'ready';
 export function ClientAccountPage({language}:{language:Language}){
  const copy=clientOnboardingCopy[language],navigate=useNavigate(),action=usePrivateAction()
  const [state,setState]=useState<SessionState>({kind:'checking'}),[epoch,setEpoch]=useState(0)
+ const [membership,setMembership]=useState<string|null>(null)
+ const membershipHeading=useRef<HTMLHeadingElement>(null)
  const [rotate,setRotate]=useState(false),[password,setPassword]=useState(''),[error,setError]=useState('')
  const [issued,setIssued]=useState<string|null>(null),[unknown,setUnknown]=useState(false)
  const requestRef=useRef<AbortController|null>(null),phase=useRef<'idle'|'logout'|'rotate'|'once'>('idle'),current=useRef<ClientSession|null>(null)
@@ -87,16 +91,16 @@ export function ClientAccountPage({language}:{language:Language}){
    if(phase.current!=='idle')return
    requestRef.current?.abort()
    const controller=new AbortController();requestRef.current=controller
-   current.current=null;setState({kind:'checking'});setRotate(false);setPassword('')
+   current.current=null;setState({kind:'checking'});setMembership(null);setRotate(false);setPassword('')
    void getClientSession(controller.signal).then(session=>{
     if(controller.signal.aborted||phase.current!=='idle')return
     current.current=session;setState(session?{kind:'ready',session}:{kind:'guest'})
    }).catch(()=>{if(!controller.signal.aborted&&phase.current==='idle')setState({kind:'error'})})
   }
   check()
-  const visible=()=>{if(document.visibilityState==='visible')check();else if(phase.current==='idle'){requestRef.current?.abort();current.current=null;setState({kind:'checking'});setRotate(false);setPassword('')}}
+  const visible=()=>{if(document.visibilityState==='visible')check();else if(phase.current==='idle'){requestRef.current?.abort();current.current=null;setState({kind:'checking'});setMembership(null);setRotate(false);setPassword('')}}
   window.addEventListener('focus',check);document.addEventListener('visibilitychange',visible)
-  const pagehide=()=>{requestRef.current?.abort();current.current=null;setState({kind:'checking'});setRotate(false);setPassword('');setIssued(null);if(phase.current==='rotate'||phase.current==='once'){setUnknown(true);phase.current='once'}else phase.current='idle'}
+  const pagehide=()=>{requestRef.current?.abort();current.current=null;setState({kind:'checking'});setMembership(null);setRotate(false);setPassword('');setIssued(null);if(phase.current==='rotate'||phase.current==='once'){setUnknown(true);phase.current='once'}else phase.current='idle'}
   window.addEventListener('pagehide',pagehide)
   window.addEventListener('pageshow',check)
   return()=>{requestRef.current?.abort();current.current=null;window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',visible);window.removeEventListener('pagehide',pagehide);window.removeEventListener('pageshow',check)}
@@ -113,8 +117,8 @@ export function ClientAccountPage({language}:{language:Language}){
   // Earlier pagehide handler retires account state; this still cancels the action via usePrivateAction.
   return()=>{window.removeEventListener('focus',retire);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pageshow',show)}
  },[cancelRotation,copy])
- function start(kind:'logout'|'rotate'){phase.current=kind;requestRef.current?.abort();current.current=null;setState({kind:'checking'});setRotate(false);setPassword('');setError('')}
- function refresh(){phase.current='idle';setEpoch(n=>n+1)}
+ function start(kind:'logout'|'rotate'){phase.current=kind;requestRef.current?.abort();current.current=null;setState({kind:'checking'});setMembership(null);setRotate(false);setPassword('');setError('')}
+ function refresh(){phase.current='idle';current.current=null;setMembership(null);setState({kind:'checking'});setEpoch(n=>n+1)}
  function logout(){
   const actor=current.current?.client.id
   if(!actor||action.busy||phase.current!=='idle')return
@@ -143,9 +147,9 @@ export function ClientAccountPage({language}:{language:Language}){
     {state.kind==='error'&&<><p role="alert" className="client-onboarding-error">{copy.failed}</p><button className="button button-outline" type="button" disabled={action.busy} onClick={refresh}>{copy.refresh}</button></>}
     {state.kind==='guest'&&<Link className="button button-gold" to={path('/client/login',language)} replace>{copy.signIn}</Link>}
     {session&&<><p className="client-onboarding-status">{copy.loggedAs}: <strong>{session.client.login}</strong></p><p className="client-onboarding-muted">{copy.accountNotice}</p>
-      {session.memberships.length?<><h2>{copy.connected}</h2><ul className="client-onboarding-list">{session.memberships.map(m=><li className="client-onboarding-item" key={m.id}><strong>{m.pseudonym}</strong><time dateTime={m.joinedAt}>{copy.joined}: {new Intl.DateTimeFormat(language,{dateStyle:'medium',timeStyle:'short'}).format(new Date(m.joinedAt))}</time></li>)}</ul></>:<p>{copy.noMemberships}</p>}
+      {session.memberships.length?<><h2 ref={membershipHeading} tabIndex={-1}>{copy.connected}</h2><ul className="client-onboarding-list">{session.memberships.map((m,index)=><li className="client-onboarding-item" key={m.id}><span>{assignmentsCopy[language].connected} #{index+1}</span><strong>{m.pseudonym}</strong><time dateTime={m.joinedAt}>{copy.joined}: {new Intl.DateTimeFormat(language,{dateStyle:'medium',timeStyle:'short'}).format(new Date(m.joinedAt))}</time>{membership===m.id?<ClientAssignments key={session.client.id+":"+m.id} actorId={session.client.id} membershipId={m.id} language={language} close={()=>{setMembership(null);membershipHeading.current?.focus()}} accessBoundary={refresh}/>:<button type="button" className="button button-outline" disabled={!!membership} onClick={()=>{setRotate(false);setPassword('');setMembership(m.id)}}>{assignmentsCopy[language].open}</button>}</li>)}</ul></>:<p>{copy.noMemberships}</p>}
       {rotate?<form className="client-onboarding-form" onSubmit={replaceCode}><h2>{copy.rotate}</h2><p className="client-onboarding-warning">{copy.rotateWarning}</p><PasswordField value={password} change={setPassword} copy={copy} disabled={action.busy}/><div className="client-onboarding-actions"><button className="button button-gold" type="submit">{copy.rotate}</button><button className="button button-outline" type="button" onClick={()=>{setRotate(false);setPassword('')}}>{copy.back}</button></div></form>:
-       <div className="client-onboarding-actions"><button className="button button-outline" type="button" onClick={()=>setRotate(true)}>{copy.rotate}</button><button className="button button-outline" type="button" onClick={logout}>{copy.logout}</button><button className="button button-outline" type="button" onClick={refresh}>{copy.refresh}</button></div>}
+       <div className="client-onboarding-actions"><button className="button button-outline" type="button" onClick={()=>{setMembership(null);setRotate(true)}}>{copy.rotate}</button><button className="button button-outline" type="button" onClick={logout}>{copy.logout}</button><button className="button button-outline" type="button" onClick={refresh}>{copy.refresh}</button></div>}
     </>}
    </>}
  </ClientPanel>

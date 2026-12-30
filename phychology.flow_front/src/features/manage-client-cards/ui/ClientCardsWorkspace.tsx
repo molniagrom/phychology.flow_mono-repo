@@ -11,6 +11,8 @@ import {clearClientCardCache} from '@/entities/client-card/clientCardCache'
 import type {Language} from '@/shared/i18n'
 import {InvitationEditor,type CreateResult} from './InvitationEditor'
 import {InvitationSecret} from './InvitationSecret'
+import {PsychAssignments} from '@/features/manage-assignments/PsychAssignments'
+import {assignmentsCopy} from '@/features/manage-assignments/copy'
 import {clientCardsCopy,type ClientCardsCopy} from '../model/clientCardsCopy'
 import '../clientCards.css'
 
@@ -38,9 +40,9 @@ function explain(copy:ClientCardsCopy,failure:Failure){
 }
 function date(language:Language,value:string){return new Intl.DateTimeFormat(language,{dateStyle:'medium',timeStyle:'short'}).format(new Date(value))}
 type Change={cardId:string;invitationId:string;kind:'revoke'|'reissue'}
-function CardRow({card,copy,language,disabled,confirm,choose,apply,cancel}:{
+function CardRow({card,copy,language,disabled,confirm,choose,apply,cancel,openAssignments}:{
  card:ClientCard;copy:ClientCardsCopy;language:Language;disabled:boolean;confirm:Change|null;
- choose:(change:Change)=>void;apply:(change:Change)=>void;cancel:()=>void
+ choose:(change:Change)=>void;apply:(change:Change)=>void;cancel:()=>void;openAssignments:()=>void
 }){
  const invitation=card.invitation
  const selected=confirm?.cardId===card.id&&confirm.invitationId===invitation.id?confirm:null
@@ -55,6 +57,7 @@ function CardRow({card,copy,language,disabled,confirm,choose,apply,cancel}:{
    {invitation.revokedAt&&<div><dt>{copy.revokedAt}</dt><dd><time dateTime={invitation.revokedAt}>{date(language,invitation.revokedAt)}</time></dd></div>}
   </dl>
   <div className="client-cards-actions">
+   {invitation.status==="CONSUMED"&&<button type="button" className="button button-gold" disabled={disabled||!!confirm} onClick={openAssignments}>{assignmentsCopy[language].open}</button>}
    {invitation.status==='ACTIVE'&&<button type="button" className="button button-outline" disabled={disabled||!!confirm} onClick={()=>choose({cardId:card.id,invitationId:invitation.id,kind:'revoke'})}>{copy.revoke}</button>}
 {invitation.status!=="CONSUMED"&&<button type="button" className="button button-outline" disabled={disabled||!!confirm} onClick={()=>choose({cardId:card.id,invitationId:invitation.id,kind:'reissue'})}>{copy.reissue}</button>}
   </div>
@@ -67,6 +70,7 @@ function CardRow({card,copy,language,disabled,confirm,choose,apply,cancel}:{
 export function ClientCardsWorkspace({actorId,language,verified,retiring}:{actorId:string;language:Language;verified:boolean;retiring:boolean}){
  const copy=clientCardsCopy[language],client=useQueryClient()
  const [page,setPage]=useState(1),[epoch,setEpoch]=useState(0),[editor,setEditor]=useState(false)
+ const [assignmentCard,setAssignmentCard]=useState<{id:string;number:number}|null>(null)
  const [issued,setIssued]=useState<IssuedCard|null>(null),[confirm,setConfirm]=useState<Change|null>(null)
  const [pairBaseline,setPairBaseline]=useState({page:1,updatedAt:0})
  const [lastVerified,setLastVerified]=useState(verified),[pairCheckRequired,setPairCheckRequired]=useState(false)
@@ -81,7 +85,7 @@ export function ClientCardsWorkspace({actorId,language,verified,retiring}:{actor
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
  const recheck=useCallback(async()=>{
   if(checkingRef.current)return
-  checkingRef.current=true;live.current=false;setIssued(null);setPairCheckRequired(false);setConfirm(null);setNotice('');setChecking(true)
+  checkingRef.current=true;live.current=false;setAssignmentCard(null);setIssued(null);setPairCheckRequired(false);setConfirm(null);setNotice('');setChecking(true)
   try{
    await Promise.all([clearClientCardCache(client),clearProtocolCache(client)])
    await client.invalidateQueries({queryKey:SESSION_KEY})
@@ -96,6 +100,8 @@ export function ClientCardsWorkspace({actorId,language,verified,retiring}:{actor
   if(boundary(query.error))void recheck()
  },[query.error,query.isSuccess,query.isFetching,checking,recheck])
  const data=ready?query.data:undefined
+ const currentAssignmentCard=assignmentCard&&data?.items.find(c=>c.id===assignmentCard.id&&c.invitation.status==="CONSUMED")
+ if(assignmentCard&&data&&!currentAssignmentCard)setAssignmentCard(null)
  if(confirm&&data&&!data.items.some(c=>c.id===confirm.cardId&&c.invitation.id===confirm.invitationId&&c.invitation.status!=='CONSUMED'&&(confirm.kind!=='revoke'||c.invitation.status==='ACTIVE'))){setConfirm(null);setFailure('conflict')}
  useLayoutEffect(()=>{if(failure==='conflict'&&!confirm&&!privacyBlocked)heading.current?.focus()},[failure,confirm,privacyBlocked])
  const currentPairCard=issued&&data?.items.find(c=>c.id===issued.card.id)
@@ -183,9 +189,9 @@ export function ClientCardsWorkspace({actorId,language,verified,retiring}:{actor
  }
  const pages=data?Math.min(10000,Math.max(1,Math.ceil(data.total/CLIENT_CARD_LIMIT))):1
  const canCopy=()=>canAct()&&!pairCheckRequired&&pairCurrent&&!!issued&&Date.parse(issued.card.invitation.expiresAt)>Date.now()
- const disabled=!ready||busy||editor||unknownChange
+ const disabled=!ready||busy||editor||unknownChange||!!assignmentCard
  return <div className="client-cards-workspace">
-  <div className="client-cards-heading"><div><h1 ref={heading} tabIndex={-1}>{copy.title}</h1><p className="client-cards-muted">{copy.intro}</p></div><div className="client-cards-actions"><button type="button" className="button button-outline" disabled={busy||privacyBlocked||query.isFetching} onClick={refresh}>{copy.refresh}</button><button type="button" className="button button-gold" disabled={disabled||!!confirm} onClick={openEditor}>{copy.add}</button></div></div>
+  <div className="client-cards-heading"><div><h1 ref={heading} tabIndex={-1}>{copy.title}</h1><p className="client-cards-muted">{copy.intro}</p></div><div className="client-cards-actions"><button type="button" className="button button-outline" disabled={busy||privacyBlocked||query.isFetching||!!assignmentCard} onClick={refresh}>{copy.refresh}</button><button type="button" className="button button-gold" disabled={disabled||!!confirm} onClick={openEditor}>{copy.add}</button></div></div>
   <p className="client-cards-warning">{copy.warning}</p>
   {!privacyBlocked&&notice&&<p role="status" className="client-cards-status">{notice}</p>}
   {!privacyBlocked&&failure&&<p role="alert" className="client-cards-error">{explain(copy,failure)}</p>}
@@ -197,10 +203,11 @@ export function ClientCardsWorkspace({actorId,language,verified,retiring}:{actor
   {ready&&!pairCheckRequired&&issued&&pairCurrent&&<InvitationSecret key={issued.card.invitation.id} issued={issued} copy={copy} ready={ready&&!busy} stillAllowed={canCopy} close={closePair}/>}
   {(query.isPending||query.isFetching||checking||!verified||pairCheckRequired)&&<p role="status" className="client-cards-muted">{copy.loading}</p>}
   {verified&&!checking&&query.isError&&!query.isFetching&&<p role="alert" className="client-cards-error">{boundary(query.error)?copy.authChanged:copy.loadError}{' '}<button type="button" className="button button-outline" onClick={()=>{checkingRef.current=false;void query.refetch()}}>{copy.retry}</button></p>}
-  {data&&<section className="client-cards-panel">
+  {assignmentCard&&<PsychAssignments key={actorId+":"+assignmentCard.id} actorId={actorId} cardId={assignmentCard.id} cardNumber={assignmentCard.number} language={language} verified={ready&&!!currentAssignmentCard&&!retiring} close={()=>{setAssignmentCard(null);heading.current?.focus()}} accessBoundary={()=>void recheck()}/>}
+  {data&&!assignmentCard&&<section className="client-cards-panel">
    <p className="client-cards-meta">{copy.total}: {data.total}</p>
    {data.items.length===0?<p>{copy.empty}</p>:<ul className="client-cards-list">
-    {data.items.map(card=><CardRow key={card.id} card={card} copy={copy} language={language} disabled={disabled} confirm={confirm} choose={chooseChange} apply={change=>void apply(change)} cancel={()=>{setConfirm(null);heading.current?.focus()}}/>)}
+    {data.items.map(card=><CardRow key={card.id} card={card} copy={copy} language={language} disabled={disabled} confirm={confirm} openAssignments={()=>{discardPair();setFailure(null);setNotice('');setAssignmentCard({id:card.id,number:card.number})}} choose={chooseChange} apply={change=>void apply(change)} cancel={()=>{setConfirm(null);heading.current?.focus()}}/>)}
    </ul>}
    <div className="client-cards-pagination" role="group" aria-label={copy.page}>
     <button type="button" className="button button-outline" disabled={page===1||busy||!!confirm||editor} onClick={()=>changePage(Math.max(1,page-1))}>{copy.previous}</button>

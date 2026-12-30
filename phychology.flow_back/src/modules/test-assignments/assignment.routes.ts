@@ -1,0 +1,84 @@
+import cookieParser from 'cookie-parser'
+import express,{Router,type RequestHandler,type Response} from 'express'
+import {rateLimit} from 'express-rate-limit'
+import {pool} from '../../db/pool.js'
+import {requirePsychologist} from '../auth/auth.controller.js'
+import {AuthError} from '../auth/auth.errors.js'
+import {requireSameOrigin} from '../auth/request-origin.js'
+import {COOKIE_NAME} from '../client-identity/client-identity.repository.js'
+import {assignmentId,assignmentCreate,assignmentPage} from './assignment.schemas.js'
+import {AssignmentError,withAssignmentTransaction,type AssignmentRepository} from './assignment.repository.js'
+
+export type AssignmentTransactionRunner=<T>(work:(repo:AssignmentRepository)=>Promise<T>)=>Promise<T>
+const actual:AssignmentTransactionRunner=work=>withAssignmentTransaction(pool,work)
+const noStore:RequestHandler=(_req,res,next)=>{res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');next()}
+const invalid=()=>new AuthError(422,'VALIDATION_ERROR','Проверьте данные запроса')
+const requireJson:RequestHandler=(req,_res,next)=>{if(!req.is('application/json')){next(new AuthError(415,'UNSUPPORTED_MEDIA_TYPE','Ожидается application/json'));return}next()}
+function parse<T>(schema:{safeParse(value:unknown):{success:true;data:T}|{success:false}},value:unknown):T{
+  const r=schema.safeParse(value);if(!r.success)throw invalid();return r.data
+}
+function pageQuery(url:string){
+  const at=url.indexOf('?'),values:Record<string,number>={page:1,limit:20},seen=new Set<string>()
+  for(const [key,value] of new URLSearchParams(at<0?'':url.slice(at+1))){
+    if(!['page','limit'].includes(key)||seen.has(key)||!(/^[1-9][0-9]*$/).test(value))throw invalid()
+    seen.add(key);values[key]=Number(value)
+  }
+  return parse(assignmentPage,values)
+}
+function requireNoQuery(url:string){if(url.includes('?'))throw invalid()}
+function owner(res:Response){
+  if(res.locals.user?.role!=='PSYCHOLOGIST')throw new AuthError(401,'UNAUTHENTICATED','Необходимо войти')
+  return res.locals.user.id
+}
+const expectedPsych:RequestHandler=(req,res,next)=>{
+  const expected=assignmentId.safeParse(req.get('X-Expected-Psychologist-Id'))
+  if(!expected.success||expected.data!==owner(res)){next(new AuthError(409,'SESSION_CHANGED','Сессия изменилась. Обновите страницу'));return}
+  next()
+}
+function expectedClient(value:unknown){const r=assignmentId.safeParse(value);return r.success?r.data:undefined}
+async function operation<T>(run:AssignmentTransactionRunner,work:(repo:AssignmentRepository)=>Promise<T>):Promise<T>{
+  try{return await run(work)}catch(error){
+    if(!(error instanceof AssignmentError))throw error
+    switch(error.code){
+      case 'NOT_FOUND':throw new AuthError(404,'NOT_FOUND','Назначение недоступно')
+      case 'VALIDATION_ERROR':throw invalid()
+      case 'UNAUTHENTICATED':throw new AuthError(401,'UNAUTHENTICATED','Необходимо войти')
+      case 'SESSION_CHANGED':throw new AuthError(409,'SESSION_CHANGED','Сессия изменилась. Обновите страницу')
+      case 'ASSIGNMENT_CONFLICT':throw new AuthError(409,'ASSIGNMENT_CONFLICT','Запрос назначения уже использован с другими данными')
+      case 'ASSIGNMENT_NOT_OPEN':throw new AuthError(409,'ASSIGNMENT_NOT_OPEN','Назначение ещё недоступно')
+    }
+  }
+}
+export function createPsychAssignmentRouter(run:AssignmentTransactionRunner=actual){
+  const router=Router({mergeParams:true})
+  router.use(noStore,requireSameOrigin,cookieParser(),requirePsychologist,expectedPsych)
+  router.use(rateLimit({windowMs:60000,limit:20,standardHeaders:true,legacyHeaders:false,
+    skip:req=>['GET','HEAD','OPTIONS'].includes(req.method),keyGenerator:(_req,res)=>'PSYCHOLOGIST:'+owner(res),
+    handler:(_req,res)=>{res.status(429).json({error:{code:'RATE_LIMITED',message:'Слишком много запросов. Попробуйте позже'}})}}))
+  router.get<{cardId:string}>('/',async(req,res)=>{
+    const id=parse(assignmentId,req.params.cardId),page=pageQuery(req.originalUrl)
+    res.json(await operation(run,repo=>repo.listPsych(owner(res),id,page)))
+  })
+  router.post<{cardId:string}>('/',requireJson,express.json({limit:'16kb'}),async(req,res)=>{
+    requireNoQuery(req.originalUrl)
+    const id=parse(assignmentId,req.params.cardId),input=parse(assignmentCreate,req.body)
+    const result=await operation(run,repo=>repo.create(owner(res),id,input))
+    res.status(result.created?201:200).json({assignment:result.assignment})
+  })
+  return router
+}
+export function createClientAssignmentRouter(run:AssignmentTransactionRunner=actual){
+  const router=Router({mergeParams:true})
+  router.use(noStore,requireSameOrigin,cookieParser())
+  router.get<{membershipId:string}>('/',async(req,res)=>{
+    const membershipId=parse(assignmentId,req.params.membershipId),page=pageQuery(req.originalUrl)
+    res.json(await operation(run,repo=>repo.listClient(req.cookies?.[COOKIE_NAME],expectedClient(req.get('X-Expected-Client-Id')),membershipId,page)))
+  })
+  router.get<{membershipId:string;assignmentId:string}>('/:assignmentId',async(req,res)=>{
+    requireNoQuery(req.originalUrl)
+    const membershipId=parse(assignmentId,req.params.membershipId),id=parse(assignmentId,req.params.assignmentId)
+    const assignment=await operation(run,repo=>repo.getClient(req.cookies?.[COOKIE_NAME],expectedClient(req.get('X-Expected-Client-Id')),membershipId,id))
+    res.json({assignment})
+  })
+  return router
+}
