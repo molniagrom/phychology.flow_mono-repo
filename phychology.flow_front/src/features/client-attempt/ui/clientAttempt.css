@@ -1,0 +1,276 @@
+.client-attempt {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  color: var(--ink);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.client-attempt [hidden] {
+  display: none !important;
+}
+
+.client-attempt :is(.client-attempt-heading, .client-attempt-question-heading) {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  min-inline-size: 0;
+}
+
+.client-attempt :is(.client-attempt-heading, .client-attempt-question-heading) > * {
+  min-inline-size: 0;
+}
+
+.client-attempt .client-attempt-question-heading {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.client-attempt .client-attempt-progress {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: max(var(--label), .875rem);
+  line-height: 1.5;
+}
+
+.client-attempt .client-attempt-progress progress,
+.client-attempt > progress {
+  display: block;
+  width: 100%;
+  min-inline-size: 0;
+  height: var(--space-3);
+  border: 0;
+  accent-color: var(--accent-ink);
+}
+
+.client-attempt .client-attempt-form {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.client-attempt :is(.client-attempt-question, .client-attempt-review) {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-4);
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+
+.client-attempt fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+
+.client-attempt fieldset legend {
+  max-inline-size: 100%;
+  padding-inline: var(--space-1);
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.client-attempt .client-attempt-field {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.client-attempt :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  display: block;
+  width: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: max(1rem, 1em);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.client-attempt textarea {
+  min-block-size: 7rem;
+  resize: vertical;
+}
+
+.client-attempt :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.client-attempt input:is([type="radio"], [type="checkbox"]) {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  min-inline-size: 1.25rem;
+  min-block-size: 1.25rem;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent-ink);
+  flex: none;
+}
+
+.client-attempt .client-attempt-choice {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.client-attempt .client-attempt-choice > label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+.client-attempt .client-attempt-choice > label:has(input:checked) {
+  background: var(--wash);
+  border-color: var(--accent-ink);
+}
+
+.client-attempt :is(.client-attempt-actions, .client-attempt-navigation) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.client-attempt .client-attempt-navigation {
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--line);
+}
+
+.client-attempt :is(button, .button) {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: max(var(--label), .875rem);
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: normal;
+  text-align: center;
+}
+
+.client-attempt .button.button-gold,
+.client-attempt button.button-gold {
+  border-color: transparent;
+  background: var(--gold);
+  color: var(--navy);
+}
+
+.client-attempt .button.button-outline {
+  border-color: var(--edge);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.client-attempt :is(button, .button):disabled {
+  opacity: .7;
+  cursor: not-allowed;
+}
+
+.client-attempt .client-attempt-review :is(ol, ul, dl) {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
+.client-attempt .client-attempt-review dd {
+  margin: 0;
+  min-inline-size: 0;
+  white-space: pre-wrap;
+}
+
+.client-attempt :is(.client-attempt-meta, .client-attempt-muted) {
+  color: var(--muted);
+  font-size: max(var(--label), .875rem);
+  line-height: 1.5;
+}
+
+.client-attempt :is(.client-attempt-status, .client-attempt-error, .client-attempt-warning, .client-attempt-confirm) {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-inline-start: 3px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  font-size: max(var(--label), .875rem);
+  line-height: 1.5;
+}
+
+.client-attempt :is(.client-attempt-error, .client-attempt-status[role="alert"]) {
+  border-inline-start-color: var(--error);
+  color: var(--error);
+}
+
+.client-attempt :is(.client-attempt-warning, .client-attempt-confirm) {
+  border-inline-start: 4px solid var(--accent-ink);
+}
+
+.client-attempt .client-attempt-confirm {
+  background: var(--raised);
+}
+
+.client-attempt :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .client-attempt button:enabled:hover {
+    background: var(--wash);
+  }
+
+  .client-attempt button.button-gold:enabled:hover {
+    background: color-mix(in srgb, var(--gold) 80%, var(--ivory));
+  }
+
+  .client-attempt .client-attempt-choice > label:has(input:enabled):hover {
+    background: var(--wash);
+  }
+}
+
+@media (max-width: 520px) {
+  .client-attempt :is(.client-attempt-question, .client-attempt-review) {
+    padding: var(--space-3);
+  }
+}

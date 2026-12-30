@@ -19,7 +19,9 @@ import { createClientIdentityRouter, type ClientIdentityTransactionRunner } from
 
 import { createPsychAssignmentRouter,createClientAssignmentRouter,type AssignmentTransactionRunner } from './modules/test-assignments/assignment.routes.js'
 
-export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner, runClientIdentityTransaction?: ClientIdentityTransactionRunner, runAssignmentTransaction?: AssignmentTransactionRunner) {
+import {createClientAttemptRouter,createPsychAttemptRouter,type AttemptTransactionRunner} from './modules/test-attempts/attempt.routes.js'
+
+export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner, runClientIdentityTransaction?: ClientIdentityTransactionRunner, runAssignmentTransaction?: AssignmentTransactionRunner, runAttemptTransaction?: AttemptTransactionRunner) {
   const app = express()
   app.disable('x-powered-by')
   app.use((_req, res, next) => {
@@ -91,6 +93,8 @@ export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, ru
   app.post('/api/v1/admin/auth/login', adminLoginLimiter, requireJson, express.json({ limit: '16kb' }))
   app.use('/api/v1/admin', cookieParser(), adminRouter)
   app.use('/api/v1/psychologist/protocols', createProtocolRouter(runProtocolTransaction))
+  app.use('/api/v1/psychologist/client-cards/:cardId/assignments/:assignmentId/attempt',createPsychAttemptRouter(runAttemptTransaction))
+  app.use('/api/v1/client/memberships/:membershipId/assignments/:assignmentId/attempt',createClientAttemptRouter(runAttemptTransaction))
   app.use('/api/v1/psychologist/client-cards/:cardId/assignments',createPsychAssignmentRouter(runAssignmentTransaction))
   app.use('/api/v1/client/memberships/:membershipId/assignments',createClientAssignmentRouter(runAssignmentTransaction))
   app.use('/api/v1/psychologist/client-cards', createClientCardRouter(runCardTransaction))

@@ -23,17 +23,25 @@ export const recoverInput=z.strictObject({login:loginSchema,recoveryCode:recover
 export const rotateInput=z.strictObject({password:passwordSchema,expectedCredentialVersion:z.int().positive().max(2147483647)})
 const tokenHeaders=(token:string)=>({'X-Invitation-Token':z.string().regex(INVITE_TOKEN).parse(token)})
 const actorHeaders=(actorId:string)=>({'X-Expected-Client-Id':uuid.parse(actorId)})
-type Options={body?:unknown;headers?:Record<string,string>;signal?:AbortSignal;omit?:boolean}
+type Options={body?:unknown;headers?:Record<string,string>;signal?:AbortSignal;omit?:boolean;method?:'PATCH'}
 // The client endpoints belong to this SPA's origin. No redirect, query secrets, external base URL,
 // retry, persistent storage, or secret-bearing query/mutation cache.
-async function clientRequest(path:string,{body,headers,signal,omit}:Options={}){
+async function clientRequest(path:string,{body,headers,signal,omit,method}:Options={}){
  const h=new Headers(headers);h.set('Accept','application/json')
  if(body!==undefined)h.set('Content-Type','application/json')
- const response=await fetch('/api/v1/client'+path,{method:body===undefined?'GET':'POST',headers:h,body:body===undefined?undefined:JSON.stringify(body),credentials:omit?'omit':'include',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',signal})
+ const response=await fetch('/api/v1/client'+path,{method:method??(body===undefined?'GET':'POST'),headers:h,body:body===undefined?undefined:JSON.stringify(body),credentials:omit?'omit':'include',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',signal})
  if(!response.ok){
   let code='HTTP_ERROR'
-  try{const data=await response.json() as {error?:{code?:unknown}};if(typeof data?.error?.code==='string'&&['INVITATION_UNAVAILABLE','INVALID_CREDENTIALS','SESSION_CHANGED','CREDENTIALS_CHANGED','ASSIGNMENT_NOT_OPEN'].includes(data.error.code))code=data.error.code}catch{/* never retain response body */}
-  throw new ApiError(response.status,code)
+  const fields:Record<string,string>={}
+  try{
+   const data=await response.json() as {error?:{code?:unknown;fields?:unknown}}
+   if(typeof data?.error?.code==='string'&&['INVITATION_UNAVAILABLE','INVALID_CREDENTIALS','SESSION_CHANGED','CREDENTIALS_CHANGED','ASSIGNMENT_NOT_OPEN','ATTEMPT_CONFLICT','ATTEMPT_INCOMPLETE'].includes(data.error.code))code=data.error.code
+   if(code==='ATTEMPT_INCOMPLETE'&&data.error?.fields&&typeof data.error.fields==='object'&&!Array.isArray(data.error.fields)){
+    const entries=Object.entries(data.error.fields)
+    if(entries.length<=60&&entries.every(([key,value])=>uuid.safeParse(key).success&&value==='REQUIRED'))for(const [key] of entries)fields[key]='REQUIRED'
+   }
+  }catch{/* never retain response body */}
+  throw new ApiError(response.status,code,fields)
  }
  if(response.status===204)return undefined
  try{return await response.json() as unknown}catch{throw new ProtocolError()}
@@ -74,4 +82,13 @@ export async function rotateRecovery(actorId:string,input:z.input<typeof rotateI
 export function clientPrivateRead(actorId:string,path:string,signal?:AbortSignal){
  if(!/^\/memberships\/[0-9a-f-]+\/assignments(?:\/[0-9a-f-]+|\?page=\d+&limit=\d+)$/.test(path))throw new ProtocolError()
  return clientRequest(path,{headers:actorHeaders(actorId),signal})
+}
+/** The only client attempt transport: exact owned ids and methods, no arbitrary URL or persisted body. */
+export function clientAttemptTransport(actorId:string,membershipId:string,assignmentId:string,operation:'read'|'start'|'save'|'submit',body?:unknown,signal?:AbortSignal){
+ const path='/memberships/'+uuid.parse(membershipId)+'/assignments/'+uuid.parse(assignmentId)+'/attempt'
+ const headers=actorHeaders(actorId)
+ if(operation==='read')return clientRequest(path,{headers,signal})
+ if(operation==='start')return clientRequest(path,{headers,signal,body:{}})
+ if(operation==='save')return clientRequest(path,{headers,signal,body,method:'PATCH'})
+ return clientRequest(path+'/submit',{headers,signal,body})
 }

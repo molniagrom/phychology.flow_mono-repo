@@ -1,7 +1,7 @@
 const ru={
  title:'Назначения',open:'Открыть назначения',close:'Закрыть назначения',back:'Назад',newAssignment:'Назначить тест',
- intro:'Ручное назначение одного прохождения. Серии, автоматические назначения, ответы и результаты пока не реализованы.',
- clientIntro:'Здесь показаны назначения только этой карточки. Пока доступен просмотр, без отправки ответов или результатов.',
+ intro:'Ручное назначение одного прохождения. Встроенную форму клиент может заполнить и отправить; серии, автоматизация, баллы и результаты пока не реализованы.',
+ clientIntro:'Здесь назначения только этой карточки. Встроенные формы можно заполнить и отправить, внешние ссылки только открыть. Баллы и результаты пока не показываются.',
  warning:'Техническая демонстрация. Не используйте реальные клиентские данные.',
  loading:'Загрузка…',empty:'Назначений пока нет.',error:'Не удалось загрузить назначения.',retry:'Повторить загрузку',refresh:'Обновить список',
  auth:'Сессия изменилась. Проверяем доступ.',invalid:'Проверьте выбранный источник и расписание.',missing:'Карточка, источник или назначение недоступны. Обновите список.',
@@ -24,8 +24,8 @@ const ru={
 }
 const en:typeof ru={
  title:'Assignments',open:'Open assignments',close:'Close assignments',back:'Back',newAssignment:'Assign a test',
- intro:'Manually assign one occurrence. Series, automatic assignments, answers and results are not implemented yet.',
- clientIntro:'Only assignments for this card are shown. Viewing is available; answer or result submission is not implemented.',
+ intro:'Manually assign one occurrence. Clients can fill in and submit built-in forms; series, automation, scores and results are not implemented yet.',
+ clientIntro:'Only assignments for this card are shown. Built-in forms can be filled and submitted; external links can only be opened. Scores and results are not shown yet.',
  warning:'Technical demonstration. Do not use real client data.',
  loading:'Loading…',empty:'No assignments yet.',error:'Could not load assignments.',retry:'Retry loading',refresh:'Refresh list',
  auth:'Session changed. Checking access.',invalid:'Check the source and schedule.',missing:'The card, source or assignment is unavailable. Refresh the list.',

@@ -5,6 +5,8 @@ import type {Language} from '@/shared/i18n'
 import {assignmentsCopy,type AssignmentsCopy} from './copy'
 import {Availability,Pagination,ScheduleMeta} from './components'
 import {usePsychAssignments,type Outcome} from './model/usePsychAssignments'
+import {PsychSubmittedAttempt} from '@/features/client-attempt'
+import {attemptCopy} from '@/features/client-attempt/copy'
 import './assignments.css'
 
 function message(copy:AssignmentsCopy,outcome:Outcome){return outcome==='uncertain'?copy.uncertain:outcome==='invalid'?copy.invalid:outcome==='missing'?copy.missing:outcome==='conflict'?copy.conflict:copy.error}
@@ -14,7 +16,7 @@ export function PsychAssignments({actorId,cardId,cardNumber,language,verified,cl
  const {
   visible,ready,data,catalog,page,setPage,sourcePage,editor,busy,notice,outcome,uncertain,hasAttempt,checked,fieldsDisabled,
   kind,versionId,visibility,title,url,sourceNote,firstDate,zone,early,availableZones,
-  openEditor,cancelEditor:cancel,submit:save,check,changeKind,changeVisibility,fillSavedLink,changeSourcePage,
+  openEditor,cancelEditor:cancel,submit:save,check,submittedSelection,openSubmitted,closeSubmitted,changeKind,changeVisibility,fillSavedLink,changeSourcePage,
   setVersionId,setTitle,setUrl,setSourceNote,setFirstDate,setZone,setEarly,
   listLoading,listFailed,reloadList,sourceLoading,sourceFailed,reloadSources,
  }=usePsychAssignments({actorId,cardId,verified,accessBoundary})
@@ -22,7 +24,7 @@ export function PsychAssignments({actorId,cardId,cardNumber,language,verified,cl
  function cancelEditor(){cancel();heading.current?.focus()}
  async function submit(e:FormEvent){e.preventDefault();if(await save())heading.current?.focus()}
  return <section className="assignments-workspace">
-  <div className="assignments-heading"><h2 ref={heading} tabIndex={-1}>{visible?copy.assignmentFor+' №'+cardNumber:copy.title}</h2><div className="assignments-actions"><button className="button button-outline" type="button" disabled={busy||uncertain} onClick={close}>{copy.close}</button>{data&&<button className="button button-gold" type="button" disabled={busy||editor} onClick={openEditor}>{copy.newAssignment}</button>}</div></div>
+  <div className="assignments-heading"><h2 ref={heading} tabIndex={-1}>{visible?copy.assignmentFor+' №'+cardNumber:copy.title}</h2><div className="assignments-actions"><button className="button button-outline" type="button" disabled={busy||uncertain} onClick={close}>{copy.close}</button>{data&&<button className="button button-gold" type="button" disabled={busy||editor||!!submittedSelection} onClick={openEditor}>{copy.newAssignment}</button>}</div></div>
   <p className="assignments-muted">{copy.intro}</p>
   {!visible?<p role="status" className="assignments-status">{copy.loading}</p>:<>
    {notice&&data&&<p role="status" className="assignments-status">{copy.created}</p>}
@@ -57,9 +59,9 @@ export function PsychAssignments({actorId,cardId,cardNumber,language,verified,cl
     <div className="assignments-panel">{!data.items.length?<p>{copy.empty}</p>:<ul className="assignments-list">{data.items.map(item=><li className="assignments-item" key={item.id}>
      <div className="assignments-heading"><h3>{item.source.title}</h3><Availability schedule={item.schedule} copy={copy}/></div><p className="assignments-muted">{item.source.kind==='BUILT_IN'?copy.builtIn+' · '+copy.version+' '+item.source.versionNumber:copy.external}</p>
      <ScheduleMeta schedule={item.schedule} copy={copy}/>
-     {item.source.kind==='BUILT_IN'?<p>{copy.visibility}: {item.source.resultVisibility==='FULL'?copy.full:copy.afterReview}</p>:<p className="assignments-muted">{item.source.url}{item.source.sourceNote&&' · '+item.source.sourceNote}</p>}
+     {item.source.kind==='BUILT_IN'?<><p>{copy.visibility}: {item.source.resultVisibility==='FULL'?copy.full:copy.afterReview}</p>{submittedSelection===item.id?<PsychSubmittedAttempt key={actorId+':'+cardId+':'+item.id} actorId={actorId} cardId={cardId} assignmentId={item.id} language={language} close={()=>{closeSubmitted();heading.current?.focus()}} accessBoundary={accessBoundary}/>:<button className='button button-outline' type='button' disabled={busy||editor||!!submittedSelection} onClick={()=>openSubmitted(item.id)}>{attemptCopy[language].psychOpen}</button>}</>:<p className="assignments-muted">{item.source.url}{item.source.sourceNote&&' · '+item.source.sourceNote}</p>}
     </li>)}</ul>}
-     <Pagination page={page} total={data.total} limit={ASSIGNMENT_LIMIT} copy={copy} disabled={busy||editor} change={setPage}/>
+     <Pagination page={page} total={data.total} limit={ASSIGNMENT_LIMIT} copy={copy} disabled={busy||editor||!!submittedSelection} change={setPage}/>
      <button className="button button-outline" type="button" disabled={busy} onClick={()=>void reloadList()}>{copy.refresh}</button>
     </div>
    </>}

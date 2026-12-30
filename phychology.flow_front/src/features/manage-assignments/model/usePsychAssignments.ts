@@ -19,6 +19,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  const client=useQueryClient()
  const [page,setPage]=useState(1),[editor,setEditor]=useState(false),[busy,setBusy]=useState(false)
  const [documentReady,setDocumentReady]=useState(true)
+ const [submittedSelection,setSubmittedSelection]=useState<string|null>(null)
  const [previousVerified,setPreviousVerified]=useState(verified)
  const [notice,setNotice]=useState(false),[outcome,setOutcome]=useState<Outcome|null>(null),[attempt,setAttempt]=useState<AssignmentInput|null>(null),[checked,setChecked]=useState(false)
  const [kind,setKind]=useState<''|'BUILT_IN'|'EXTERNAL'>(''),[sourcePage,setSourcePage]=useState(1),[versionId,setVersionId]=useState(''),[visibility,setVisibility]=useState<''|'FULL'|'AFTER_REVIEW'>('')
@@ -32,11 +33,12 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
   queryFn:async({signal})=>kind==='BUILT_IN'?{kind:'BUILT_IN' as const,...await getPublishedTemplates({role:'PSYCHOLOGIST',id:actorId},sourcePage,signal)}:{kind:'EXTERNAL' as const,...await getExternalLinks({role:'PSYCHOLOGIST',id:actorId},sourcePage,signal)},
   enabled:verified&&documentReady&&editor&&!!kind,gcTime:0,staleTime:0,retry:false,refetchOnWindowFocus:false,networkMode:'always',
  })
- if(previousVerified!==verified){setPreviousVerified(verified);if(!verified){setChecked(false);if(busy){setBusy(false);setOutcome('uncertain')}}}
+ if(previousVerified!==verified){setPreviousVerified(verified);if(!verified){setSubmittedSelection(null);setChecked(false);if(busy){setBusy(false);setOutcome('uncertain')}}}
  const boundary=isBoundary(query.error)||isBoundary(sources.error)
  const ready=verified&&documentReady&&!boundary&&query.isSuccess&&!query.isFetching
  const catalog=verified&&documentReady&&!boundary&&sources.isSuccess&&!sources.isFetching?sources.data:undefined
  const data=ready?query.data:undefined
+ if(submittedSelection&&data&&!data.items.some(item=>item.id===submittedSelection&&item.source.kind==='BUILT_IN'))setSubmittedSelection(null)
  useLayoutEffect(()=>{live.current=ready;return()=>{live.current=false}},[ready])
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;write.current?.abort();write.current=null}},[])
  // A departing/hidden document or session verification retires in-flight callbacks.
@@ -48,7 +50,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  },[verified,documentReady])
  useEffect(()=>{
   function hide(){
-   documentEpoch.current++;live.current=false;setDocumentReady(false);generation.current++;setChecked(false)
+   documentEpoch.current++;live.current=false;setDocumentReady(false);setSubmittedSelection(null);generation.current++;setChecked(false)
    if(write.current){write.current.abort();write.current=null;lock.current=false;setBusy(false);setOutcome('uncertain');setChecked(false)}
   }
   async function verify(){
@@ -71,7 +73,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  function reset(){
   setKind('');setSourcePage(1);setVersionId('');setVisibility('');setTitle('');setUrl('');setSourceNote('');setFirstDate('');setZone('');setEarly('0');setRequestId(crypto.randomUUID());setAttempt(null);setOutcome(null);setChecked(false)
  }
- function openEditor(){reset();setNotice(false);setEditor(true)}
+ function openEditor(){setSubmittedSelection(null);reset();setNotice(false);setEditor(true)}
  function cancelEditor(){reset();setEditor(false)}
  const uncertain=outcome==='uncertain'
  const fieldsDisabled=busy||uncertain||!ready
@@ -112,12 +114,14 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  function changeKind(value:string){setKind(value==='BUILT_IN'||value==='EXTERNAL'?value:'');setVersionId('');setVisibility('');setSourcePage(1)}
  function changeVisibility(value:string){setVisibility(value==='FULL'?'FULL':value==='AFTER_REVIEW'?'AFTER_REVIEW':'')}
  function fillSavedLink(id:string){if(catalog?.kind==='EXTERNAL'){const item=catalog.items.find(x=>x.id===id);if(item){setTitle(item.title);setUrl(item.url);setSourceNote(item.sourceNote)}}}
+ function openSubmitted(id:string){if(canAct()&&data?.items.some(item=>item.id===id&&item.source.kind==='BUILT_IN')&&!busy&&!editor)setSubmittedSelection(id)}
+ function closeSubmitted(){setSubmittedSelection(null)}
  function changeSourcePage(value:number){setSourcePage(value);setVersionId('')}
  return {
   visible:verified&&documentReady&&!boundary,ready,data,catalog,page,setPage,sourcePage,
   editor,busy,notice,outcome,uncertain,hasAttempt:!!attempt,checked,fieldsDisabled,
   kind,versionId,visibility,title,url,sourceNote,firstDate,zone,early,availableZones,
-  openEditor,cancelEditor,submit,check,changeKind,changeVisibility,fillSavedLink,changeSourcePage,
+  openEditor,cancelEditor,submit,check,submittedSelection,openSubmitted,closeSubmitted,changeKind,changeVisibility,fillSavedLink,changeSourcePage,
   setVersionId,setTitle,setUrl,setSourceNote,setFirstDate,setZone,setEarly,
   listLoading:query.isFetching,listFailed:query.isError&&!query.isFetching,reloadList:query.refetch,
   sourceLoading:sources.isFetching,sourceFailed:sources.isError,reloadSources:sources.refetch,

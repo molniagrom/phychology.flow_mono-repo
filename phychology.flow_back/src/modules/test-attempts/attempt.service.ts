@@ -1,0 +1,143 @@
+import {randomUUID} from 'node:crypto'
+import type {Pool,PoolClient} from 'pg'
+import {clientIdentityRepository} from '../client-identity/client-identity.repository.js'
+import {draftContentSchema,publicationContent,type Question} from '../test-templates/test-template.schemas.js'
+import {answersSchema,type Answer,type AttemptSave} from './attempt.schemas.js'
+import {attemptQueries,runAttemptTransaction,type AssignmentAttemptContext,type AttemptRow} from './attempt.repository.js'
+
+type ErrorCode='NOT_FOUND'|'UNAUTHENTICATED'|'SESSION_CHANGED'|'ASSIGNMENT_NOT_OPEN'|'VALIDATION_ERROR'|'ATTEMPT_CONFLICT'|'ATTEMPT_INCOMPLETE'
+export class AttemptError extends Error{
+  constructor(public readonly code:ErrorCode,public readonly fields?:Record<string,string>){super(code)}
+}
+function canonicalAnswers(answers:unknown,questions:Question[]):Answer[]|null{
+  const parsed=answersSchema.safeParse(answers)
+  if(!parsed.success)return null
+  const byId=new Map(parsed.data.map(answer=>[answer.questionId,answer]))
+  const canonical:Answer[]=[]
+  for(const question of questions){
+    const answer=byId.get(question.id)
+    if(!answer)continue
+    if(answer.type!==question.type)return null
+    if(answer.type==='SINGLE_CHOICE'&&question.type==='SINGLE_CHOICE'&&answer.value>=question.options.length)return null
+    if(answer.type==='NUMBER'&&question.type==='NUMBER'&&
+      ((question.min!==null&&answer.value<question.min)||(question.max!==null&&answer.value>question.max)))return null
+    canonical.push(answer);byId.delete(question.id)
+  }
+  return byId.size===0?canonical:null
+}
+function missingRequired(answers:Answer[],questions:Question[]):Record<string,string>{
+  const ids=new Set(answers.map(answer=>answer.questionId))
+  return Object.fromEntries(questions.filter(question=>question.required&&!ids.has(question.id)).map(question=>[question.id,'REQUIRED']))
+}
+function stableAnswers(row:AttemptRow,questions:Question[]){
+  const answers=canonicalAnswers(row.answers,questions)
+  if(!answers||row.position<0||row.position>=questions.length)throw new AttemptError('NOT_FOUND')
+  return answers
+}
+function clientDto(row:AttemptRow,questions:Question[]){
+  return {id:row.id,assignmentId:row.assignmentId,status:row.status,revision:row.revision,position:row.position,
+    startedAt:row.startedAt.toISOString(),updatedAt:row.updatedAt.toISOString(),submittedAt:row.submittedAt?.toISOString()??null,
+    answers:row.status==='DRAFT'?stableAnswers(row,questions):[]}
+}
+function psychDto(row:AttemptRow,content:{title:string;instructions:string;questions:Question[]}){
+  if(row.status!=='SUBMITTED'||!row.submittedAt)throw new AttemptError('NOT_FOUND')
+  const answers=stableAnswers(row,content.questions)
+  if(Object.keys(missingRequired(answers,content.questions)).length)throw new AttemptError('NOT_FOUND')
+  return {id:row.id,assignmentId:row.assignmentId,status:'SUBMITTED' as const,revision:row.revision,
+    startedAt:row.startedAt.toISOString(),updatedAt:row.updatedAt.toISOString(),submittedAt:row.submittedAt.toISOString(),
+    answers,content:{title:content.title,instructions:content.instructions,questions:content.questions}}
+}
+function sameSnapshot(row:AttemptRow,position:number,answers:Answer[],questions:Question[]){
+  return row.position===position&&JSON.stringify(stableAnswers(row,questions))===JSON.stringify(answers)
+}
+export function attemptService(db:PoolClient){
+  const queries=attemptQueries(db),identity=clientIdentityRepository(db)
+  function requireBuiltIn(context:AssignmentAttemptContext|undefined){
+    if(!context||context.kind!=='BUILT_IN'||!context.versionId)throw new AttemptError('NOT_FOUND')
+    return context
+  }
+  async function contentOf(context:AssignmentAttemptContext){
+    if(!context.versionId)throw new AttemptError('NOT_FOUND')
+    const raw=await queries.findPublishedVersion(context.versionId)
+    const parsed=draftContentSchema.safeParse(raw)
+    const content=parsed.success?publicationContent(parsed.data):null
+    if(!content)throw new AttemptError('NOT_FOUND')
+    return content
+  }
+  async function clientContext(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,lock:boolean){
+    // Lock/revalidate real account first, then exact assignment, then attempt.
+    const authenticated=await identity.authorizeAssignmentAccess(token,expected)
+    if('failure' in authenticated)throw new AttemptError(authenticated.failure==='UNAUTHENTICATED'?'UNAUTHENTICATED':'SESSION_CHANGED')
+    const context=requireBuiltIn(await queries.findClientAssignment(authenticated.id,membershipId,assignmentId,lock))
+    if(!context.isOpen)throw new AttemptError('ASSIGNMENT_NOT_OPEN')
+    return {context,content:await contentOf(context)}
+  }
+  async function existing(context:AssignmentAttemptContext,lock:boolean){
+    const row=await queries.findAttempt(context.assignmentId,context.membershipId,lock)
+    if(row&&row.versionId!==context.versionId)throw new AttemptError('NOT_FOUND')
+    return row
+  }
+  return {
+    async get(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string){
+      const {context,content}=await clientContext(token,expected,membershipId,assignmentId,false)
+      const row=await existing(context,false)
+      return {attempt:row?clientDto(row,content.questions):null}
+    },
+    async start(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string){
+      const {context,content}=await clientContext(token,expected,membershipId,assignmentId,true)
+      const row=await existing(context,true)
+      if(row)return {created:false,attempt:clientDto(row,content.questions)}
+      const inserted=await queries.insert(randomUUID(),context)
+      if(!inserted)throw new Error('Attempt insert unavailable')
+      return {created:true,attempt:clientDto(inserted,content.questions)}
+    },
+    async save(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,input:AttemptSave){
+      const {context,content}=await clientContext(token,expected,membershipId,assignmentId,true)
+      const row=await existing(context,true)
+      if(!row)throw new AttemptError('NOT_FOUND')
+      if(row.status!=='DRAFT')throw new AttemptError('ATTEMPT_CONFLICT')
+      const answers=canonicalAnswers(input.answers,content.questions)
+      if(!answers||input.position>=content.questions.length||input.position<0)throw new AttemptError('VALIDATION_ERROR')
+      const same=sameSnapshot(row,input.position,answers,content.questions)
+      if(input.expectedRevision!==row.revision){
+        // Immediate lost-response replay only; never overwrite an intervening different draft.
+        if(input.expectedRevision===row.revision-1&&same)return {attempt:clientDto(row,content.questions)}
+        throw new AttemptError('ATTEMPT_CONFLICT')
+      }
+      if(same)return {attempt:clientDto(row,content.questions)}
+      if(row.revision>=2147483647)throw new AttemptError('ATTEMPT_CONFLICT')
+      const updated=await queries.save(row,input.expectedRevision,input.position,answers)
+      if(!updated)throw new AttemptError('ATTEMPT_CONFLICT')
+      return {attempt:clientDto(updated,content.questions)}
+    },
+    async submit(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,expectedRevision:number){
+      const {context,content}=await clientContext(token,expected,membershipId,assignmentId,true)
+      const row=await existing(context,true)
+      if(!row)throw new AttemptError('NOT_FOUND')
+      if(row.status==='SUBMITTED'){
+        if(expectedRevision===row.revision-1)return {attempt:clientDto(row,content.questions)}
+        throw new AttemptError('ATTEMPT_CONFLICT')
+      }
+      if(expectedRevision!==row.revision||row.revision>=2147483647)throw new AttemptError('ATTEMPT_CONFLICT')
+      const answers=stableAnswers(row,content.questions)
+      const missing=missingRequired(answers,content.questions)
+      if(Object.keys(missing).length)throw new AttemptError('ATTEMPT_INCOMPLETE',missing)
+      const submitted=await queries.submit(row,expectedRevision)
+      if(!submitted)throw new AttemptError('ATTEMPT_CONFLICT')
+      return {attempt:clientDto(submitted,content.questions)}
+    },
+    async getPsych(owner:string,cardId:string,assignmentId:string){
+      const context=requireBuiltIn(await queries.findPsychAssignment(owner,cardId,assignmentId))
+      // No draft lookup, even status/revision/timestamps must remain invisible.
+      const submitted=await queries.findSubmitted(assignmentId,context.membershipId,owner,cardId)
+      if(!submitted)return {attempt:null}
+      if(submitted.versionId!==context.versionId)throw new AttemptError('NOT_FOUND')
+      const content=await contentOf(context)
+      return {attempt:psychDto(submitted,content)}
+    },
+  }
+}
+export type AttemptService=ReturnType<typeof attemptService>
+export function withAttemptTransaction<T>(pool:Pool,work:(service:AttemptService)=>Promise<T>):Promise<T>{
+  return runAttemptTransaction(pool,db=>work(attemptService(db)))
+}

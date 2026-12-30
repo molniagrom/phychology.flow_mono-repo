@@ -24,13 +24,16 @@ export const clientSchema=z.strictObject({...base,source:z.discriminatedUnion('k
 const text=(n:number)=>z.string().max(n).refine(s=>!s.includes('\u0000'))
 const questionBase={id:uuid,prompt:text(500).refine(s=>s.trim().length>0),required:z.boolean()}
 const bound=z.int().min(-1000000).max(1000000).nullable()
-const questionSchema=z.discriminatedUnion('type',[
+export const assignmentQuestionSchema=z.discriminatedUnion('type',[
  z.strictObject({...questionBase,type:z.literal('TEXT')}),
  z.strictObject({...questionBase,type:z.literal('SINGLE_CHOICE'),options:z.array(text(200).refine(s=>s.trim().length>0)).min(2).max(20).refine(a=>new Set(a.map(s=>s.trim())).size===a.length)}),
  z.strictObject({...questionBase,type:z.literal('NUMBER'),min:bound,max:bound}).refine(q=>q.min===null||q.max===null||q.min<=q.max),
 ])
+export const builtInAssignmentContentSchema=z.strictObject({kind:z.literal('BUILT_IN'),title,instructions:text(2000),questions:z.array(assignmentQuestionSchema).min(1).max(60).refine(q=>new Set(q.map(x=>x.id)).size===q.length)})
+export type AssignmentQuestion=z.infer<typeof assignmentQuestionSchema>
+export type BuiltInAssignmentContent=z.infer<typeof builtInAssignmentContentSchema>
 const contentSchema=z.discriminatedUnion('kind',[
- z.strictObject({kind:z.literal('BUILT_IN'),title,instructions:text(2000),questions:z.array(questionSchema).min(1).max(60).refine(q=>new Set(q.map(x=>x.id)).size===q.length)}),
+ builtInAssignmentContentSchema,
  z.strictObject({kind:z.literal('EXTERNAL'),title,url:externalInputSchema.shape.url}),
 ])
 export const clientDetailSchema=clientSchema.extend({content:contentSchema}).refine(a=>a.source.kind===a.content.kind&&a.source.title===a.content.title&&a.schedule.availability!=='NOT_YET_OPEN')
