@@ -1,0 +1,20 @@
+import {z} from 'zod'
+const id=z.uuid()
+const title=z.string().min(1).max(200).refine(s=>s===s.trim()&&!s.includes('\u0000'))
+const pseudonym=z.string().min(1).max(60).refine(s=>s===s.trim()&&!/[\p{Cc}\p{Cf}]/u.test(s))
+const count=z.int().nonnegative()
+const client=z.strictObject({cardId:id,number:z.int().positive(),pseudonym,protocolTitle:title,stageTitle:title})
+const assignment=z.strictObject({assignmentId:id,cardId:id,pseudonym,title,kind:z.enum(['BUILT_IN','EXTERNAL']),mode:z.enum(['single','calendar','afterCompletion']),availability:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE','PAUSED','COMPLETED','ENDED_WITH_MISSES']),completed:z.int().min(0).max(60).nullable(),total:z.int().min(1).max(60),nextPlannedDate:z.iso.date().nullable(),linkOnly:z.boolean()}).refine(a=>{
+ if(a.mode==='single'?a.total!==1:a.total<2)return false
+ if(a.kind==='EXTERNAL'&&a.mode!=='single')return false
+ if(a.linkOnly)return a.kind==='EXTERNAL'&&a.completed===null&&a.nextPlannedDate!==null&&a.availability!=='COMPLETED'&&a.availability!=='ENDED_WITH_MISSES'&&a.availability!=='PAUSED'
+ if(a.completed===null||a.completed>a.total)return false
+ if(a.availability==='COMPLETED')return a.completed===a.total&&a.nextPlannedDate===null
+ if(a.availability==='ENDED_WITH_MISSES')return a.mode==='calendar'&&a.completed<a.total&&a.nextPlannedDate===null
+ return a.completed<a.total&&a.nextPlannedDate!==null&&(a.availability!=='PAUSED'||a.mode==='calendar')
+})
+export const psychologistHomeSchema=z.strictObject({
+ metrics:z.strictObject({linkedClients:count,assignments:count,completedPassages:count,activeInvitations:count}),
+ clients:z.array(client).max(4),recentAssignments:z.array(assignment).max(4),
+}).refine(d=>d.clients.length<=d.metrics.linkedClients&&d.recentAssignments.length<=d.metrics.assignments&&d.metrics.completedPassages<=d.metrics.assignments*60&&new Set(d.clients.map(c=>c.cardId)).size===d.clients.length&&new Set(d.recentAssignments.map(a=>a.assignmentId)).size===d.recentAssignments.length)
+export type PsychologistHome=z.infer<typeof psychologistHomeSchema>

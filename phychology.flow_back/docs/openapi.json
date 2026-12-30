@@ -16016,6 +16016,124 @@
           }
         }
       }
+    },
+    "/api/v1/psychologist/dashboard": {
+      "get": {
+        "tags": [
+          "Test Result History"
+        ],
+        "operationId": "readPsychologistDashboard",
+        "summary": "Read real psychologist home overview",
+        "description": "Exact active psychologist session and expected actor. SQL single statement counts across owned linked cards and latest active invitations, recent client and assignment previews limited to four each, created_at DESC then ID DESC. Domain occurrence state enriches bounded preview; no mock sessions, scores, URL, tokens, notes or raw answers. No query, local 60 reads/min per actor. Empty arrays/zero are actual success only.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped real dashboard overview",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PsychDashboard"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "409": {
+            "description": "Stale actor identity",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -23545,6 +23663,183 @@
                 }
               }
             }
+          }
+        }
+      },
+      "PsychDashboardMetrics": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "linkedClients",
+          "assignments",
+          "completedPassages",
+          "activeInvitations"
+        ],
+        "properties": {
+          "linkedClients": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Owned cards with consumed nonrevoked linked membership."
+          },
+          "assignments": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "All assignments across owned linked cards, not only active."
+          },
+          "completedPassages": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Actual submitted built-in attempts plus terminal assigned external results; excludes drafts, historical/import, misses/cancellations."
+          },
+          "activeInvitations": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Latest invitation on each unlinked owned card, unconsumed, unrevoked, expires later than DB statement time, fewer than 5 failed code attempts."
+          }
+        }
+      },
+      "PsychDashboardClient": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cardId",
+          "number",
+          "pseudonym",
+          "protocolTitle",
+          "stageTitle"
+        ],
+        "properties": {
+          "cardId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pseudonym": {
+            "type": "string"
+          },
+          "protocolTitle": {
+            "type": "string"
+          },
+          "stageTitle": {
+            "type": "string"
+          }
+        }
+      },
+      "PsychDashboardAssignment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assignmentId",
+          "cardId",
+          "pseudonym",
+          "title",
+          "kind",
+          "mode",
+          "availability",
+          "completed",
+          "total",
+          "nextPlannedDate",
+          "linkOnly"
+        ],
+        "properties": {
+          "assignmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cardId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pseudonym": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "BUILT_IN",
+              "EXTERNAL"
+            ]
+          },
+          "mode": {
+            "enum": [
+              "single",
+              "calendar",
+              "afterCompletion"
+            ]
+          },
+          "availability": {
+            "enum": [
+              "NOT_YET_OPEN",
+              "AVAILABLE_EARLY",
+              "AVAILABLE",
+              "PAUSED",
+              "COMPLETED",
+              "ENDED_WITH_MISSES"
+            ]
+          },
+          "completed": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Actual submitted completions; null only for legacy link-only external without result fields."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          },
+          "nextPlannedDate": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "linkOnly": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PsychDashboard": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "metrics",
+          "clients",
+          "recentAssignments"
+        ],
+        "properties": {
+          "metrics": {
+            "$ref": "#/components/schemas/PsychDashboardMetrics"
+          },
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PsychDashboardClient"
+            },
+            "maxItems": 4
+          },
+          "recentAssignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PsychDashboardAssignment"
+            },
+            "maxItems": 4
           }
         }
       }

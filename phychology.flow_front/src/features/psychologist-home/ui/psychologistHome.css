@@ -1,0 +1,181 @@
+/* Real psychologist Home reuses the existing dashboard grid without demo data. */
+.dashboard-real-home {
+  display: contents;
+}
+
+.dashboard-real-home [hidden] {
+  display: none !important;
+}
+
+.dashboard-real-home :is(.dashboard-welcome, .dashboard-card-heading) > * {
+  min-inline-size: 0;
+}
+
+.dashboard-real-home :is(.dashboard-welcome h1, .dashboard-card-heading h2, .dashboard-metric-label) {
+  overflow-wrap: anywhere;
+}
+
+.dashboard-real-home .dashboard-metric > span:last-child {
+  min-inline-size: 0;
+}
+
+.dashboard-real-home .dashboard-metric strong {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-real-home :is(.dashboard-home-client, .dashboard-home-assignment) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding-block: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.dashboard-real-home .dashboard-home-assignment {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
+}
+
+.dashboard-real-home .dashboard-home-client .dashboard-initial {
+  width: 2.05em;
+  flex: none;
+}
+
+.dashboard-real-home .dashboard-home-assignment .dashboard-tile {
+  inline-size: 3em;
+  block-size: 3em;
+}
+
+.dashboard-real-home .dashboard-home-assignment .dashboard-tile svg {
+  font-size: 1.65em;
+}
+
+.dashboard-real-home :is(.dashboard-client-meta, .dashboard-task-meta) {
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.dashboard-real-home .dashboard-client-meta > span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-real-home .dashboard-home-status {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  color: var(--dash-muted);
+  font-size: .9em;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-real-home .dashboard-home-status .dashboard-task-status {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-real-home .dashboard-home-note {
+  margin: 0;
+  color: var(--dash-muted);
+  font-size: max(var(--label), .875rem);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-real-home .dashboard-list-card > .dashboard-home-note {
+  margin-block-start: var(--space-3);
+}
+
+.dashboard-real-home .dashboard-home-note[role="alert"] {
+  color: var(--error);
+}
+
+.dashboard-real-home .dashboard-list-card > .button {
+  margin-block-start: var(--space-3);
+}
+
+.dashboard-real-home .dashboard-home-actions {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dashboard-real-home .dashboard-home-actions > a {
+  text-decoration: none;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-real-home :is(a, button) {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-real-home :is(a, button):focus-visible,
+.dashboard-profile summary:has(.dashboard-real-avatar):focus-visible {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+.dashboard-profile .dashboard-real-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 3.625em;
+  block-size: 3.625em;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--wash);
+  color: var(--accent-ink);
+}
+
+.dashboard-profile .dashboard-real-avatar svg {
+  inline-size: 45%;
+  block-size: 45%;
+}
+
+@media (hover: hover) {
+  .dashboard-real-home .dashboard-home-actions > a:hover {
+    border-color: var(--edge);
+    box-shadow: var(--shadow);
+  }
+}
+
+@media (max-width: 740px) {
+  .dashboard-real-home .dashboard-home-assignment {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .dashboard-real-home .dashboard-home-status {
+    grid-column: 2;
+  }
+
+  .dashboard-profile .dashboard-real-avatar {
+    inline-size: max(44px, 3em);
+    block-size: max(44px, 3em);
+  }
+}
+
+@media (max-width: 420px) {
+  .dashboard-real-home .dashboard-home-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-real-home .dashboard-home-assignment,
+  .dashboard-real-home .dashboard-home-client {
+    gap: var(--space-2);
+  }
+}
+
+.dashboard-real-home .dashboard-welcome .button {
+  min-block-size: 44px;
+}

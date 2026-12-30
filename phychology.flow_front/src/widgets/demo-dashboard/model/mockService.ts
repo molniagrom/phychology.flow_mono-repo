@@ -1,7 +1,9 @@
 import { seed } from './mockData'
+import { registerDemoReset } from './demoLifecycle'
 import type { Snapshot, TherapyService } from './types'
 let data = structuredClone(seed)
 export function resetMockTherapy() { data = structuredClone(seed) }
+registerDemoReset(resetMockTherapy)
 const copy = () => structuredClone(data)
 const pause = () => new Promise<void>(resolve => window.setTimeout(resolve, 180))
 export const mockTherapyService: TherapyService = {

@@ -15,6 +15,8 @@ import {assignmentService} from '../src/modules/test-assignments/assignment.serv
 import {attemptService} from '../src/modules/test-attempts/attempt.service.js'
 import {externalService} from '../src/modules/external-results/external.service.js'
 import type {ExternalTransactionRunner} from '../src/modules/external-results/external.routes.js'
+import {dashboardService} from '../src/modules/dashboard/dashboard.service.js'
+import type {DashboardTransactionRunner} from '../src/modules/dashboard/dashboard.routes.js'
 import {historyService} from '../src/modules/test-history/history.service.js'
 import type {HistoryTransactionRunner} from '../src/modules/test-history/history.routes.js'
 import type {AttemptTransactionRunner} from '../src/modules/test-attempts/attempt.routes.js'
@@ -26,7 +28,7 @@ import {addCalendarDays} from '../src/modules/therapy-domain/series-schedule.js'
 
 const origin=process.env.APP_ORIGIN??'',root='/api/v1/psychologist/client-cards',clientRoot='/api/v1/client/memberships'
 const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_external_historical_results','client_external_historical_result_releases','client_history_import_batches','client_history_import_items']
-let db:PoolClient,server:Server,url:string,owner:ProtocolActor,other:ProtocolActor,admin:TestTemplateActor,ownerToken:string,otherToken:string
+let db:PoolClient,server:Server,url:string,owner:ProtocolActor,other:ProtocolActor,emptyOwner:ProtocolActor,admin:TestTemplateActor,ownerToken:string,otherToken:string,emptyToken:string
 let ownVersion:{versionId:string;templateId:string;versionNumber:number;title:string},foreignVersion:typeof ownVersion,globalVersion:typeof ownVersion
 let linked:{cardId:string;membershipId:string;clientId:string;cookie:string},second:typeof linked,foreignLinked:typeof linked,unlinked:string
 let schedule:AssignmentInput['schedule'],firstBuiltId:string,firstExternalId:string,futureId:string,attemptIdValue:string,completedRevision:number; let qText:string,qChoice:string,qNumber:string
@@ -67,8 +69,8 @@ const runner:AssignmentTransactionRunner=async work=>{
 }
 before(async()=>{
   guard();db=await pool.connect();await verify(db);for(const table of tables)assert.equal((await db.query('SELECT count(*)::int n FROM '+table)).rows[0].n,0)
-  owner={role:'PSYCHOLOGIST',id:randomUUID()};other={role:'PSYCHOLOGIST',id:randomUUID()};admin={role:'ADMIN',id:randomUUID()};ownerToken=newSessionToken();otherToken=newSessionToken()
-  await db.query('BEGIN');await fixture(owner.id,ownerToken);await fixture(other.id,otherToken)
+  owner={role:'PSYCHOLOGIST',id:randomUUID()};other={role:'PSYCHOLOGIST',id:randomUUID()};admin={role:'ADMIN',id:randomUUID()};ownerToken=newSessionToken();otherToken=newSessionToken();emptyOwner={role:'PSYCHOLOGIST',id:randomUUID()};emptyToken=newSessionToken()
+  await db.query('BEGIN');await fixture(owner.id,ownerToken);await fixture(other.id,otherToken);await fixture(emptyOwner.id,emptyToken)
   await db.query("INSERT INTO admin_accounts(id,email_normalized,display_name,password_hash) VALUES($1,$2,'Synthetic admin','not-a-login-hash')",[admin.id,'assignment-admin-'+admin.id+'@example.test'])
   await db.query("INSERT INTO admin_sessions(id,admin_id,token_hash,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')",[randomUUID(),admin.id,hashSessionToken(adminToken)])
   await db.query('COMMIT');await db.query('BEGIN')
@@ -111,7 +113,12 @@ async function startServer(){
     try{const result=await work(externalService(db));await db.query('RELEASE SAVEPOINT external_http');return result}
     catch(e){await db.query('ROLLBACK TO SAVEPOINT external_http');await db.query('RELEASE SAVEPOINT external_http');throw e}
   }
-  server=createServer(createApp(undefined,undefined,undefined,undefined,runner,runAttempt,runHistory,runExternal))
+  const runDashboard:DashboardTransactionRunner=async work=>{
+    await db.query('SAVEPOINT dashboard_http')
+    try{const result=await work(dashboardService(db));await db.query('RELEASE SAVEPOINT dashboard_http');return result}
+    catch(e){await db.query('ROLLBACK TO SAVEPOINT dashboard_http');await db.query('RELEASE SAVEPOINT dashboard_http');throw e}
+  }
+  server=createServer(createApp(undefined,undefined,undefined,undefined,runner,runAttempt,runHistory,runExternal,runDashboard))
   await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)})
   const addr=server.address();assert.ok(addr&&typeof addr!=='string');url='http://127.0.0.1:'+addr.port
 }
@@ -123,8 +130,8 @@ after(async()=>{
       try{await db.query('DELETE FROM audit_logs WHERE request_id=ANY($1::uuid[])',[[...ids]])
         await db.query('DELETE FROM admin_sessions WHERE admin_id=$1',[admin.id])
         await db.query('DELETE FROM admin_accounts WHERE id=$1',[admin.id])
-        await db.query('DELETE FROM auth_sessions WHERE user_id=ANY($1::uuid[])',[[owner.id,other.id]])
-        await db.query('DELETE FROM users WHERE id=ANY($1::uuid[])',[[owner.id,other.id]]);await db.query('COMMIT')
+        await db.query('DELETE FROM auth_sessions WHERE user_id=ANY($1::uuid[])',[[owner.id,other.id,emptyOwner.id]])
+        await db.query('DELETE FROM users WHERE id=ANY($1::uuid[])',[[owner.id,other.id,emptyOwner.id]]);await db.query('COMMIT')
       }catch(e){await db.query('ROLLBACK');throw e}
       for(const table of tables)assert.equal((await db.query('SELECT count(*)::int n FROM '+table)).rows[0].n,0)
     }
@@ -149,6 +156,27 @@ const external=():AssignmentInput=>({clientRequestId:randomUUID(),schedule,sourc
 const ac=(id=firstBuiltId,membership=linked.membershipId)=>clientPath(membership)+'/'+id+'/attempt'
 const ap=(id=firstBuiltId,card=linked.cardId)=>psychPath(card)+'/'+id+'/attempt'
 const patch=(body:unknown,actor=linked,path=ac())=>req(path,body,client(actor),'PATCH')
+test('dashboard empty and initial real scoped metrics, link-only and future availability; role/actor/query guards',async()=>{
+  const path='/api/v1/psychologist/dashboard'
+  await denied(await req(path),401,'UNAUTHENTICATED')
+  await denied(await req(path,undefined,client()),401,'UNAUTHENTICATED')
+  await denied(await req(path,undefined,{Cookie:'pf_admin_session='+adminToken,'X-Expected-Psychologist-Id':owner.id}),401,'UNAUTHENTICATED')
+  await denied(await req(path,undefined,{...psych(),'X-Expected-Psychologist-Id':other.id}),409,'SESSION_CHANGED')
+  await denied(await req(path+'?owner='+other.id,undefined,psych()),422,'VALIDATION_ERROR')
+  const emptyResp=await req(path,undefined,psych(emptyOwner,emptyToken));assert.equal(emptyResp.status,200)
+  assert.deepEqual(await emptyResp.json(),{metrics:{linkedClients:0,assignments:0,completedPassages:0,activeInvitations:0},clients:[],recentAssignments:[]})
+  const response=await req(path,undefined,psych());assert.equal(response.status,200);const data=await response.json()
+  assert.deepEqual(data.metrics,{linkedClients:2,assignments:3,completedPassages:0,activeInvitations:1})
+  assert.equal(data.clients.length,2);assert.ok(data.clients.every((c:{cardId:string})=>[linked.cardId,second.cardId].includes(c.cardId)))
+  assert.ok(data.recentAssignments.every((a:{cardId:string})=>a.cardId===linked.cardId))
+  const link=data.recentAssignments.find((a:{assignmentId:string})=>a.assignmentId===firstExternalId)
+  assert.equal(link.linkOnly,true);assert.equal(link.completed,null);assert.equal(link.total,1);assert.equal(link.availability,'AVAILABLE')
+  const future=data.recentAssignments.find((a:{assignmentId:string})=>a.assignmentId===futureId)
+  assert.equal(future.availability,'NOT_YET_OPEN');assert.equal(future.completed,0);assert.equal(future.nextPlannedDate,addCalendarDays(schedule.firstDate,1))
+  assert.doesNotMatch(JSON.stringify(data),/https:\/\/|sourceNote|answer|tokenHash|codeHash|invitationId|login/i)
+  const foreign=await req(path,undefined,psych(other,otherToken));assert.equal(foreign.status,200)
+  assert.deepEqual((await foreign.json()).metrics,{linkedClients:1,assignments:0,completedPassages:0,activeInvitations:0})
+})
 test('opened exact built-in only, actual client actor / membership, explicit start and replay, owner draft hidden',async()=>{
   await denied(await req(ac()),401,'UNAUTHENTICATED')
   await denied(await req(ac(),{}, {...client(),'X-Expected-Client-Id':foreignLinked.clientId}),409,'SESSION_CHANGED')
@@ -502,6 +530,8 @@ test('after-completion generates only next date from actual submission and rejec
   await completeOccurrence(assignment,before.items[0].id)
   const after=await (await req(occurrencePath(assignment),undefined,client())).json()
   assert.equal(after.items.length,2);assert.equal(after.completed,1);assert.equal(after.items[1].plannedDate,addCalendarDays(schedule.firstDate,7));assert.equal(after.items[1].status,'NOT_YET_OPEN')
+  const home=(await (await req('/api/v1/psychologist/dashboard',undefined,psych())).json()).recentAssignments.find((a:{assignmentId:string})=>a.assignmentId===assignment)
+  assert.equal(home.availability,'NOT_YET_OPEN');assert.equal(home.completed,1);assert.equal(home.total,3);assert.equal(home.nextPlannedDate,after.items[1].plannedDate)
   assert.notEqual(after.items[1].plannedDate,addCalendarDays(input.schedule.firstDate,7))
   assert.equal((await db.query('SELECT count(*)::int n FROM client_test_occurrences WHERE assignment_id=$1',[assignment])).rows[0].n,2)
   await denied(await req(occurrencePath(assignment)+'/'+after.items[1].id+'/attempt',{},client()),409,'ASSIGNMENT_NOT_OPEN')
@@ -521,6 +551,8 @@ test('overlapping early windows enable only earliest unresolved occurrence and e
   assert.equal(ended.completed,2);assert.equal(ended.nextOccurrenceId,null);assert.deepEqual(ended.items.map((o:{status:string})=>o.status),['SUBMITTED','SUBMITTED'])
   const rows=await (await req(psychPath(),undefined,psych())).json()
   assert.equal(rows.items.find((a:{id:string})=>a.id===assignment).schedule.availability,'COMPLETED')
+  const home=(await (await req('/api/v1/psychologist/dashboard',undefined,psych())).json()).recentAssignments.find((a:{assignmentId:string})=>a.assignmentId===assignment)
+  assert.equal(home.availability,'COMPLETED');assert.equal(home.completed,2);assert.equal(home.nextPlannedDate,null)
   assert.equal(assignmentCreate.safeParse({...input,source:external().source}).success,false)
   assert.equal(assignmentCreate.safeParse({...input,schedule:{...input.schedule,missedPolicy:'pause'}}).success,true)
 })
@@ -535,6 +567,8 @@ test('PAUSE isolates series, explicit cancel each actual miss and preserves fixe
   assert.equal(initial.items[0].transferWindow,null);assert.equal(initial.items[0].canCancel,true);assert.equal(initial.items[0].decisionRevision,0)
   const clientList=await (await req(occurrencePath(assignment),undefined,client())).json()
   assert.ok(!('decisions' in clientList.items[0]));assert.ok(!('canCancel' in clientList.items[0]));assert.ok(!('decisionRevision' in clientList.items[0]))
+  const pausedHome=(await (await req('/api/v1/psychologist/dashboard',undefined,psych())).json()).recentAssignments.find((a:{assignmentId:string})=>a.assignmentId===assignment)
+  assert.equal(pausedHome.availability,'PAUSED');assert.equal(pausedHome.completed,0);assert.equal(pausedHome.total,4)
   const due=occurrencePath(assignment)+'/'+initial.items[2].id
   await denied(await req(due,undefined,client()),409,'OCCURRENCE_PAUSED')
   await denied(await req(due+'/attempt',{},client()),409,'OCCURRENCE_PAUSED')
@@ -552,6 +586,8 @@ test('PAUSE isolates series, explicit cancel each actual miss and preserves fixe
   const second=await req(decisionPath(assignment,initial.items[1].id),{kind:'CANCEL',clientRequestId:randomUUID(),expectedRevision:0},psych())
   assert.equal(second.status,201);const released=(await second.json()).series
   assert.equal(released.cancelled,2);assert.equal(released.completed,0);assert.equal(released.total,4);assert.deepEqual(released.items.map((i:{status:string})=>i.status),['CANCELLED','CANCELLED','AVAILABLE','NOT_YET_OPEN'])
+  const resumedHome=(await (await req('/api/v1/psychologist/dashboard',undefined,psych())).json()).recentAssignments.find((a:{assignmentId:string})=>a.assignmentId===assignment)
+  assert.equal(resumedHome.availability,'AVAILABLE');assert.equal(resumedHome.completed,0);assert.equal(resumedHome.total,4)
   await denied(await req(occurrencePath(assignment)+'/'+initial.items[0].id+'/attempt',{},client()),409,'OCCURRENCE_NOT_CURRENT')
   const start=await req(due+'/attempt',{},client());assert.equal(start.status,201)
   assert.equal((await db.query('SELECT count(*)::int n FROM client_test_occurrence_decisions WHERE assignment_id=$1',[assignment])).rows[0].n,2)
@@ -1142,4 +1178,31 @@ test('Excel confirm atomically creates mixed historical records, freezes replay,
     await assert.rejects(db.query('UPDATE '+table+' SET '+col+'='+col+' WHERE '+col+'=$1',[receipt.batchId]),{code:'23514'})
     await db.query('ROLLBACK TO SAVEPOINT import_immutable')
   }
+})
+
+test('dashboard counts full owned population beyond preview caps, actual completions, excludes historical and foreign changes',async()=>{
+  await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));await startServer()
+  const path='/api/v1/psychologist/dashboard'
+  const get=async()=>{const r=await req(path,undefined,psych());assert.equal(r.status,200);return r.json()}
+  const before=await get()
+  const counts=(await db.query(`SELECT
+    (SELECT count(*)::int FROM client_test_assignments WHERE owner_psychologist_id=$1) assignments,
+    (SELECT count(*)::int FROM client_test_attempts t JOIN client_test_assignments a ON a.id=t.assignment_id WHERE a.owner_psychologist_id=$1 AND t.status='SUBMITTED')+
+    (SELECT count(*)::int FROM client_external_results r JOIN client_test_assignments a ON a.id=r.assignment_id WHERE a.owner_psychologist_id=$1) completed`,[owner.id])).rows[0]
+  assert.equal(before.metrics.assignments,counts.assignments);assert.equal(before.metrics.completedPassages,counts.completed);assert.ok(counts.completed>0)
+  assert.equal(before.recentAssignments.length,4);assert.ok(before.metrics.assignments>4)
+  // Other psychologist gets a new assignment; our complete snapshot cannot change.
+  await assignmentService(db).create(other.id,foreignLinked.cardId,built(foreignVersion.versionId))
+  assert.deepEqual(await get(),before)
+  const card=(await db.query('SELECT protocol_version_id,stage_id FROM client_cards WHERE id=$1',[linked.cardId])).rows[0]
+  for(let i=0;i<3;i++)await linkedCard(owner,card.protocol_version_id,card.stage_id,linked)
+  const after=await get()
+  assert.equal(after.metrics.linkedClients,before.metrics.linkedClients+3)
+  assert.equal(after.clients.length,4);assert.equal(after.metrics.assignments,before.metrics.assignments)
+  assert.equal(after.metrics.completedPassages,before.metrics.completedPassages)
+  // Revoked and expired/latest locked invitations are not active.
+  const base=await clientCardRepository(db).create(owner.id,{protocolVersionId:card.protocol_version_id,stageId:card.stage_id,clientRequestId:randomUUID()})
+  assert.equal((await get()).metrics.activeInvitations,after.metrics.activeInvitations+1)
+  await clientCardRepository(db).revoke(owner.id,base.card.id,base.card.invitation.id)
+  assert.equal((await get()).metrics.activeInvitations,after.metrics.activeInvitations)
 })

@@ -25,7 +25,9 @@ import {createPsychHistoryRouter,createClientHistoryRouter,type HistoryTransacti
 
 import {createExternalMethodRouter,createPsychExternalResultRouter,createClientExternalResultRouter,type ExternalTransactionRunner} from './modules/external-results/external.routes.js'
 
-export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner, runClientIdentityTransaction?: ClientIdentityTransactionRunner, runAssignmentTransaction?: AssignmentTransactionRunner, runAttemptTransaction?: AttemptTransactionRunner, runHistoryTransaction?: HistoryTransactionRunner, runExternalTransaction?: ExternalTransactionRunner) {
+import {createDashboardRouter,type DashboardTransactionRunner} from './modules/dashboard/dashboard.routes.js'
+
+export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner, runClientIdentityTransaction?: ClientIdentityTransactionRunner, runAssignmentTransaction?: AssignmentTransactionRunner, runAttemptTransaction?: AttemptTransactionRunner, runHistoryTransaction?: HistoryTransactionRunner, runExternalTransaction?: ExternalTransactionRunner, runDashboardTransaction?: DashboardTransactionRunner) {
   const app = express()
   app.disable('x-powered-by')
   app.use((_req, res, next) => {
@@ -96,6 +98,7 @@ export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, ru
   app.use('/api/v1/admin', authNoStore, requireSameOrigin)
   app.post('/api/v1/admin/auth/login', adminLoginLimiter, requireJson, express.json({ limit: '16kb' }))
   app.use('/api/v1/admin', cookieParser(), adminRouter)
+  app.use('/api/v1/psychologist/dashboard',createDashboardRouter(runDashboardTransaction))
   app.use('/api/v1/psychologist/protocols', createProtocolRouter(runProtocolTransaction))
   app.use('/api/v1/psychologist/client-cards/:cardId/assignments/:assignmentId/occurrences/:occurrenceId/attempt',createPsychAttemptRouter(runAttemptTransaction))
   app.use('/api/v1/client/memberships/:membershipId/assignments/:assignmentId/occurrences/:occurrenceId/attempt',createClientAttemptRouter(runAttemptTransaction))
