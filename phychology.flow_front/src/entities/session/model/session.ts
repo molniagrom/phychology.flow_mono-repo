@@ -8,6 +8,7 @@ const userSchema = z.object({
 const responseSchema = z.object({ user: userSchema })
 export type SessionUser = z.infer<typeof userSchema>
 export const SESSION_KEY = ['session', 'me'] as const
+export const PSYCHOLOGIST_LOGOUT_KEY = ['psychologist', 'logout'] as const
 
 export function decodeUser(data: unknown): SessionUser {
   const parsed = responseSchema.safeParse(data)

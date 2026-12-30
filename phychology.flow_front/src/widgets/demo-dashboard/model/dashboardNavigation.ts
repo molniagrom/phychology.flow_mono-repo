@@ -1,7 +1,7 @@
 import { dashboardPath } from '../../../shared/config/dashboardPath.ts'
 
-export type DashboardTab = 'home' | 'clients' | 'tasks' | 'analytics'
-export const dashboardTabs: DashboardTab[] = ['home', 'clients', 'tasks', 'analytics']
+export type DashboardTab = 'home' | 'clients' | 'tasks' | 'analytics' | 'protocols'
+export const dashboardTabs: DashboardTab[] = ['home', 'clients', 'tasks', 'analytics', 'protocols']
 export function dashboardTabPath(tab: DashboardTab): string {
   return tab === 'home' ? dashboardPath : `${dashboardPath}/${tab}`
 }

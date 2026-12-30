@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
-import { z } from 'zod'
+import { protocolIdSchema, protocolInputSchema, protocolPageSchema, type ProtocolInput, type ProtocolPageInput } from './protocol.schemas.js'
 
 /** A server-authenticated actor; never construct this from request body fields. */
 export type ProtocolActor =
@@ -18,16 +18,12 @@ export type PublishedProtocol = {
 }
 
 type PublishedRow = Omit<PublishedProtocol, 'publishedAt'> & { publishedAt: Date }
-const idSchema = z.uuid()
-const titleSchema = z.string().trim().min(1).max(200).refine(value => !value.includes('\u0000'))
-const protocolInputSchema = z.strictObject({
-  title: titleSchema,
-  stageTitles: z.array(titleSchema).min(1),
-})
-type ProtocolInput = z.input<typeof protocolInputSchema>
+type PageRow = { total: number } & (PublishedRow | Record<keyof PublishedRow, null>)
+
+export type PublishedProtocolPage = { items: PublishedProtocol[]; page: number; limit: number; total: number }
 
 export class ProtocolError extends Error {
-  constructor(public readonly code: 'FORBIDDEN' | 'NOT_FOUND' | 'INVALID_INPUT') {
+  constructor(public readonly code: 'FORBIDDEN' | 'NOT_FOUND' | 'INVALID_INPUT' | 'VERSION_CONFLICT') {
     super(code)
   }
 }
@@ -50,7 +46,11 @@ const writableScope = `
 `
 
 function publishedDto(row: PublishedRow): PublishedProtocol {
-  return { ...row, publishedAt: row.publishedAt.toISOString() }
+  return {
+    templateId: row.templateId, scope: row.scope, versionId: row.versionId,
+    versionNumber: row.versionNumber, title: row.title, publishedAt: row.publishedAt.toISOString(),
+    stages: row.stages,
+  }
 }
 
 function inputOf(value: unknown): ProtocolInput {
@@ -60,7 +60,7 @@ function inputOf(value: unknown): ProtocolInput {
 }
 
 function validId(value: unknown): string {
-  const parsed = idSchema.safeParse(value)
+  const parsed = protocolIdSchema.safeParse(value)
   if (!parsed.success) throw new ProtocolError('INVALID_INPUT')
   return parsed.data
 }
@@ -73,7 +73,7 @@ function validId(value: unknown): string {
  */
 export function protocolRepository(client: PoolClient) {
   async function assertActor(actor: ProtocolActor): Promise<void> {
-    if (!idSchema.safeParse(actor?.id).success) throw new ProtocolError('FORBIDDEN')
+    if (!protocolIdSchema.safeParse(actor?.id).success) throw new ProtocolError('FORBIDDEN')
     if (actor.role !== 'ADMIN' && actor.role !== 'PSYCHOLOGIST') {
       throw new ProtocolError('FORBIDDEN')
     }
@@ -93,7 +93,7 @@ export function protocolRepository(client: PoolClient) {
     return rows[0] ? publishedDto(rows[0]) : null
   }
 
-  async function appendVersion(actor: ProtocolActor, templateId: string, input: ProtocolInput): Promise<PublishedProtocol> {
+  async function appendVersion(actor: ProtocolActor, templateId: string, input: ProtocolInput, expectedVersionId?: string): Promise<PublishedProtocol> {
     // The stable template row serializes version allocation across connections.
     const template = await client.query(`
       SELECT t.id FROM protocol_templates t
@@ -101,6 +101,14 @@ export function protocolRepository(client: PoolClient) {
       FOR UPDATE
     `, [actor.role, actor.id, templateId])
     if (template.rowCount !== 1) throw new ProtocolError('NOT_FOUND')
+    if (expectedVersionId !== undefined) {
+      const { rows } = await client.query<{ id: string }>(`
+        SELECT id FROM protocol_versions
+        WHERE template_id = $1 AND published_at IS NOT NULL
+        ORDER BY version_number DESC LIMIT 1
+      `, [templateId])
+      if (rows[0]?.id !== expectedVersionId) throw new ProtocolError('VERSION_CONFLICT')
+    }
 
     const versionId = randomUUID()
     await client.query(`
@@ -136,10 +144,10 @@ export function protocolRepository(client: PoolClient) {
       return appendVersion(actor, templateId, input)
     },
 
-    async publishNextVersion(actor: ProtocolActor, templateId: string, value: ProtocolInput): Promise<PublishedProtocol> {
+    async publishNextVersion(actor: ProtocolActor, templateId: string, value: ProtocolInput, expectedVersionId?: string): Promise<PublishedProtocol> {
       await assertActor(actor)
       const input = inputOf(value)
-      return appendVersion(actor, validId(templateId), input)
+      return appendVersion(actor, validId(templateId), input, expectedVersionId === undefined ? undefined : validId(expectedVersionId))
     },
 
     /** One current published version per visible template. Older versions remain readable by ID. */
@@ -157,6 +165,39 @@ export function protocolRepository(client: PoolClient) {
         ORDER BY v.title, t.id
       `, [actor.role, actor.id])
       return rows.map(publishedDto)
+    },
+
+    /** Count and page in one statement/snapshot, without aggregating stages outside the page. */
+    async listAccessiblePublishedPage(actor: ProtocolActor, input: ProtocolPageInput): Promise<PublishedProtocolPage> {
+      await assertActor(actor)
+      const parsed = protocolPageSchema.safeParse(input)
+      if (!parsed.success) throw new ProtocolError('INVALID_INPUT')
+      const { page, limit } = parsed.data
+      const { rows } = await client.query<PageRow>(`
+        WITH latest AS MATERIALIZED (
+          SELECT t.id AS template_id, v.id AS version_id, v.title
+          FROM protocol_templates t
+          JOIN LATERAL (
+            SELECT id, title FROM protocol_versions
+            WHERE template_id = t.id AND published_at IS NOT NULL
+            ORDER BY version_number DESC LIMIT 1
+          ) v ON true
+          WHERE ${readableScope}
+        ), selected AS (
+          SELECT * FROM latest ORDER BY title, template_id LIMIT $3 OFFSET $4
+        )
+        SELECT totals.total, ${publishedProjection}
+        FROM (SELECT count(*)::int AS total FROM latest) totals
+        LEFT JOIN selected ON true
+        LEFT JOIN protocol_templates t ON t.id = selected.template_id
+        LEFT JOIN protocol_versions v ON v.id = selected.version_id
+        ORDER BY v.title, t.id
+      `, [actor.role, actor.id, limit, (page - 1) * limit])
+      if (!rows[0]) throw new Error('Protocol page count missing')
+      return {
+        items: rows.flatMap(row => row.templateId === null ? [] : [publishedDto(row)]),
+        page, limit, total: rows[0].total,
+      }
     },
 
     async getAccessibleVersion(actor: ProtocolActor, versionId: string): Promise<PublishedProtocol | null> {

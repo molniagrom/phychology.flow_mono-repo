@@ -46,7 +46,7 @@ export function AppRoutes({ site, language }: { site: Site; language: Language }
       <Route path="/login" element={<Screen title={copy.loginTitle}><AuthPage page="login" site={site} /></Screen>} />
       <Route path="/register" element={<Screen title={copy.registerTitle}><AuthPage page="register" site={site} /></Screen>} />
       <Route path={dashboardPath} element={<LegacyDashboardHash site={site}><Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab="home" /></Screen></LegacyDashboardHash>} />
-      {(['clients', 'tasks', 'analytics'] as DashboardTab[]).map(tab => <Route key={tab} path={dashboardTabPath(tab)} element={<Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab={tab} /></Screen>} />)}
+      {(['clients', 'tasks', 'analytics', 'protocols'] as DashboardTab[]).map(tab => <Route key={tab} path={dashboardTabPath(tab)} element={<Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab={tab} /></Screen>} />)}
       <Route path="/psychologist/mobile" element={<LegacyDashboardHash site={site}><Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab="home" /></Screen></LegacyDashboardHash>} />
       {import.meta.env.DEV && PsyJulyPreview && <Route path="/dev/psy-july-preview" element={<Screen title={language === 'ru' ? 'Прототип Т‑0' : 'T‑0 prototype'}><Suspense fallback={<p role="status">{language === 'ru' ? 'Загружаем прототип…' : 'Loading prototype…'}</p>}><PsyJulyPreview language={language} /></Suspense></Screen>} />}
       <Route path="*" element={<Navigate to={site.link('/')} replace />} />

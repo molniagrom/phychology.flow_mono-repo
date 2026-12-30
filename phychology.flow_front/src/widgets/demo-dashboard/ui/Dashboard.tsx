@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { translations, type Language } from '@/shared/i18n'
 import { dashboardCopy } from '../model/dashboardCopy'
@@ -12,8 +12,9 @@ import { mobileCopy } from '../model/mobileCopy'
 import { DashboardEditor } from './DashboardEditor'
 import { DashboardClients, DashboardTasks, DashboardAnalytics } from './DashboardWorkspace'
 import { dashboardTabs, type DashboardTab } from '../model/dashboardNavigation'
+const ProtocolWorkspace = lazy(() => import('@/features/manage-protocols').then(m => ({ default: m.ProtocolWorkspace })))
 
-const navIcons: IconName[] = ['home', 'users', 'squareCheck', 'layers', 'chart', 'settings']
+const navIcons: Record<DashboardTab, IconName> = { home: 'home', clients: 'users', tasks: 'squareCheck', analytics: 'chart', protocols: 'list' }
 const quickIcons: IconName[] = ['plus', 'layers', 'calendar', 'chart']
 const metrics = [
   { icon: 'users', value: '12', delta: '+2', color: 'gold' },
@@ -28,17 +29,28 @@ type DashboardProps = {
   tab: DashboardTab
   dashboardTabLink: (tab: DashboardTab) => string
   userName: string
+  actorId: string
+  sessionVerified: boolean
   onSignOut: () => void
   signOutPending: boolean
   signOutError: boolean
 }
 
-export function Dashboard({ language, brand, mark, tab, dashboardTabLink, userName, onSignOut, signOutPending, signOutError }: DashboardProps) {
+export function Dashboard(props: DashboardProps) {
+  return props.tab === 'protocols' ? <DashboardLayout {...props} /> : <DemoDashboard {...props} />
+}
+
+function DemoDashboard(props: DashboardProps) {
+  const therapy = useTherapy()
+  return <DashboardLayout {...props} therapy={therapy} />
+}
+
+function DashboardLayout({ language, brand, mark, tab, dashboardTabLink, userName, actorId, sessionVerified, onSignOut, signOutPending, signOutError, therapy }: DashboardProps & { therapy?: ReturnType<typeof useTherapy> }) {
   const copy = dashboardCopy[language]
   const { close, navigation } = translations[language]
   const [query, setQuery] = useState('')
-  const therapy = useTherapy()
-  const { data, loading, error, busy, mutate, service, reload } = therapy
+  const data = therapy?.data
+  const navLabels: Record<DashboardTab, string> = { home: copy.home, clients: copy.clients, tasks: copy.assignments, analytics: copy.analytics, protocols: copy.protocols }
   const [editor, setEditor] = useState<Editor | null>(null)
   const [saved, setSaved] = useState('')
   const more = mobileCopy[language]
@@ -49,7 +61,7 @@ export function Dashboard({ language, brand, mark, tab, dashboardTabLink, userNa
 
   useEffect(() => {
     function focusSearch(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !dialog.current?.open) {
+      if (search.current && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !dialog.current?.open) {
         event.preventDefault()
         search.current?.focus()
       }
@@ -71,14 +83,14 @@ export function Dashboard({ language, brand, mark, tab, dashboardTabLink, userNa
   }
 
   const listProps = data ? { data, language, query, edit: openEditor } : null
-  const taskProps = listProps ? { ...listProps, busy, toggle: (task: Task) => { void mutate(() => service.toggleTask(task.id)) } } : null
+  const taskProps = listProps && therapy ? { ...listProps, busy: therapy.busy, toggle: (task: Task) => { void therapy.mutate(() => therapy.service.toggleTask(task.id)) } } : null
 
   return (
     <div className="dashboard">
       <aside className="dashboard-sidebar" id="dashboard-sidebar">
         {brand}
         <nav aria-label={navigation}>
-          {dashboardTabs.map((item, index) => <Link className="dashboard-nav-item" key={item} to={dashboardTabLink(item)} aria-current={tab === item ? 'page' : undefined}><Icon name={navIcons[[0, 1, 2, 4][index]]} />{[copy.home, copy.clients, copy.assignments, copy.analytics][index]}</Link>)}
+          {dashboardTabs.map(item => <Link className="dashboard-nav-item" key={item} to={dashboardTabLink(item)} aria-current={tab === item ? 'page' : undefined}><Icon name={navIcons[item]} />{navLabels[item]}</Link>)}
           <button className="dashboard-nav-item" type="button" onClick={() => showNotice(copy.settings)}><Icon name="settings" />{copy.settings}</button>
           <button className="dashboard-nav-item dashboard-nav-soon" type="button" disabled><Icon name="layers" />{copy.templates}<small>{soon}</small></button>
         </nav>
@@ -90,11 +102,11 @@ export function Dashboard({ language, brand, mark, tab, dashboardTabLink, userNa
       </aside>
 
       <header className="dashboard-topbar">
-        <div className="dashboard-search" role="search">
+        {therapy ? <div className="dashboard-search" role="search">
           <Icon name="search" />
           <input ref={search} type="search" aria-label={copy.search} placeholder={copy.search} value={query} onChange={event => setQuery(event.currentTarget.value)} />
           <kbd>Ctrl + K</kbd>
-        </div>
+        </div> : <span>{copy.protocols}</span>}
         <div className="dashboard-user">
           <ThemeToggle copy={translations[language]} />
           <button className="icon-button dashboard-bell" type="button" aria-label={copy.notifications} onClick={() => showNotice(copy.notifications)}><Icon name="bell" /></button>
@@ -111,10 +123,11 @@ export function Dashboard({ language, brand, mark, tab, dashboardTabLink, userNa
       </header>
 
       <main className="dashboard-main">
-        <p className="dashboard-feedback" role="status">{copy.demoDataNotice}</p>
+        {tab === 'protocols' && <Suspense fallback={<p role="status">{more.loading}…</p>}><ProtocolWorkspace actorId={actorId} language={language} verified={sessionVerified} /></Suspense>}
+        {therapy && <p className="dashboard-feedback" role="status">{copy.demoDataNotice}</p>}
         {saved && <p className="save-confirmation" role="status">{saved}</p>}
-        {loading && <p className="loading-status" role="status">{more.loading}…</p>}
-        {error && !editor && <p role="alert">{more.error} <button className="text-button" onClick={() => void reload()}>{more.retry}</button></p>}
+        {therapy?.loading && <p className="loading-status" role="status">{more.loading}…</p>}
+        {therapy?.error && !editor && <p role="alert">{more.error} <button className="text-button" onClick={() => void therapy.reload()}>{more.retry}</button></p>}
         {tab === 'home' && <>
 
         <div className="dashboard-welcome">
@@ -165,13 +178,13 @@ export function Dashboard({ language, brand, mark, tab, dashboardTabLink, userNa
           </section>
         </div>
         </>}
-        {tab !== 'home' && <div className="dashboard-welcome"><div><h1>{tab === 'clients' ? copy.clients : tab === 'tasks' ? copy.assignments : copy.analytics}</h1><p>{tab === 'analytics' ? more.period : copy.summary}</p></div>{tab !== 'analytics' && <button className="button button-gold" disabled={!data} onClick={() => openEditor({ kind: tab === 'clients' ? 'client' : 'task' })}><Icon name="plus" />{tab === 'clients' ? copy.addClient : more.newTask}</button>}</div>}
+        {tab !== 'home' && tab !== 'protocols' && <div className="dashboard-welcome"><div><h1>{tab === 'clients' ? copy.clients : tab === 'tasks' ? copy.assignments : copy.analytics}</h1><p>{tab === 'analytics' ? more.period : copy.summary}</p></div>{tab !== 'analytics' && <button className="button button-gold" disabled={!data} onClick={() => openEditor({ kind: tab === 'clients' ? 'client' : 'task' })}><Icon name="plus" />{tab === 'clients' ? copy.addClient : more.newTask}</button>}</div>}
         {tab === 'clients' && listProps && <section className="dashboard-card dashboard-list-card"><DashboardClients {...listProps} /></section>}
         {tab === 'tasks' && taskProps && <>{(['today', 'tomorrow'] as const).map(day => <section className="dashboard-card dashboard-list-card" key={day}><h2>{day === 'today' ? more.today : more.tomorrow}</h2><DashboardTasks {...taskProps} day={day}/></section>)}</>}
         {tab === 'analytics' && data && <DashboardAnalytics data={data} language={language} />}
       </main>
-      <nav className="dashboard-bottom-nav" aria-label={navigation}>{dashboardTabs.map((item, index) => <Link key={item} to={dashboardTabLink(item)} aria-current={tab === item ? 'page' : undefined}><Icon name={navIcons[[0, 1, 2, 4][index]]}/><span>{[copy.home, copy.clients, copy.assignments, copy.analytics][index]}</span></Link>)}<button disabled><Icon name="layers"/><span>{copy.templates}</span><small>{soon}</small></button></nav>
-      {editor && <DashboardEditor editor={editor} close={() => setEditor(null)} therapy={therapy} language={language} success={setSaved} />}
+      <nav className="dashboard-bottom-nav" aria-label={navigation}>{dashboardTabs.map(item => <Link key={item} to={dashboardTabLink(item)} aria-current={tab === item ? 'page' : undefined}><Icon name={navIcons[item]}/><span>{item === 'protocols' ? copy.protocolsMobile : navLabels[item]}</span></Link>)}</nav>
+      {editor && therapy && <DashboardEditor editor={editor} close={() => setEditor(null)} therapy={therapy} language={language} success={setSaved} />}
 
 
       <dialog className="site-dialog" ref={dialog} aria-labelledby="dashboard-dialog-title">

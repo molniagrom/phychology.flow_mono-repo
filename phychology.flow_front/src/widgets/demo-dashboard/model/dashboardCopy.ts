@@ -1,7 +1,7 @@
 import type { Language } from '@/shared/i18n'
 
 const ru = {
-  home: 'Главная', clients: 'Клиенты', assignments: 'Задания', templates: 'Шаблоны', analytics: 'Аналитика', settings: 'Настройки',
+  home: 'Главная', clients: 'Клиенты', assignments: 'Задания', templates: 'Шаблоны', analytics: 'Аналитика', protocols: 'Мои протоколы', protocolsMobile: 'Протоколы', settings: 'Настройки',
   search: 'Поиск по клиентам, заданиям, заметкам...', notifications: 'Уведомления',
   specialist: 'Психолог', name: 'Алина Гроза', welcome: 'С возвращением, Алина!', signOut: 'Выйти',
   summary: 'Вся работа с клиентами и заданиями — в одном месте.', addClient: 'Добавить клиента',
@@ -22,7 +22,7 @@ const ru = {
 }
 
 const en: typeof ru = {
-  home: 'Home', clients: 'Clients', assignments: 'Assignments', templates: 'Templates', analytics: 'Analytics', settings: 'Settings',
+  home: 'Home', clients: 'Clients', assignments: 'Assignments', templates: 'Templates', analytics: 'Analytics', protocols: 'My protocols', protocolsMobile: 'Protocols', settings: 'Settings',
   search: 'Search clients, assignments, and notes…', notifications: 'Notifications',
   specialist: 'Psychologist', name: 'Alina Groza', welcome: 'Welcome back, Alina!', signOut: 'Sign out',
   summary: 'Manage your clients and assignments in one place.', addClient: 'Add a client',

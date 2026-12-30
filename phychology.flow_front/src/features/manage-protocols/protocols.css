@@ -1,0 +1,247 @@
+.protocols-workspace {
+  display: grid;
+  gap: var(--space-6);
+  min-inline-size: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.protocols-workspace .protocols-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  min-inline-size: 0;
+}
+
+.protocols-workspace .protocols-header > * {
+  min-inline-size: 0;
+}
+
+.protocols-workspace .protocols-header h1 {
+  margin-block-end: var(--space-1);
+}
+
+.protocols-workspace .protocols-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+.protocols-workspace :is(.protocols-panel, .protocols-editor) {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--paper);
+  line-height: 1.5;
+}
+
+.protocols-workspace .protocols-list,
+.protocols-workspace .protocols-stage-list {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.protocols-workspace .protocols-item {
+  min-inline-size: 0;
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--line);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.protocols-workspace .protocols-item-heading {
+  min-inline-size: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.protocols-workspace .protocols-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-inline-size: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  font-size: max(var(--label), .875rem);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.protocols-workspace .protocols-meta,
+.protocols-workspace .protocols-muted {
+  color: var(--muted);
+  font-size: max(var(--label), .875rem);
+  line-height: 1.5;
+}
+
+.protocols-workspace .protocols-stages {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-6);
+  min-inline-size: 0;
+}
+
+.protocols-workspace .protocols-stages > li {
+  padding-inline-start: var(--space-1);
+}
+
+.protocols-workspace .protocols-stages > li::marker {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.protocols-workspace :is(.protocols-actions, .protocols-pagination, .protocols-stage-actions) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.protocols-workspace .protocols-pagination {
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--line);
+}
+
+.protocols-workspace :is(button, .button, .text-button) {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 100%;
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.protocols-workspace .text-button {
+  padding: var(--space-2);
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.protocols-workspace .protocols-stage-actions button {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .protocols-workspace .protocols-stage-actions button:enabled:hover {
+    background: var(--wash);
+  }
+}
+
+.protocols-workspace :is(button, .button):disabled {
+  opacity: .7;
+  cursor: not-allowed;
+}
+
+.protocols-workspace .protocols-form {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.protocols-workspace :is(.protocols-field, .protocols-stage-field) {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.protocols-workspace :is(input, select, textarea) {
+  width: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 400;
+  line-height: 1.45;
+  font-size: max(1rem, 1em);
+}
+
+.protocols-workspace :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.protocols-workspace .protocols-stage-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+}
+
+.protocols-workspace .protocols-stage-field {
+  flex: 1 1 13rem;
+}
+
+.protocols-workspace .protocols-stage-actions {
+  flex: 0 1 auto;
+}
+
+.protocols-workspace :is(.protocols-error, .protocols-status) {
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  font-size: max(var(--label), .875rem);
+  line-height: 1.5;
+}
+
+.protocols-workspace .protocols-error,
+.protocols-workspace .protocols-status[role="alert"] {
+  border-inline-start-color: var(--error);
+  color: var(--error);
+}
+
+.protocols-workspace :is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .protocols-workspace {
+    gap: var(--space-4);
+  }
+
+  .protocols-workspace :is(.protocols-panel, .protocols-editor) {
+    padding: var(--space-3);
+  }
+
+  .protocols-workspace .protocols-stage-field {
+    flex-basis: 100%;
+  }
+}

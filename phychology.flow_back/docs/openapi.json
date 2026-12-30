@@ -3,7 +3,7 @@
   "info": {
     "title": "phychology.flow API",
     "version": "0.0.0",
-    "description": "Psychologist authentication and administrative API. Responses use Cache-Control: no-store. POST requires the configured Origin. Use the Vite proxy for Swagger UI. Browsers send HttpOnly cookies automatically."
+    "description": "Psychologist authentication, protocol catalog and administrative API. Private responses use Cache-Control: no-store. Unsafe methods require the configured Origin. Use the Vite proxy for Swagger UI. Browsers send HttpOnly cookies automatically."
   },
   "servers": [
     {
@@ -30,6 +30,10 @@
     {
       "name": "Audit Logs",
       "description": "Read-only event history"
+    },
+    {
+      "name": "Psychologist Protocols",
+      "description": "Published global and personal protocol catalog in the authenticated psychologist cabinet"
     }
   ],
   "paths": {
@@ -636,6 +640,479 @@
           }
         }
       }
+    },
+    "/api/v1/psychologist/protocols": {
+      "get": {
+        "tags": [
+          "Psychologist Protocols"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "summary": "List current accessible protocol versions",
+        "description": "One latest published version per visible template: shared GLOBAL protocols and the authenticated psychologist's PERSONAL protocols. Items and total share one snapshot, sorted by title then template ID. Unknown and repeated parameters are rejected; an empty page preserves the total.",
+        "operationId": "listPsychologistProtocols",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accessible protocol page",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedProtocolPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "templateId": "c1cbd695-62aa-4ea8-8738-8e839186b85c",
+                      "scope": "PERSONAL",
+                      "versionId": "ca920ec8-ce6d-41da-8ec5-a0ba42513889",
+                      "versionNumber": 1,
+                      "title": "Example protocol",
+                      "publishedAt": "2026-12-30T10:00:00.000Z",
+                      "stages": [
+                        {
+                          "id": "6d4ad045-2a68-4695-a526-20d6cb0948a1",
+                          "position": 1,
+                          "title": "First stage"
+                        },
+                        {
+                          "id": "520d6ec7-15a1-4bcf-a5e1-29ed8c82aac3",
+                          "position": 2,
+                          "title": "Second stage"
+                        }
+                      ]
+                    }
+                  ],
+                  "page": 1,
+                  "limit": 20,
+                  "total": 1
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/ProtocolSessionChanged"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Psychologist Protocols"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "summary": "Create and publish a personal protocol",
+        "description": "Creates a PERSONAL protocol and its first immutable published version in one database transaction. Ownership comes only from the authenticated session, not request fields. Exact configured Origin and JSON up to 64 KiB are required. Stage ordering follows stageTitles.",
+        "operationId": "createPsychologistProtocol",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtocolCreateRequest"
+              },
+              "example": {
+                "title": "Example protocol",
+                "stageTitles": [
+                  "First stage",
+                  "Second stage"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Protocol published",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedProtocolResponse"
+                },
+                "example": {
+                  "protocol": {
+                    "templateId": "c1cbd695-62aa-4ea8-8738-8e839186b85c",
+                    "scope": "PERSONAL",
+                    "versionId": "ca920ec8-ce6d-41da-8ec5-a0ba42513889",
+                    "versionNumber": 1,
+                    "title": "Example protocol",
+                    "publishedAt": "2026-12-30T10:00:00.000Z",
+                    "stages": [
+                      {
+                        "id": "6d4ad045-2a68-4695-a526-20d6cb0948a1",
+                        "position": 1,
+                        "title": "First stage"
+                      },
+                      {
+                        "id": "520d6ec7-15a1-4bcf-a5e1-29ed8c82aac3",
+                        "position": 2,
+                        "title": "Second stage"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/ProtocolSessionChanged"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/protocols/versions/{versionId}": {
+      "get": {
+        "tags": [
+          "Psychologist Protocols"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "summary": "Read an exact published protocol version",
+        "description": "Accessible historical versions are immutable. Foreign personal, missing and unpublished versions return the same 404.",
+        "operationId": "getPsychologistProtocolVersion",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published protocol version",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedProtocolResponse"
+                },
+                "example": {
+                  "protocol": {
+                    "templateId": "c1cbd695-62aa-4ea8-8738-8e839186b85c",
+                    "scope": "PERSONAL",
+                    "versionId": "ca920ec8-ce6d-41da-8ec5-a0ba42513889",
+                    "versionNumber": 1,
+                    "title": "Example protocol",
+                    "publishedAt": "2026-12-30T10:00:00.000Z",
+                    "stages": [
+                      {
+                        "id": "6d4ad045-2a68-4695-a526-20d6cb0948a1",
+                        "position": 1,
+                        "title": "First stage"
+                      },
+                      {
+                        "id": "520d6ec7-15a1-4bcf-a5e1-29ed8c82aac3",
+                        "position": 2,
+                        "title": "Second stage"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ProtocolNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ProtocolSessionChanged"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/protocols/{templateId}/versions": {
+      "post": {
+        "tags": [
+          "Psychologist Protocols"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "summary": "Publish a new version of a personal protocol",
+        "description": "Only the owner may publish a new PERSONAL version. Foreign, missing and GLOBAL mutation targets return 404. expectedVersionId must match the current published version under the template lock; a stale version returns 409 VERSION_CONFLICT without writing. The old version remains readable. Exact Origin and JSON up to 64 KiB are required.",
+        "operationId": "publishPsychologistProtocolVersion",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtocolAppendRequest"
+              },
+              "example": {
+                "title": "Example protocol",
+                "stageTitles": [
+                  "First stage",
+                  "Second stage"
+                ],
+                "expectedVersionId": "ca920ec8-ce6d-41da-8ec5-a0ba42513889"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New protocol version published",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedProtocolResponse"
+                },
+                "example": {
+                  "protocol": {
+                    "templateId": "c1cbd695-62aa-4ea8-8738-8e839186b85c",
+                    "scope": "PERSONAL",
+                    "versionId": "61459933-8f96-4cf3-b99e-892b6a089e4e",
+                    "versionNumber": 2,
+                    "title": "Example protocol",
+                    "publishedAt": "2026-12-30T10:00:00.000Z",
+                    "stages": [
+                      {
+                        "id": "e6e069a0-bd7c-4b56-9f45-44d6fab99176",
+                        "position": 1,
+                        "title": "First stage"
+                      },
+                      {
+                        "id": "2f764162-78a8-41da-8911-e62f0a813348",
+                        "position": 2,
+                        "title": "Second stage"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ProtocolNotFound"
+          },
+          "409": {
+            "description": "Stale session (SESSION_CHANGED) or stale latest version (VERSION_CONFLICT)",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "sessionChanged": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  },
+                  "versionConflict": {
+                    "value": {
+                      "error": {
+                        "code": "VERSION_CONFLICT",
+                        "message": "Протокол уже обновлён. Загрузите текущую версию"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -851,7 +1328,10 @@
                   "UNSUPPORTED_MEDIA_TYPE",
                   "VALIDATION_ERROR",
                   "RATE_LIMITED",
-                  "INTERNAL_ERROR"
+                  "INTERNAL_ERROR",
+                  "NOT_FOUND",
+                  "VERSION_CONFLICT",
+                  "SESSION_CHANGED"
                 ]
               },
               "message": {
@@ -1112,6 +1592,188 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 100
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ProtocolCreateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "stageTitles"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Trimmed before validation; no blank or NUL characters."
+          },
+          "stageTitles": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 30,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Trimmed before validation; no blank or NUL characters."
+            }
+          }
+        }
+      },
+      "ProtocolAppendRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "stageTitles",
+          "expectedVersionId"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Trimmed before validation; no blank or NUL characters."
+          },
+          "stageTitles": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 30,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Trimmed before validation; no blank or NUL characters."
+            }
+          },
+          "expectedVersionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PublishedProtocolStage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "position",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Trimmed before validation; no blank or NUL characters."
+          }
+        }
+      },
+      "PublishedProtocol": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "templateId",
+          "scope",
+          "versionId",
+          "versionNumber",
+          "title",
+          "publishedAt",
+          "stages"
+        ],
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "GLOBAL",
+              "PERSONAL"
+            ]
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionNumber": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Trimmed before validation; no blank or NUL characters."
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stages": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/PublishedProtocolStage"
+            }
+          }
+        }
+      },
+      "PublishedProtocolResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "protocol"
+        ],
+        "properties": {
+          "protocol": {
+            "$ref": "#/components/schemas/PublishedProtocol"
+          }
+        }
+      },
+      "PublishedProtocolPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/PublishedProtocol"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "default": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
           },
           "total": {
             "type": "integer",
@@ -1483,6 +2145,54 @@
                 "displayName": "Администратор 1",
                 "email": "admin@example.test",
                 "role": "ADMIN"
+              }
+            }
+          }
+        }
+      },
+      "ProtocolNotFound": {
+        "description": "Missing or inaccessible protocol (NOT_FOUND)",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "NOT_FOUND",
+                "message": "Протокол не найден"
+              }
+            }
+          }
+        }
+      },
+      "ProtocolSessionChanged": {
+        "description": "Session no longer matches the expected psychologist (SESSION_CHANGED)",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "SESSION_CHANGED",
+                "message": "Сессия изменилась. Обновите кабинет"
               }
             }
           }
