@@ -15,7 +15,9 @@ import { createTestTemplateRouter, createExternalTestLinkRouter, type CatalogTra
 
 import { createClientCardRouter, createInvitationPreviewRouter, type CardTransactionRunner } from './modules/client-cards/client-card.routes.js'
 
-export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner) {
+import { createClientIdentityRouter, type ClientIdentityTransactionRunner } from './modules/client-identity/client-identity.routes.js'
+
+export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner, runClientIdentityTransaction?: ClientIdentityTransactionRunner) {
   const app = express()
   app.disable('x-powered-by')
   app.use((_req, res, next) => {
@@ -89,6 +91,7 @@ export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, ru
   app.use('/api/v1/psychologist/protocols', createProtocolRouter(runProtocolTransaction))
   app.use('/api/v1/psychologist/client-cards', createClientCardRouter(runCardTransaction))
   app.use('/api/v1/client-invitations', createInvitationPreviewRouter(runCardTransaction))
+  app.use('/api/v1/client', createClientIdentityRouter(runClientIdentityTransaction))
   app.use('/api/docs', docsRouter)
 
   app.use((_req, res) => {

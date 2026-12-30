@@ -45,17 +45,18 @@ function CardRow({card,copy,language,disabled,confirm,choose,apply,cancel}:{
  const invitation=card.invitation
  const selected=confirm?.cardId===card.id&&confirm.invitationId===invitation.id?confirm:null
  return <li className="client-cards-card">
-  <div className="client-cards-card-heading"><h3>{copy.invitation}{card.number}</h3><span className="client-cards-badge">{invitation.status==='ACTIVE'?copy.active:invitation.status==='REVOKED'?copy.revoked:copy.expired}</span></div>
+  <div className="client-cards-card-heading"><h3>{copy.invitation}{card.number}</h3><span className="client-cards-badge">{invitation.status==='ACTIVE'?copy.active:invitation.status==='REVOKED'?copy.revoked:invitation.status==='CONSUMED'?copy.connected:copy.expired}</span></div>
   <dl className="client-cards-meta">
    <div><dt>{copy.protocol}</dt><dd>{card.protocolTitle} · {copy.version} {card.protocolVersionNumber}</dd></div>
    <div><dt>{copy.currentStage}</dt><dd>{card.stageTitle}</dd></div>
    <div><dt>{copy.created}</dt><dd><time dateTime={invitation.createdAt}>{date(language,invitation.createdAt)}</time></dd></div>
-   <div><dt>{copy.expires}</dt><dd><time dateTime={invitation.expiresAt}>{date(language,invitation.expiresAt)}</time></dd></div>
+   {card.pseudonym&&<div><dt>{copy.pseudonym}</dt><dd>{card.pseudonym}</dd></div>}{invitation.consumedAt&&<div><dt>{copy.connectedAt}</dt><dd><time dateTime={invitation.consumedAt}>{date(language,invitation.consumedAt)}</time></dd></div>}
+   {invitation.status!=="CONSUMED"&&<div><dt>{copy.expires}</dt><dd><time dateTime={invitation.expiresAt}>{date(language,invitation.expiresAt)}</time></dd></div>}
    {invitation.revokedAt&&<div><dt>{copy.revokedAt}</dt><dd><time dateTime={invitation.revokedAt}>{date(language,invitation.revokedAt)}</time></dd></div>}
   </dl>
   <div className="client-cards-actions">
    {invitation.status==='ACTIVE'&&<button type="button" className="button button-outline" disabled={disabled||!!confirm} onClick={()=>choose({cardId:card.id,invitationId:invitation.id,kind:'revoke'})}>{copy.revoke}</button>}
-   <button type="button" className="button button-outline" disabled={disabled||!!confirm} onClick={()=>choose({cardId:card.id,invitationId:invitation.id,kind:'reissue'})}>{copy.reissue}</button>
+{invitation.status!=="CONSUMED"&&<button type="button" className="button button-outline" disabled={disabled||!!confirm} onClick={()=>choose({cardId:card.id,invitationId:invitation.id,kind:'reissue'})}>{copy.reissue}</button>}
   </div>
   {selected&&<div className="client-cards-confirm"><p>{selected.kind==='revoke'?copy.confirmRevoke:copy.confirmReissue}</p>
     <div className="client-cards-actions"><button type="button" className="button button-gold" disabled={disabled} onClick={()=>apply(selected)}>{selected.kind==='revoke'?copy.yesRevoke:copy.yesReissue}</button><button type="button" autoFocus className="button button-outline" disabled={disabled} onClick={cancel}>{copy.cancel}</button></div>
@@ -95,7 +96,7 @@ export function ClientCardsWorkspace({actorId,language,verified,retiring}:{actor
   if(boundary(query.error))void recheck()
  },[query.error,query.isSuccess,query.isFetching,checking,recheck])
  const data=ready?query.data:undefined
- if(confirm&&data&&!data.items.some(c=>c.id===confirm.cardId&&c.invitation.id===confirm.invitationId&&(confirm.kind!=='revoke'||c.invitation.status==='ACTIVE'))){setConfirm(null);setFailure('conflict')}
+ if(confirm&&data&&!data.items.some(c=>c.id===confirm.cardId&&c.invitation.id===confirm.invitationId&&c.invitation.status!=='CONSUMED'&&(confirm.kind!=='revoke'||c.invitation.status==='ACTIVE'))){setConfirm(null);setFailure('conflict')}
  useLayoutEffect(()=>{if(failure==='conflict'&&!confirm&&!privacyBlocked)heading.current?.focus()},[failure,confirm,privacyBlocked])
  const currentPairCard=issued&&data?.items.find(c=>c.id===issued.card.id)
  const confirmedRefresh=!!data&&(page!==pairBaseline.page||query.dataUpdatedAt>pairBaseline.updatedAt)
@@ -161,7 +162,7 @@ export function ClientCardsWorkspace({actorId,language,verified,retiring}:{actor
  async function apply(change:Change){
   if(!canAct()||lock.current||unknownChange)return
   const current=data?.items.find(c=>c.id===change.cardId)
-  if(!current||current.invitation.id!==change.invitationId){setConfirm(null);setFailure('conflict');refresh();return}
+  if(!current||current.invitation.id!==change.invitationId||current.invitation.status==='CONSUMED'){setConfirm(null);setFailure('conflict');refresh();return}
   lock.current=true;setBusy(true);setConfirm(null);setFailure(null);setNotice('');setIssued(null)
   try{
    if(change.kind==='revoke'){

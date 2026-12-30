@@ -3,8 +3,8 @@ import type { Pool, PoolClient } from 'pg'
 
 type CreateInput = { protocolVersionId: string; stageId: string; clientRequestId: string }
 type Page = { page: number; limit: number }
-type Invitation = { id: string; status: 'ACTIVE'|'REVOKED'|'EXPIRED'; createdAt: string; expiresAt: string; revokedAt: string|null }
-export type ClientCard = { id:string; number:number; createdAt:string; protocolVersionId:string; protocolVersionNumber:number; protocolTitle:string; stageId:string; stageTitle:string; invitation:Invitation }
+type Invitation = { id: string; status: 'ACTIVE'|'REVOKED'|'EXPIRED'|'CONSUMED'; createdAt: string; expiresAt: string; revokedAt: string|null; consumedAt:string|null }
+export type ClientCard = { id:string; number:number; createdAt:string; protocolVersionId:string; protocolVersionNumber:number; protocolTitle:string; stageId:string; stageTitle:string; pseudonym:string|null; invitation:Invitation }
 export class CardError extends Error {
   constructor(public readonly code:'NOT_FOUND'|'CARD_ALREADY_CREATED'|'INVITATION_CHANGED') { super(code) }
 }
@@ -16,11 +16,12 @@ export function canonicalToken(token: unknown): token is string {
 export function invitationTokenHash(token: string): Buffer {
   return createHash('sha256').update('client-invitation-token-v1\0').update(Buffer.from(token,'base64url')).digest()
 }
+export function invitationCodeHash(token:string,code:string):Buffer { return createHmac('sha256',Buffer.from(token,'base64url')).update('client-invitation-code-v1\0').update(code).digest() }
 function issueSecrets() {
   const token=randomBytes(32).toString('base64url')
   const code=Array.from(randomBytes(12),byte=>alphabet.charAt(byte&31)).join('')
   return {token,code,tokenHash:invitationTokenHash(token),
-    codeHash:createHmac('sha256',Buffer.from(token,'base64url')).update('client-invitation-code-v1\0').update(code).digest()}
+    codeHash:invitationCodeHash(token,code)}
 }
 function trustedOrigin() {
   const configured=process.env.APP_ORIGIN
@@ -35,12 +36,13 @@ function trustedOrigin() {
 const projection = `
   SELECT c.id,c.number,c.created_at AS "createdAt",c.protocol_version_id AS "protocolVersionId",
     v.version_number AS "protocolVersionNumber",v.title AS "protocolTitle",
-    c.stage_id AS "stageId",s.title AS "stageTitle",
-    jsonb_build_object('id',i.id,'status',CASE WHEN i.revoked_at IS NOT NULL THEN 'REVOKED'
+    c.stage_id AS "stageId",s.title AS "stageTitle",m.pseudonym,
+    jsonb_build_object('id',i.id,'status',CASE WHEN i.consumed_at IS NOT NULL THEN 'CONSUMED' WHEN i.revoked_at IS NOT NULL THEN 'REVOKED'
       WHEN i.expires_at<=statement_timestamp() THEN 'EXPIRED' ELSE 'ACTIVE' END,
-      'createdAt',i.created_at,'expiresAt',i.expires_at,'revokedAt',i.revoked_at) AS invitation
+      'createdAt',i.created_at,'expiresAt',i.expires_at,'revokedAt',i.revoked_at,'consumedAt',i.consumed_at) AS invitation
   FROM client_cards c JOIN protocol_versions v ON v.id=c.protocol_version_id
   JOIN protocol_stages s ON s.id=c.stage_id AND s.version_id=c.protocol_version_id
+  LEFT JOIN client_memberships m ON m.card_id=c.id
   JOIN LATERAL (SELECT * FROM client_invitations WHERE card_id=c.id ORDER BY generation DESC LIMIT 1) i ON true
 `
 type Row=Omit<ClientCard,'createdAt'> & {createdAt:Date}
@@ -49,6 +51,7 @@ function dto(row:Row):ClientCard {
     ...row.invitation,createdAt:new Date(row.invitation.createdAt).toISOString(),
     expiresAt:new Date(row.invitation.expiresAt).toISOString(),
     revokedAt:row.invitation.revokedAt===null?null:new Date(row.invitation.revokedAt).toISOString(),
+    consumedAt:row.invitation.consumedAt===null?null:new Date(row.invitation.consumedAt).toISOString(),
   }}
 }
 /** Caller owns transaction. Actor is authenticated by route; database role is shared, not RLS. */
@@ -69,10 +72,10 @@ export function clientCardRepository(client: PoolClient) {
   async function currentLocked(owner:string,cardId:string,expectedInvitationId:string) {
     const locked=await client.query('SELECT id FROM client_cards WHERE owner_psychologist_id=$1 AND id=$2 FOR UPDATE',[owner,cardId])
     if(!locked.rowCount)throw new CardError('NOT_FOUND')
-    const result=await client.query<{id:string;generation:number;revoked_at:Date|null}>(
-      'SELECT id,generation,revoked_at FROM client_invitations WHERE card_id=$1 ORDER BY generation DESC LIMIT 1',[cardId])
+    const result=await client.query<{id:string;generation:number;revoked_at:Date|null;consumed_at:Date|null}>(
+      'SELECT id,generation,revoked_at,consumed_at FROM client_invitations WHERE card_id=$1 ORDER BY generation DESC LIMIT 1',[cardId])
     const current=result.rows[0]
-    if(!current || current.id!==expectedInvitationId.toLowerCase())throw new CardError('INVITATION_CHANGED')
+    if(!current || current.id!==expectedInvitationId.toLowerCase() || current.consumed_at!==null)throw new CardError('INVITATION_CHANGED')
     return current
   }
   return {
@@ -108,17 +111,21 @@ export function clientCardRepository(client: PoolClient) {
     async revoke(owner:string,id:string,expected:string) {
       const previous=await currentLocked(owner,id,expected)
       if(previous.revoked_at===null) await client.query('UPDATE client_invitations SET revoked_at=clock_timestamp() WHERE id=$1',[previous.id])
+      const pending=(await client.query<{login:string}>('DELETE FROM client_invitation_setups WHERE invitation_id=$1 RETURNING login',[previous.id])).rows[0]
+      if(pending)await client.query('DELETE FROM client_login_reservations WHERE login=$1 AND NOT EXISTS(SELECT 1 FROM client_accounts WHERE login=$1)',[pending.login])
       return {card:await get(owner,id)}
     },
     async reissue(owner:string,id:string,expected:string) {
       const previous=await currentLocked(owner,id,expected)
       if(previous.revoked_at===null) await client.query('UPDATE client_invitations SET revoked_at=clock_timestamp() WHERE id=$1',[previous.id])
+      const pending=(await client.query<{login:string}>('DELETE FROM client_invitation_setups WHERE invitation_id=$1 RETURNING login',[previous.id])).rows[0]
+      if(pending)await client.query('DELETE FROM client_login_reservations WHERE login=$1 AND NOT EXISTS(SELECT 1 FROM client_accounts WHERE login=$1)',[pending.login])
       const credentials=await issue(id,previous.generation+1)
       return {card:await get(owner,id),credentials}
     },
     async preview(token:string) {
       if(!canonicalToken(token))return false
-      const result=await client.query('SELECT 1 FROM client_invitations WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>statement_timestamp()',[invitationTokenHash(token)])
+      const result=await client.query('SELECT 1 FROM client_invitations WHERE token_hash=$1 AND revoked_at IS NULL AND consumed_at IS NULL AND failed_code_attempts<5 AND expires_at>statement_timestamp()',[invitationTokenHash(token)])
       return Boolean(result.rowCount)
     }
   }

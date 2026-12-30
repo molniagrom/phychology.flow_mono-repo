@@ -11,6 +11,7 @@ import {hashSessionToken,newSessionToken} from '../src/modules/auth/session.js'
 import {protocolRepository,type PublishedProtocol} from '../src/modules/protocols/protocol.repository.js'
 import {clientCardRepository,invitationTokenHash,type ClientCard} from '../src/modules/client-cards/client-card.repository.js'
 import type {CardTransactionRunner} from '../src/modules/client-cards/client-card.routes.js'
+import {clientIdentityRepository} from '../src/modules/client-identity/client-identity.repository.js'
 
 const path='/api/v1/psychologist/client-cards'
 const previewPath='/api/v1/client-invitations/preview'
@@ -96,8 +97,8 @@ async function preview(token:string){
   const r=await request('',{headers:{'X-Invitation-Token':token}},previewPath)
   assert.equal(r.headers.get('Referrer-Policy'),'no-referrer');return r
 }
-const invitationDto=z.strictObject({id:z.uuid(),status:z.enum(['ACTIVE','REVOKED','EXPIRED']),createdAt:z.iso.datetime(),expiresAt:z.iso.datetime(),revokedAt:z.iso.datetime().nullable()})
-const cardDto=z.strictObject({id:z.uuid(),number:z.number().int().positive(),createdAt:z.iso.datetime(),protocolVersionId:z.uuid(),protocolVersionNumber:z.number().int().positive(),protocolTitle:z.string(),stageId:z.uuid(),stageTitle:z.string(),invitation:invitationDto})
+const invitationDto=z.strictObject({id:z.uuid(),status:z.enum(['ACTIVE','REVOKED','EXPIRED','CONSUMED']),createdAt:z.iso.datetime(),expiresAt:z.iso.datetime(),revokedAt:z.iso.datetime().nullable(),consumedAt:z.iso.datetime().nullable()})
+const cardDto=z.strictObject({id:z.uuid(),number:z.number().int().positive(),createdAt:z.iso.datetime(),protocolVersionId:z.uuid(),protocolVersionNumber:z.number().int().positive(),protocolTitle:z.string(),stageId:z.uuid(),stageTitle:z.string(),pseudonym:z.string().nullable(),invitation:invitationDto})
 const issueDto=z.strictObject({card:cardDto,credentials:z.strictObject({link:z.string(),code:z.string().regex(/^[0-9A-HJKMNP-TV-Z]{12}$/)})})
 test('real auth, expected identity, exact origin and strict stage selection',async()=>{
   await denied(await request(),401,'UNAUTHENTICATED')
@@ -177,6 +178,9 @@ test('two real transactions serialize per-owner numbering and replay in disposab
     const migration=await import(migrationPath) as {up(pgm:{sql(s:string):void}):void}
     let sql='';migration.up({sql(s){sql=s}});assert.ok(sql)
     await a.query(sql)
+    const identityMigrationPath='../migrations/1797682128552_create-client-identity.mjs'
+    const identityMigration=await import(identityMigrationPath) as {up(pgm:{sql(s:string):void}):void}
+    sql='';identityMigration.up({sql(s){sql=s}});assert.ok(sql);await a.query(sql)
     const actor=randomUUID(),template=randomUUID(),version=randomUUID(),stage=randomUUID()
     await a.query('INSERT INTO users VALUES($1)',[actor])
     await a.query("INSERT INTO protocol_templates VALUES($1,'PERSONAL',$2)",[template,actor])
@@ -207,6 +211,72 @@ test('two real transactions serialize per-owner numbering and replay in disposab
     await b.query('ROLLBACK')
     assert.equal((await a.query('SELECT count(*)::int n FROM client_cards')).rows[0].n,2)
     assert.equal((await a.query('SELECT count(*)::int n FROM client_invitations')).rows[0].n,2)
+    const waitBlocked=async()=>{
+      for(let i=0;i<60;i++){
+        await a.query('SELECT pg_stat_clear_snapshot()')
+        const wait=(await a.query('SELECT wait_event_type FROM pg_stat_activity WHERE pid=$1',[pid])).rows[0]
+        if(wait?.wait_event_type==='Lock')return
+        await new Promise(resolve=>setTimeout(resolve,50))
+      }
+      assert.fail('Second transaction did not reach expected lock')
+    }
+    const pass='Synthetic race password'
+    const firstToken=new URL(first.credentials.link).hash.slice(1)
+    await a.query('BEGIN')
+    const setup=await clientIdentityRepository(a).prepare(firstToken,first.credentials.code)
+    assert.ok(!('failure' in setup))
+    await a.query('COMMIT')
+    await a.query('BEGIN');await b.query('BEGIN')
+    const accept={code:first.credentials.code,setupToken:setup.setupToken,pseudonym:'Race alias',password:pass}
+    const winner=await clientIdentityRepository(a).acceptNew(firstToken,accept)
+    assert.ok(!('failure' in winner))
+    const loser=clientIdentityRepository(b).acceptNew(firstToken,accept)
+    pending=loser;void loser.catch(()=>undefined)
+    await waitBlocked();await a.query('COMMIT')
+    assert.deepEqual(await loser,{failure:'INVITATION_UNAVAILABLE'});pending=undefined
+    await b.query('COMMIT')
+    assert.equal((await a.query('SELECT count(*)::int n FROM client_accounts')).rows[0].n,1)
+    assert.equal((await a.query('SELECT count(*)::int n FROM client_memberships')).rows[0].n,1)
+
+    // Two same-login successes serialize on persistent throttle row, no deleted-row race.
+    await a.query('BEGIN');await b.query('BEGIN')
+    const firstLogin=await clientIdentityRepository(a).login(setup.login,pass,undefined)
+    assert.ok(!('failure' in firstLogin))
+    const secondLogin=clientIdentityRepository(b).login(setup.login,pass,undefined)
+    pending=secondLogin;void secondLogin.catch(()=>undefined)
+    await waitBlocked();await a.query('COMMIT')
+    const secondLogged=await secondLogin;pending=undefined;assert.ok(!('failure' in secondLogged))
+    await b.query('COMMIT')
+    // Recovery races consume the old recovery code once and revoke all existing sessions.
+    await a.query('BEGIN');await b.query('BEGIN')
+    const newPass='Synthetic new race password'
+    const recovered=await clientIdentityRepository(a).recover(setup.login,setup.recoveryCode,newPass)
+    assert.ok(!('failure' in recovered))
+    const staleRecovery=clientIdentityRepository(b).recover(setup.login,setup.recoveryCode,'Synthetic losing password')
+    pending=staleRecovery;void staleRecovery.catch(()=>undefined)
+    await waitBlocked();await a.query('COMMIT')
+    assert.deepEqual(await staleRecovery,{failure:'INVALID_CREDENTIALS'});pending=undefined
+    await b.query('COMMIT')
+    assert.deepEqual(await clientIdentityRepository(a).me(firstLogin.token),{failure:'UNAUTHENTICATED'})
+    assert.deepEqual(await clientIdentityRepository(a).me(secondLogged.token),{failure:'UNAUTHENTICATED'})
+
+    // Stale existing-account acceptance waits for card lock; revoke session
+    // while waiting; no wrong-code counter must be incremented.
+    await a.query('BEGIN')
+    const current=await clientIdentityRepository(a).login(setup.login,newPass,undefined)
+    assert.ok(!('failure' in current));await a.query('COMMIT')
+    const secondToken=new URL(result.credentials.link).hash.slice(1)
+    await a.query('BEGIN');await b.query('BEGIN')
+    await a.query('SELECT id FROM client_cards WHERE id=$1 FOR UPDATE',[result.card.id])
+    const wrong=(result.credentials.code[0]==='A'?'B':'A')+result.credentials.code.slice(1)
+    const staleAttach=clientIdentityRepository(b).acceptExisting(secondToken,wrong,'No membership',current.token,current.data.client.id)
+    pending=staleAttach;void staleAttach.catch(()=>undefined)
+    await waitBlocked()
+    assert.deepEqual(await clientIdentityRepository(a).logout(current.token,current.data.client.id),{ok:true})
+    await a.query('COMMIT')
+    assert.deepEqual(await staleAttach,{failure:'UNAUTHENTICATED'});pending=undefined
+    await b.query('COMMIT')
+    assert.equal((await a.query('SELECT failed_code_attempts FROM client_invitations WHERE id=$1',[result.card.invitation.id])).rows[0].failed_code_attempts,0)
   }finally{
     await a.query('ROLLBACK')
     if(pending)await pending.catch(()=>undefined)
@@ -215,7 +285,7 @@ test('two real transactions serialize per-owner numbering and replay in disposab
     if(created){
       assert.match(name,/^card_race_[a-f0-9]{32}$/)
       const tableNames=(await a.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 ORDER BY tablename',[name])).rows.map(r=>r.tablename)
-      assert.ok(tableNames.every(table=>['users','protocol_templates','protocol_versions','protocol_stages','client_cards','client_invitations'].includes(table)))
+      assert.ok(tableNames.every(table=>['users','protocol_templates','protocol_versions','protocol_stages','client_cards','client_invitations','client_login_reservations','client_accounts','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles'].includes(table)))
       await a.query('DROP SCHEMA "'+name+'" CASCADE')
       assert.equal((await a.query('SELECT to_regnamespace($1) AS schema',[name])).rows[0].schema,null)
     }

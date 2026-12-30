@@ -12,8 +12,8 @@ const actor=randomUUID(),other=randomUUID(),cardId=randomUUID(),invitationId=ran
 const protocolVersionId=randomUUID(),stageId=randomUUID(),clientRequestId=randomUUID()
 const origin='https://flow.example.com',token='A'.repeat(43),link=origin+'/invite#'+token,code='0123456789AB'
 const card:ClientCard={
- id:cardId,number:1,createdAt:'2026-12-30T10:00:00.000Z',protocolVersionId,protocolVersionNumber:1,protocolTitle:'Synthetic protocol',stageId,stageTitle:'Stage',
- invitation:{id:invitationId,status:'ACTIVE',createdAt:'2026-12-30T10:00:00.000Z',expiresAt:'2027-01-02T10:00:00.000Z',revokedAt:null},
+ id:cardId,number:1,createdAt:'2026-12-30T10:00:00.000Z',protocolVersionId,protocolVersionNumber:1,protocolTitle:'Synthetic protocol',stageId,stageTitle:'Stage',pseudonym:null,
+ invitation:{id:invitationId,status:'ACTIVE',createdAt:'2026-12-30T10:00:00.000Z',expiresAt:'2027-01-02T10:00:00.000Z',revokedAt:null,consumedAt:null},
 }
 const page={items:[card],page:1,limit:20,total:1}
 const issued={card,credentials:{link,code}}
@@ -107,4 +107,14 @@ test('card cache cleanup aborts retired actor reads, keeps admin/protocol/templa
  for(const key of keys.slice(1))assert.equal(client.getQueryData(key),'metadata')
  await clearClientCardCache(client);assert.equal(client.getQueryData(keys[1]),undefined)
  assert.equal(client.getQueryData(ADMIN_SESSION_KEY),'metadata');client.clear()
+})
+
+test('connected cards expose only chosen pseudonym and consumed timestamp, no credentials',async()=>{
+ const consumed={...card,pseudonym:'Synthetic alias',invitation:{...card.invitation,status:'CONSUMED',consumedAt:card.createdAt}}
+ globalThis.fetch=async()=>response({card:consumed})
+ assert.equal((await getClientCard(actor,cardId)).pseudonym,'Synthetic alias')
+ globalThis.fetch=async()=>response({card:{...consumed,pseudonym:null}})
+ await assert.rejects(getClientCard(actor,cardId),ProtocolError)
+ globalThis.fetch=async()=>response({card:{...card,pseudonym:'Synthetic alias'}})
+ await assert.rejects(getClientCard(actor,cardId),ProtocolError)
 })

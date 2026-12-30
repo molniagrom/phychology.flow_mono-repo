@@ -1,0 +1,274 @@
+.client-onboarding {
+  display: grid;
+  align-content: safe center;
+  justify-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  min-block-size: 100dvh;
+  min-inline-size: 0;
+  padding: var(--space-6);
+  color: var(--ink);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.client-onboarding > * {
+  inline-size: min(100%, 36rem);
+  min-inline-size: 0;
+}
+
+/* Do not override privacy gating when a panel has a grid layout. */
+.client-onboarding [hidden] {
+  display: none !important;
+}
+
+.client-onboarding .client-onboarding-panel {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  padding: var(--space-6);
+  margin: 0;
+  border: 1px solid var(--line);
+  border-block-start: 4px solid var(--gold);
+  border-radius: var(--radius-panel);
+  background: var(--paper);
+}
+
+.client-onboarding .client-onboarding-heading {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.client-onboarding .client-onboarding-heading h1,
+.client-onboarding .client-onboarding-panel > h1 {
+  font-size: clamp(1.625rem, 3vw, 2.25rem);
+  line-height: 1.2;
+}
+
+.client-onboarding .client-onboarding-panel h2 {
+  font-size: clamp(1.25rem, 2.5vw, 1.5rem);
+  line-height: 1.3;
+}
+
+.client-onboarding .client-onboarding-form {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.client-onboarding .client-onboarding-field {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.client-onboarding :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  display: block;
+  width: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: max(1rem, 1em);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.client-onboarding :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.client-onboarding input:is([type="checkbox"], [type="radio"]) {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  min-inline-size: 1.25rem;
+  min-block-size: 1.25rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent-ink);
+  flex: none;
+}
+
+.client-onboarding .client-onboarding-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: 44px;
+  line-height: 1.45;
+}
+
+.client-onboarding :is(button, .button) {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: max(var(--label), .875rem);
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
+}
+
+.client-onboarding .button.button-gold,
+.client-onboarding button.button-gold {
+  background: var(--gold);
+  color: var(--navy);
+  border-color: transparent;
+}
+
+.client-onboarding .button.button-outline {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--edge);
+}
+
+.client-onboarding :is(button, .button):disabled {
+  opacity: .7;
+  cursor: not-allowed;
+}
+
+.client-onboarding a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+}
+
+.client-onboarding :is(.client-onboarding-actions > a, .client-onboarding-panel > a) {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding-block: var(--space-2);
+}
+
+.client-onboarding a.button.button-gold {
+  color: var(--navy);
+  text-decoration: none;
+}
+
+.client-onboarding .client-onboarding-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.client-onboarding .client-onboarding-secret {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+}
+
+.client-onboarding .client-onboarding-secret-row {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+
+.client-onboarding .client-onboarding-secret input[readonly] {
+  color: var(--ink);
+  background: var(--canvas);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+  font-size: 1rem;
+}
+
+.client-onboarding .client-onboarding-list {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.client-onboarding .client-onboarding-item {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+
+.client-onboarding .client-onboarding-muted {
+  color: var(--muted);
+  font-size: max(var(--label), .875rem);
+  line-height: 1.5;
+}
+
+.client-onboarding :is(.client-onboarding-status, .client-onboarding-error, .client-onboarding-warning) {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  margin: 0;
+  border: 1px solid var(--edge);
+  border-inline-start: 3px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  font-size: max(var(--label), .875rem);
+  line-height: 1.5;
+}
+
+.client-onboarding :is(.client-onboarding-error, .client-onboarding-status[role="alert"]) {
+  border-inline-start-color: var(--error);
+  color: var(--error);
+}
+
+.client-onboarding .client-onboarding-warning {
+  border-inline-start: 4px solid var(--accent-ink);
+  font-weight: 500;
+}
+
+.client-onboarding :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .client-onboarding button:enabled:hover {
+    background: var(--wash);
+  }
+
+  .client-onboarding button.button-gold:enabled:hover {
+    background: color-mix(in srgb, var(--gold) 80%, var(--ivory));
+  }
+
+  .client-onboarding a:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+@media (max-width: 520px) {
+  .client-onboarding {
+    padding: var(--space-3);
+  }
+
+  .client-onboarding :is(.client-onboarding-panel, .client-onboarding-secret, .client-onboarding-secret-row) {
+    padding: var(--space-3);
+  }
+}

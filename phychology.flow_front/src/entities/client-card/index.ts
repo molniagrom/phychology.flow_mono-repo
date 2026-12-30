@@ -10,12 +10,12 @@ const code=z.string().regex(/^[0-9A-HJKMNP-TV-Z]{12}$/)
 const title=z.string().min(1).max(200).refine(s=>s===s.trim()&&!s.includes('\u0000'))
 const timestamp=z.iso.datetime()
 const invitationSchema=z.strictObject({
- id:uuid,status:z.enum(['ACTIVE','REVOKED','EXPIRED']),createdAt:timestamp,expiresAt:timestamp,revokedAt:timestamp.nullable(),
-}).refine(i=>Date.parse(i.expiresAt)>Date.parse(i.createdAt)&&(i.status==='REVOKED'?i.revokedAt!==null:i.revokedAt===null))
+ id:uuid,status:z.enum(['ACTIVE','REVOKED','EXPIRED','CONSUMED']),createdAt:timestamp,expiresAt:timestamp,revokedAt:timestamp.nullable(),consumedAt:timestamp.nullable(),
+}).refine(i=>Date.parse(i.expiresAt)>Date.parse(i.createdAt)&&(i.status==='REVOKED'?i.revokedAt!==null:i.revokedAt===null)&&(i.status==='CONSUMED'?i.consumedAt!==null:i.consumedAt===null))
 const cardSchema=z.strictObject({
  id:uuid,number:z.int().positive(),createdAt:timestamp,protocolVersionId:uuid,protocolVersionNumber:z.int().positive(),
- protocolTitle:title,stageId:uuid,stageTitle:title,invitation:invitationSchema,
-})
+ protocolTitle:title,stageId:uuid,stageTitle:title,pseudonym:z.string().min(1).max(60).refine(s=>s===s.trim()&&!/[\p{Cc}\p{Cf}]/u.test(s)).nullable(),invitation:invitationSchema,
+}).refine(c=>(c.invitation.status==='CONSUMED')===(c.pseudonym!==null))
 export type ClientCard=z.infer<typeof cardSchema>
 const pageSchema=z.strictObject({items:z.array(cardSchema),page:z.int().min(1).max(10000),limit:z.int().min(1).max(50),total:z.int().nonnegative()})
  .refine(p=>p.items.length<=p.limit&&(p.items.length===0||p.total>=(p.page-1)*p.limit+p.items.length)&&new Set(p.items.map(c=>c.id)).size===p.items.length)
