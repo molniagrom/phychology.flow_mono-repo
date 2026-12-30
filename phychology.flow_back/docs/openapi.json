@@ -3,7 +3,7 @@
   "info": {
     "title": "phychology.flow API",
     "version": "0.0.0",
-    "description": "Psychologist authentication, protocol catalog and administrative API. Private responses use Cache-Control: no-store. Unsafe methods require the configured Origin. Use the Vite proxy for Swagger UI. Browsers send HttpOnly cookies automatically."
+    "description": "Authentication, psychologist protocol catalog, shared and private unscored test library and external metadata, and administrative API. Private responses use Cache-Control: no-store. Unsafe methods require configured Origin."
   },
   "servers": [
     {
@@ -34,6 +34,14 @@
     {
       "name": "Psychologist Protocols",
       "description": "Published global and personal protocol catalog in the authenticated psychologist cabinet"
+    },
+    {
+      "name": "Test Template Catalog",
+      "description": "Unscored shared/personal test templates, durable drafts, immutable publication, authorized copying"
+    },
+    {
+      "name": "External Test References",
+      "description": "Personal HTTPS metadata; no server requests or clinical assignments"
     }
   ],
   "paths": {
@@ -1113,6 +1121,2716 @@
           }
         }
       }
+    },
+    "/api/v1/admin/test-templates": {
+      "get": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "listAdminTestTemplates",
+        "summary": "List latest accessible unscored test templates",
+        "description": "GLOBAL published only.",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published template page",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedTestTemplatePage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                      "scope": "GLOBAL",
+                      "sourceVersionId": null,
+                      "copyAllowed": true,
+                      "kind": "UNSCORED",
+                      "title": "Neutral example",
+                      "author": "",
+                      "versionId": "204fb1b8-978e-4781-a8c2-21bad22afea1",
+                      "versionNumber": 1,
+                      "publishedAt": "2026-12-30T10:00:00.000Z",
+                      "questionCount": 1
+                    }
+                  ],
+                  "page": 1,
+                  "limit": 20,
+                  "total": 1
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/test-templates/versions/{versionId}": {
+      "get": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "getAdminTestVersion",
+        "summary": "Get exact accessible historical published version",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published version",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedTestTemplateResponse"
+                },
+                "example": {
+                  "template": {
+                    "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                    "scope": "GLOBAL",
+                    "sourceVersionId": null,
+                    "copyAllowed": true,
+                    "kind": "UNSCORED",
+                    "title": "Neutral example",
+                    "author": "",
+                    "instructions": "Synthetic example only",
+                    "questions": [
+                      {
+                        "id": "f7d90cbe-621a-4f05-954a-05bfe6920aad",
+                        "type": "TEXT",
+                        "prompt": "Describe a favorite hobby",
+                        "required": false
+                      }
+                    ],
+                    "versionId": "204fb1b8-978e-4781-a8c2-21bad22afea1",
+                    "versionNumber": 1,
+                    "publishedAt": "2026-12-30T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/test-templates/drafts": {
+      "get": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "listAdminTestDrafts",
+        "summary": "List editable persisted drafts",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Draft page",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestDraftPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                      "scope": "GLOBAL",
+                      "sourceVersionId": null,
+                      "copyAllowed": true,
+                      "kind": "UNSCORED",
+                      "title": "",
+                      "author": "",
+                      "revision": 1,
+                      "baseVersionId": null,
+                      "updatedAt": "2026-12-30T10:00:00.000Z",
+                      "questionCount": 0
+                    }
+                  ],
+                  "page": 1,
+                  "limit": 20,
+                  "total": 1
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "createAdminTestDraft",
+        "summary": "Persist blank revision one (not published)",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCopyPolicyRequest"
+              },
+              "example": {
+                "copyAllowed": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Blank draft",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestDraftResponse"
+                },
+                "example": {
+                  "draft": {
+                    "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                    "scope": "GLOBAL",
+                    "sourceVersionId": null,
+                    "copyAllowed": false,
+                    "kind": "UNSCORED",
+                    "title": "",
+                    "author": "",
+                    "instructions": "",
+                    "questions": [],
+                    "revision": 1,
+                    "baseVersionId": null,
+                    "updatedAt": "2026-12-30T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/test-templates/{templateId}/draft": {
+      "get": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "getAdminTestDraft",
+        "summary": "Read editable draft",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Draft",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestDraftResponse"
+                },
+                "example": {
+                  "draft": {
+                    "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                    "scope": "GLOBAL",
+                    "sourceVersionId": null,
+                    "copyAllowed": true,
+                    "kind": "UNSCORED",
+                    "title": "",
+                    "author": "",
+                    "instructions": "",
+                    "questions": [],
+                    "revision": 1,
+                    "baseVersionId": null,
+                    "updatedAt": "2026-12-30T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "startAdminTestDraft",
+        "summary": "Open a persisted draft cloned from current published version",
+        "description": "Template lock checks expected version; existing draft is never overwritten.",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartTestDraftRequest"
+              },
+              "example": {
+                "expectedVersionId": "204fb1b8-978e-4781-a8c2-21bad22afea1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Draft created",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestDraftResponse"
+                },
+                "example": {
+                  "draft": {
+                    "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                    "scope": "GLOBAL",
+                    "sourceVersionId": null,
+                    "copyAllowed": true,
+                    "kind": "UNSCORED",
+                    "title": "Neutral example",
+                    "author": "",
+                    "instructions": "Synthetic example only",
+                    "questions": [
+                      {
+                        "id": "f7d90cbe-621a-4f05-954a-05bfe6920aad",
+                        "type": "TEXT",
+                        "prompt": "Describe a favorite hobby",
+                        "required": false
+                      }
+                    ],
+                    "revision": 1,
+                    "baseVersionId": "204fb1b8-978e-4781-a8c2-21bad22afea1",
+                    "updatedAt": "2026-12-30T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  },
+                  "DRAFT_EXISTS": {
+                    "value": {
+                      "error": {
+                        "code": "DRAFT_EXISTS",
+                        "message": "Черновик уже существует"
+                      }
+                    }
+                  },
+                  "VERSION_CONFLICT": {
+                    "value": {
+                      "error": {
+                        "code": "VERSION_CONFLICT",
+                        "message": "Опубликована новая версия. Обновите список"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "saveAdminTestDraft",
+        "summary": "Save draft using revision and base generation preconditions",
+        "description": "Both expectedRevision and nullable expectedBaseVersionId must match. Empty/incomplete draft fields allowed; JSON ≤256KiB. Unsafe methods require configured Origin and actor-keyed local write limiter.",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveTestDraftRequest"
+              },
+              "example": {
+                "expectedRevision": 1,
+                "expectedBaseVersionId": null,
+                "title": "Neutral example",
+                "author": "",
+                "instructions": "Synthetic example only",
+                "questions": [
+                  {
+                    "id": "f7d90cbe-621a-4f05-954a-05bfe6920aad",
+                    "type": "TEXT",
+                    "prompt": "Describe a favorite hobby",
+                    "required": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft saved",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestDraftResponse"
+                },
+                "example": {
+                  "draft": {
+                    "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                    "scope": "GLOBAL",
+                    "sourceVersionId": null,
+                    "copyAllowed": true,
+                    "kind": "UNSCORED",
+                    "title": "Neutral example",
+                    "author": "",
+                    "instructions": "Synthetic example only",
+                    "questions": [
+                      {
+                        "id": "f7d90cbe-621a-4f05-954a-05bfe6920aad",
+                        "type": "TEXT",
+                        "prompt": "Describe a favorite hobby",
+                        "required": false
+                      }
+                    ],
+                    "revision": 2,
+                    "baseVersionId": null,
+                    "updatedAt": "2026-12-30T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  },
+                  "DRAFT_CONFLICT": {
+                    "value": {
+                      "error": {
+                        "code": "DRAFT_CONFLICT",
+                        "message": "Черновик уже изменён. Загрузите текущую ревизию"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/test-templates/{templateId}/draft/publish": {
+      "post": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "publishAdminTestDraft",
+        "summary": "Validate and publish immutable test version, remove draft atomically",
+        "description": "Requires current revision/base/latest. Title, author, prompts, options trimmed; nonblank title/prompts, 1–60 questions, distinct options and numeric min<=max. No scores or submitted answers.",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishTestDraftRequest"
+              },
+              "example": {
+                "expectedRevision": 2,
+                "expectedBaseVersionId": null
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Version published",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedTestTemplateResponse"
+                },
+                "example": {
+                  "template": {
+                    "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                    "scope": "GLOBAL",
+                    "sourceVersionId": null,
+                    "copyAllowed": true,
+                    "kind": "UNSCORED",
+                    "title": "Neutral example",
+                    "author": "",
+                    "instructions": "Synthetic example only",
+                    "questions": [
+                      {
+                        "id": "f7d90cbe-621a-4f05-954a-05bfe6920aad",
+                        "type": "TEXT",
+                        "prompt": "Describe a favorite hobby",
+                        "required": false
+                      }
+                    ],
+                    "versionId": "204fb1b8-978e-4781-a8c2-21bad22afea1",
+                    "versionNumber": 1,
+                    "publishedAt": "2026-12-30T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  },
+                  "DRAFT_CONFLICT": {
+                    "value": {
+                      "error": {
+                        "code": "DRAFT_CONFLICT",
+                        "message": "Черновик уже изменён. Загрузите текущую ревизию"
+                      }
+                    }
+                  },
+                  "VERSION_CONFLICT": {
+                    "value": {
+                      "error": {
+                        "code": "VERSION_CONFLICT",
+                        "message": "Опубликована новая версия. Обновите список"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/test-templates/{templateId}/copy-policy": {
+      "patch": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "setAdminTestCopyPolicy",
+        "summary": "Set current shared template copy permission",
+        "description": "Can change policy on a draft or published template. Previously valid copies are not removed.",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCopyPolicyRequest"
+              },
+              "example": {
+                "copyAllowed": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current policy",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCopyPolicyResponse"
+                },
+                "example": {
+                  "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                  "copyAllowed": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/test-templates": {
+      "get": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "operationId": "listPsychologistTestTemplates",
+        "summary": "List latest accessible unscored test templates",
+        "description": "GLOBAL and own PERSONAL published only.",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published template page",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedTestTemplatePage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                      "scope": "PERSONAL",
+                      "sourceVersionId": null,
+                      "copyAllowed": false,
+                      "kind": "UNSCORED",
+                      "title": "Neutral example",
+                      "author": "",
+                      "versionId": "204fb1b8-978e-4781-a8c2-21bad22afea1",
+                      "versionNumber": 1,
+                      "publishedAt": "2026-12-30T10:00:00.000Z",
+                      "questionCount": 1
+                    }
+                  ],
+                  "page": 1,
+                  "limit": 20,
+                  "total": 1
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/test-templates/versions/{versionId}": {
+      "get": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "operationId": "getPsychologistTestVersion",
+        "summary": "Get exact accessible historical published version",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published version",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedTestTemplateResponse"
+                },
+                "example": {
+                  "template": {
+                    "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                    "scope": "PERSONAL",
+                    "sourceVersionId": null,
+                    "copyAllowed": false,
+                    "kind": "UNSCORED",
+                    "title": "Neutral example",
+                    "author": "",
+                    "instructions": "Synthetic example only",
+                    "questions": [
+                      {
+                        "id": "f7d90cbe-621a-4f05-954a-05bfe6920aad",
+                        "type": "TEXT",
+                        "prompt": "Describe a favorite hobby",
+                        "required": false
+                      }
+                    ],
+                    "versionId": "204fb1b8-978e-4781-a8c2-21bad22afea1",
+                    "versionNumber": 1,
+                    "publishedAt": "2026-12-30T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/test-templates/drafts": {
+      "get": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "operationId": "listPsychologistTestDrafts",
+        "summary": "List editable persisted drafts",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Draft page",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestDraftPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                      "scope": "PERSONAL",
+                      "sourceVersionId": null,
+                      "copyAllowed": false,
+                      "kind": "UNSCORED",
+                      "title": "",
+                      "author": "",
+                      "revision": 1,
+                      "baseVersionId": null,
+                      "updatedAt": "2026-12-30T10:00:00.000Z",
+                      "questionCount": 0
+                    }
+                  ],
+                  "page": 1,
+                  "limit": 20,
+                  "total": 1
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "operationId": "createPsychologistTestDraft",
+        "summary": "Persist blank revision one (not published)",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlankPsychologistTestDraftRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Blank draft",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestDraftResponse"
+                },
+                "example": {
+                  "draft": {
+                    "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                    "scope": "PERSONAL",
+                    "sourceVersionId": null,
+                    "copyAllowed": false,
+                    "kind": "UNSCORED",
+                    "title": "",
+                    "author": "",
+                    "instructions": "",
+                    "questions": [],
+                    "revision": 1,
+                    "baseVersionId": null,
+                    "updatedAt": "2026-12-30T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/test-templates/{templateId}/draft": {
+      "get": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "operationId": "getPsychologistTestDraft",
+        "summary": "Read editable draft",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Draft",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestDraftResponse"
+                },
+                "example": {
+                  "draft": {
+                    "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                    "scope": "PERSONAL",
+                    "sourceVersionId": null,
+                    "copyAllowed": false,
+                    "kind": "UNSCORED",
+                    "title": "",
+                    "author": "",
+                    "instructions": "",
+                    "questions": [],
+                    "revision": 1,
+                    "baseVersionId": null,
+                    "updatedAt": "2026-12-30T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "operationId": "startPsychologistTestDraft",
+        "summary": "Open a persisted draft cloned from current published version",
+        "description": "Template lock checks expected version; existing draft is never overwritten.",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartTestDraftRequest"
+              },
+              "example": {
+                "expectedVersionId": "204fb1b8-978e-4781-a8c2-21bad22afea1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Draft created",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestDraftResponse"
+                },
+                "example": {
+                  "draft": {
+                    "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                    "scope": "PERSONAL",
+                    "sourceVersionId": null,
+                    "copyAllowed": false,
+                    "kind": "UNSCORED",
+                    "title": "Neutral example",
+                    "author": "",
+                    "instructions": "Synthetic example only",
+                    "questions": [
+                      {
+                        "id": "f7d90cbe-621a-4f05-954a-05bfe6920aad",
+                        "type": "TEXT",
+                        "prompt": "Describe a favorite hobby",
+                        "required": false
+                      }
+                    ],
+                    "revision": 1,
+                    "baseVersionId": "204fb1b8-978e-4781-a8c2-21bad22afea1",
+                    "updatedAt": "2026-12-30T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  },
+                  "DRAFT_EXISTS": {
+                    "value": {
+                      "error": {
+                        "code": "DRAFT_EXISTS",
+                        "message": "Черновик уже существует"
+                      }
+                    }
+                  },
+                  "VERSION_CONFLICT": {
+                    "value": {
+                      "error": {
+                        "code": "VERSION_CONFLICT",
+                        "message": "Опубликована новая версия. Обновите список"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "operationId": "savePsychologistTestDraft",
+        "summary": "Save draft using revision and base generation preconditions",
+        "description": "Both expectedRevision and nullable expectedBaseVersionId must match. Empty/incomplete draft fields allowed; JSON ≤256KiB. Unsafe methods require configured Origin and actor-keyed local write limiter.",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveTestDraftRequest"
+              },
+              "example": {
+                "expectedRevision": 1,
+                "expectedBaseVersionId": null,
+                "title": "Neutral example",
+                "author": "",
+                "instructions": "Synthetic example only",
+                "questions": [
+                  {
+                    "id": "f7d90cbe-621a-4f05-954a-05bfe6920aad",
+                    "type": "TEXT",
+                    "prompt": "Describe a favorite hobby",
+                    "required": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft saved",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestDraftResponse"
+                },
+                "example": {
+                  "draft": {
+                    "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                    "scope": "PERSONAL",
+                    "sourceVersionId": null,
+                    "copyAllowed": false,
+                    "kind": "UNSCORED",
+                    "title": "Neutral example",
+                    "author": "",
+                    "instructions": "Synthetic example only",
+                    "questions": [
+                      {
+                        "id": "f7d90cbe-621a-4f05-954a-05bfe6920aad",
+                        "type": "TEXT",
+                        "prompt": "Describe a favorite hobby",
+                        "required": false
+                      }
+                    ],
+                    "revision": 2,
+                    "baseVersionId": null,
+                    "updatedAt": "2026-12-30T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  },
+                  "DRAFT_CONFLICT": {
+                    "value": {
+                      "error": {
+                        "code": "DRAFT_CONFLICT",
+                        "message": "Черновик уже изменён. Загрузите текущую ревизию"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/test-templates/{templateId}/draft/publish": {
+      "post": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "operationId": "publishPsychologistTestDraft",
+        "summary": "Validate and publish immutable test version, remove draft atomically",
+        "description": "Requires current revision/base/latest. Title, author, prompts, options trimmed; nonblank title/prompts, 1–60 questions, distinct options and numeric min<=max. No scores or submitted answers.",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishTestDraftRequest"
+              },
+              "example": {
+                "expectedRevision": 2,
+                "expectedBaseVersionId": null
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Version published",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedTestTemplateResponse"
+                },
+                "example": {
+                  "template": {
+                    "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                    "scope": "PERSONAL",
+                    "sourceVersionId": null,
+                    "copyAllowed": false,
+                    "kind": "UNSCORED",
+                    "title": "Neutral example",
+                    "author": "",
+                    "instructions": "Synthetic example only",
+                    "questions": [
+                      {
+                        "id": "f7d90cbe-621a-4f05-954a-05bfe6920aad",
+                        "type": "TEXT",
+                        "prompt": "Describe a favorite hobby",
+                        "required": false
+                      }
+                    ],
+                    "versionId": "204fb1b8-978e-4781-a8c2-21bad22afea1",
+                    "versionNumber": 1,
+                    "publishedAt": "2026-12-30T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  },
+                  "DRAFT_CONFLICT": {
+                    "value": {
+                      "error": {
+                        "code": "DRAFT_CONFLICT",
+                        "message": "Черновик уже изменён. Загрузите текущую ревизию"
+                      }
+                    }
+                  },
+                  "VERSION_CONFLICT": {
+                    "value": {
+                      "error": {
+                        "code": "VERSION_CONFLICT",
+                        "message": "Опубликована новая версия. Обновите список"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/test-templates/versions/{versionId}/copy": {
+      "post": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "operationId": "copyPsychologistSharedTestVersion",
+        "summary": "Create personal editable draft from exact currently copy-enabled GLOBAL version",
+        "description": "Checks current permission under source lock; regenerate question UUIDs, record source version, no automatic publication.",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlankPsychologistTestDraftRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Personal draft copied",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestDraftResponse"
+                },
+                "example": {
+                  "draft": {
+                    "templateId": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                    "scope": "PERSONAL",
+                    "sourceVersionId": "204fb1b8-978e-4781-a8c2-21bad22afea1",
+                    "copyAllowed": false,
+                    "kind": "UNSCORED",
+                    "title": "Neutral example",
+                    "author": "",
+                    "instructions": "Synthetic example only",
+                    "questions": [
+                      {
+                        "id": "f7d90cbe-621a-4f05-954a-05bfe6920aad",
+                        "type": "TEXT",
+                        "prompt": "Describe a favorite hobby",
+                        "required": false
+                      }
+                    ],
+                    "revision": 1,
+                    "baseVersionId": null,
+                    "updatedAt": "2026-12-30T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/external-test-links": {
+      "get": {
+        "tags": [
+          "External Test References"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "operationId": "listExternalTestReferences",
+        "summary": "List own external HTTPS reference metadata",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; missing/mismatch returns 409 SESSION_CHANGED."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "External reference page",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalTestLinkPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                      "title": "Neutral reference",
+                      "url": "https://example.org/form#start",
+                      "sourceNote": "Synthetic example",
+                      "createdAt": "2026-12-30T10:00:00.000Z"
+                    }
+                  ],
+                  "page": 1,
+                  "limit": 20,
+                  "total": 1
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "409": {
+            "description": "Session changed",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "SESSION_CHANGED",
+                    "message": "Сессия изменилась. Обновите кабинет"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "External Test References"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "operationId": "createExternalTestReference",
+        "summary": "Save external link metadata, not an assignment",
+        "description": "HTTPS public-looking DNS hostname only. Credentials, local/private/IP/queries prohibited; fragment allowed. No server-side fetch/lookup and no client responses.",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; missing/mismatch returns 409 SESSION_CHANGED."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalTestLinkCreateRequest"
+              },
+              "example": {
+                "title": "Neutral reference",
+                "url": "https://example.org/form#start",
+                "sourceNote": "Synthetic example"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "External metadata stored",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalTestLinkResponse"
+                },
+                "example": {
+                  "link": {
+                    "id": "37dd49eb-9246-4b86-8cfd-b53be30779cf",
+                    "title": "Neutral reference",
+                    "url": "https://example.org/form#start",
+                    "sourceNote": "Synthetic example",
+                    "createdAt": "2026-12-30T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "409": {
+            "description": "Session changed",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "SESSION_CHANGED",
+                    "message": "Сессия изменилась. Обновите кабинет"
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1331,7 +4049,9 @@
                   "INTERNAL_ERROR",
                   "NOT_FOUND",
                   "VERSION_CONFLICT",
-                  "SESSION_CHANGED"
+                  "SESSION_CHANGED",
+                  "DRAFT_EXISTS",
+                  "DRAFT_CONFLICT"
                 ]
               },
               "message": {
@@ -1780,6 +4500,870 @@
             "minimum": 0
           }
         }
+      },
+      "TestDraftQuestion": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "type",
+              "prompt",
+              "required"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "const": "TEXT"
+              },
+              "prompt": {
+                "type": "string",
+                "maxLength": 500,
+                "description": "No NUL characters."
+              },
+              "required": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "type",
+              "prompt",
+              "required",
+              "options"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "const": "SINGLE_CHOICE"
+              },
+              "prompt": {
+                "type": "string",
+                "maxLength": 500,
+                "description": "No NUL characters."
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "options": {
+                "type": "array",
+                "minItems": 0,
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "No NUL characters."
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "type",
+              "prompt",
+              "required",
+              "min",
+              "max"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "const": "NUMBER"
+              },
+              "prompt": {
+                "type": "string",
+                "maxLength": 500,
+                "description": "No NUL characters."
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "min": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "max": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": -1000000,
+                "maximum": 1000000
+              }
+            }
+          }
+        ]
+      },
+      "PublishedTestQuestion": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "type",
+              "prompt",
+              "required"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "const": "TEXT"
+              },
+              "prompt": {
+                "type": "string",
+                "maxLength": 500,
+                "description": "No NUL characters.",
+                "minLength": 1
+              },
+              "required": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "type",
+              "prompt",
+              "required",
+              "options"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "const": "SINGLE_CHOICE"
+              },
+              "prompt": {
+                "type": "string",
+                "maxLength": 500,
+                "description": "No NUL characters.",
+                "minLength": 1
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "options": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "No NUL characters.",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "type",
+              "prompt",
+              "required",
+              "min",
+              "max"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "const": "NUMBER"
+              },
+              "prompt": {
+                "type": "string",
+                "maxLength": 500,
+                "description": "No NUL characters.",
+                "minLength": 1
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "min": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "max": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": -1000000,
+                "maximum": 1000000
+              }
+            }
+          }
+        ]
+      },
+      "TestTemplateDraft": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "templateId",
+          "scope",
+          "sourceVersionId",
+          "copyAllowed",
+          "kind",
+          "title",
+          "author",
+          "revision",
+          "baseVersionId",
+          "updatedAt",
+          "instructions",
+          "questions"
+        ],
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "GLOBAL",
+              "PERSONAL"
+            ]
+          },
+          "sourceVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "copyAllowed": {
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "UNSCORED"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "No NUL characters."
+          },
+          "author": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "No NUL characters."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "baseVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "No NUL characters."
+          },
+          "questions": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 60,
+            "description": "Unique question IDs. Incomplete content allowed while drafting.",
+            "items": {
+              "$ref": "#/components/schemas/TestDraftQuestion"
+            }
+          }
+        }
+      },
+      "TestTemplateDraftSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "templateId",
+          "scope",
+          "sourceVersionId",
+          "copyAllowed",
+          "kind",
+          "title",
+          "author",
+          "revision",
+          "baseVersionId",
+          "updatedAt",
+          "questionCount"
+        ],
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "GLOBAL",
+              "PERSONAL"
+            ]
+          },
+          "sourceVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "copyAllowed": {
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "UNSCORED"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "No NUL characters."
+          },
+          "author": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "No NUL characters."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "baseVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "questionCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60
+          }
+        }
+      },
+      "PublishedTestTemplate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "templateId",
+          "scope",
+          "sourceVersionId",
+          "copyAllowed",
+          "kind",
+          "title",
+          "author",
+          "versionId",
+          "versionNumber",
+          "publishedAt",
+          "instructions",
+          "questions"
+        ],
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "GLOBAL",
+              "PERSONAL"
+            ]
+          },
+          "sourceVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "copyAllowed": {
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "UNSCORED"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "No NUL characters.",
+            "minLength": 1
+          },
+          "author": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "No NUL characters."
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionNumber": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "No NUL characters."
+          },
+          "questions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 60,
+            "description": "Unique IDs, nonblank prompts, distinct trimmed choice labels and valid number bounds on publication.",
+            "items": {
+              "$ref": "#/components/schemas/PublishedTestQuestion"
+            }
+          }
+        }
+      },
+      "PublishedTestTemplateSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "templateId",
+          "scope",
+          "sourceVersionId",
+          "copyAllowed",
+          "kind",
+          "title",
+          "author",
+          "versionId",
+          "versionNumber",
+          "publishedAt",
+          "questionCount"
+        ],
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "GLOBAL",
+              "PERSONAL"
+            ]
+          },
+          "sourceVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "copyAllowed": {
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "UNSCORED"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "No NUL characters.",
+            "minLength": 1
+          },
+          "author": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "No NUL characters."
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionNumber": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "questionCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          }
+        }
+      },
+      "TestDraftResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "draft"
+        ],
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/TestTemplateDraft"
+          }
+        }
+      },
+      "PublishedTestTemplateResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "template"
+        ],
+        "properties": {
+          "template": {
+            "$ref": "#/components/schemas/PublishedTestTemplate"
+          }
+        }
+      },
+      "TestDraftPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/TestTemplateDraftSummary"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PublishedTestTemplatePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/PublishedTestTemplateSummary"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "BlankPsychologistTestDraftRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      },
+      "TestCopyPolicyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "copyAllowed"
+        ],
+        "properties": {
+          "copyAllowed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TestCopyPolicyResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "templateId",
+          "copyAllowed"
+        ],
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "copyAllowed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StartTestDraftRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersionId"
+        ],
+        "properties": {
+          "expectedVersionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SaveTestDraftRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedRevision",
+          "expectedBaseVersionId",
+          "title",
+          "author",
+          "instructions",
+          "questions"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedBaseVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "No NUL characters."
+          },
+          "author": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "No NUL characters."
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "No NUL characters."
+          },
+          "questions": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 60,
+            "description": "Unique question IDs. Incomplete content allowed while drafting.",
+            "items": {
+              "$ref": "#/components/schemas/TestDraftQuestion"
+            }
+          }
+        }
+      },
+      "PublishTestDraftRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedRevision",
+          "expectedBaseVersionId"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedBaseVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "ExternalTestLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "url",
+          "sourceNote",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "No NUL characters.",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Public-looking HTTPS DNS hostname; no credentials, local/private suffix, IP, query or custom non-default port. Fragment accepted. No server lookup/fetch."
+          },
+          "sourceNote": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "No NUL characters."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExternalTestLinkCreateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "url"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "No NUL characters.",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Public-looking HTTPS DNS hostname; no credentials, local/private suffix, IP, query or custom non-default port. Fragment accepted. No server lookup/fetch."
+          },
+          "sourceNote": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "No NUL characters.",
+            "default": ""
+          }
+        }
+      },
+      "ExternalTestLinkResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "link"
+        ],
+        "properties": {
+          "link": {
+            "$ref": "#/components/schemas/ExternalTestLink"
+          }
+        }
+      },
+      "ExternalTestLinkPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/ExternalTestLink"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       }
     },
     "responses": {
@@ -2193,6 +5777,30 @@
               "error": {
                 "code": "SESSION_CHANGED",
                 "message": "Сессия изменилась. Обновите кабинет"
+              }
+            }
+          }
+        }
+      },
+      "TestCatalogNotFound": {
+        "description": "Missing or inaccessible record",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "NOT_FOUND",
+                "message": "Запись не найдена"
               }
             }
           }

@@ -4,7 +4,7 @@ import { dashboardTabFromHash, dashboardTabPath } from '../src/widgets/demo-dash
 
 test('dashboard tabs have direct paths and old hash links resolve to them', () => {
   assert.equal(dashboardTabPath('home'), '/psychologist/dashboard')
-  for (const tab of ['clients', 'tasks', 'analytics', 'protocols'] as const) {
+  for (const tab of ['clients', 'tasks', 'analytics', 'protocols', 'tests'] as const) {
     assert.equal(dashboardTabPath(tab), `/psychologist/dashboard/${tab}`)
     assert.equal(dashboardTabFromHash(`#${tab}`), tab)
   }

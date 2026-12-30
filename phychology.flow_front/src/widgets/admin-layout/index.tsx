@@ -20,6 +20,7 @@ export function AdminLayout({ site, c }: { site: Site; c: AdminCopy }) {
     </header>
     <nav id="ad-nav" aria-label={c.menu} className={open ? 'ad-open' : ''}>
       <NavLink to={site.link(adminPaths.accounts)} onClick={close}><Icon name="user" />{c.accounts}</NavLink>
+      <NavLink to={site.link(adminPaths.testTemplates)} onClick={close}><Icon name="layers" />{c.testTemplates}</NavLink>
       <NavLink to={site.link(adminPaths.logs)} onClick={close}><Icon name="calendar" />{c.logs}</NavLink>
     </nav>
     <main><Outlet context={admin} /></main>

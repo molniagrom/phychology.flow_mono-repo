@@ -40,3 +40,9 @@
   .dashboard-bottom-nav small { font-size: .65em; }
 }
 @media (max-width: 420px) { .dashboard-analytics-stats { flex-direction: column; } }
+
+@media (max-width: 480px) {
+  .dashboard-bottom-nav { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 2px; }
+  .dashboard-main { padding-bottom: calc(11em + env(safe-area-inset-bottom)); }
+  .dashboard-main :focus-visible { scroll-margin-bottom: 160px; }
+}

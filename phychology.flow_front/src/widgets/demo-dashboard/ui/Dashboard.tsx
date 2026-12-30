@@ -12,9 +12,10 @@ import { mobileCopy } from '../model/mobileCopy'
 import { DashboardEditor } from './DashboardEditor'
 import { DashboardClients, DashboardTasks, DashboardAnalytics } from './DashboardWorkspace'
 import { dashboardTabs, type DashboardTab } from '../model/dashboardNavigation'
+const TemplateWorkspace = lazy(() => import('@/features/manage-test-templates').then(m => ({ default: m.TemplateWorkspace })))
 const ProtocolWorkspace = lazy(() => import('@/features/manage-protocols').then(m => ({ default: m.ProtocolWorkspace })))
 
-const navIcons: Record<DashboardTab, IconName> = { home: 'home', clients: 'users', tasks: 'squareCheck', analytics: 'chart', protocols: 'list' }
+const navIcons: Record<DashboardTab, IconName> = { home: 'home', clients: 'users', tasks: 'squareCheck', analytics: 'chart', protocols: 'list', tests: 'layers' }
 const quickIcons: IconName[] = ['plus', 'layers', 'calendar', 'chart']
 const metrics = [
   { icon: 'users', value: '12', delta: '+2', color: 'gold' },
@@ -37,7 +38,7 @@ type DashboardProps = {
 }
 
 export function Dashboard(props: DashboardProps) {
-  return props.tab === 'protocols' ? <DashboardLayout {...props} /> : <DemoDashboard {...props} />
+  return props.tab === 'protocols' || props.tab === 'tests' ? <DashboardLayout {...props} /> : <DemoDashboard {...props} />
 }
 
 function DemoDashboard(props: DashboardProps) {
@@ -50,7 +51,7 @@ function DashboardLayout({ language, brand, mark, tab, dashboardTabLink, userNam
   const { close, navigation } = translations[language]
   const [query, setQuery] = useState('')
   const data = therapy?.data
-  const navLabels: Record<DashboardTab, string> = { home: copy.home, clients: copy.clients, tasks: copy.assignments, analytics: copy.analytics, protocols: copy.protocols }
+  const navLabels: Record<DashboardTab, string> = { home: copy.home, clients: copy.clients, tasks: copy.assignments, analytics: copy.analytics, protocols: copy.protocols, tests: copy.tests }
   const [editor, setEditor] = useState<Editor | null>(null)
   const [saved, setSaved] = useState('')
   const more = mobileCopy[language]
@@ -75,7 +76,6 @@ function DashboardLayout({ language, brand, mark, tab, dashboardTabLink, userNam
     dialog.current?.showModal()
   }
 
-  const soon = language === 'ru' ? 'Скоро' : 'Soon'
   const navigate = (next: DashboardTab) => routerNavigate(dashboardTabLink(next))
   function openEditor(next: Editor) {
     setSaved('')
@@ -92,7 +92,6 @@ function DashboardLayout({ language, brand, mark, tab, dashboardTabLink, userNam
         <nav aria-label={navigation}>
           {dashboardTabs.map(item => <Link className="dashboard-nav-item" key={item} to={dashboardTabLink(item)} aria-current={tab === item ? 'page' : undefined}><Icon name={navIcons[item]} />{navLabels[item]}</Link>)}
           <button className="dashboard-nav-item" type="button" onClick={() => showNotice(copy.settings)}><Icon name="settings" />{copy.settings}</button>
-          <button className="dashboard-nav-item dashboard-nav-soon" type="button" disabled><Icon name="layers" />{copy.templates}<small>{soon}</small></button>
         </nav>
         <section className="dashboard-upgrade" aria-labelledby="dashboard-pro">
           <h2 id="dashboard-pro"><Icon name="crown" />Pro</h2>
@@ -106,7 +105,7 @@ function DashboardLayout({ language, brand, mark, tab, dashboardTabLink, userNam
           <Icon name="search" />
           <input ref={search} type="search" aria-label={copy.search} placeholder={copy.search} value={query} onChange={event => setQuery(event.currentTarget.value)} />
           <kbd>Ctrl + K</kbd>
-        </div> : <span>{copy.protocols}</span>}
+        </div> : <span>{tab==='tests'?copy.tests:copy.protocols}</span>}
         <div className="dashboard-user">
           <ThemeToggle copy={translations[language]} />
           <button className="icon-button dashboard-bell" type="button" aria-label={copy.notifications} onClick={() => showNotice(copy.notifications)}><Icon name="bell" /></button>
@@ -123,6 +122,7 @@ function DashboardLayout({ language, brand, mark, tab, dashboardTabLink, userNam
       </header>
 
       <main className="dashboard-main">
+        {tab === 'tests' && <Suspense fallback={<p role="status">{more.loading}…</p>}><TemplateWorkspace actor={{role:'PSYCHOLOGIST',id:actorId}} language={language} verified={sessionVerified} /></Suspense>}
         {tab === 'protocols' && <Suspense fallback={<p role="status">{more.loading}…</p>}><ProtocolWorkspace actorId={actorId} language={language} verified={sessionVerified} /></Suspense>}
         {therapy && <p className="dashboard-feedback" role="status">{copy.demoDataNotice}</p>}
         {saved && <p className="save-confirmation" role="status">{saved}</p>}
@@ -178,7 +178,7 @@ function DashboardLayout({ language, brand, mark, tab, dashboardTabLink, userNam
           </section>
         </div>
         </>}
-        {tab !== 'home' && tab !== 'protocols' && <div className="dashboard-welcome"><div><h1>{tab === 'clients' ? copy.clients : tab === 'tasks' ? copy.assignments : copy.analytics}</h1><p>{tab === 'analytics' ? more.period : copy.summary}</p></div>{tab !== 'analytics' && <button className="button button-gold" disabled={!data} onClick={() => openEditor({ kind: tab === 'clients' ? 'client' : 'task' })}><Icon name="plus" />{tab === 'clients' ? copy.addClient : more.newTask}</button>}</div>}
+        {tab !== 'home' && tab !== 'protocols' && tab !== 'tests' && <div className="dashboard-welcome"><div><h1>{tab === 'clients' ? copy.clients : tab === 'tasks' ? copy.assignments : copy.analytics}</h1><p>{tab === 'analytics' ? more.period : copy.summary}</p></div>{tab !== 'analytics' && <button className="button button-gold" disabled={!data} onClick={() => openEditor({ kind: tab === 'clients' ? 'client' : 'task' })}><Icon name="plus" />{tab === 'clients' ? copy.addClient : more.newTask}</button>}</div>}
         {tab === 'clients' && listProps && <section className="dashboard-card dashboard-list-card"><DashboardClients {...listProps} /></section>}
         {tab === 'tasks' && taskProps && <>{(['today', 'tomorrow'] as const).map(day => <section className="dashboard-card dashboard-list-card" key={day}><h2>{day === 'today' ? more.today : more.tomorrow}</h2><DashboardTasks {...taskProps} day={day}/></section>)}</>}
         {tab === 'analytics' && data && <DashboardAnalytics data={data} language={language} />}

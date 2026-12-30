@@ -13,6 +13,7 @@ const AdminAccountsPage = lazy(() => import('@/pages/admin-accounts').then(m => 
 const AdminGuard = lazy(() => import('./AdminGuard').then(m => ({ default: m.AdminGuard })))
 const AdminLayout = lazy(() => import('@/widgets/admin-layout').then(m => ({ default: m.AdminLayout })))
 const AdminLoginPage = lazy(() => import('@/pages/admin-login').then(m => ({ default: m.AdminLoginPage })))
+const AdminTestTemplatesPage = lazy(() => import('@/pages/admin-test-templates').then(m => ({ default: m.AdminTestTemplatesPage })))
 const AdminAuditPage = lazy(() => import('@/pages/admin-audit').then(m => ({ default: m.AdminAuditPage })))
 const PsyJulyPreview = import.meta.env.DEV ? lazy(() => import('@/pages/psy-july-preview').then(m => ({ default: m.PsyJulyPreview }))) : null
 
@@ -38,6 +39,7 @@ export function AppRoutes({ site, language }: { site: Site; language: Language }
           <Route element={<AdminLayout site={site} c={c} />}>
             <Route path={adminPaths.accounts} element={<Screen title={c.accounts}><AdminAccountsPage site={site} language={language} /></Screen>} />
             <Route path={adminPaths.logs} element={<Screen title={c.logs}><AdminAuditPage language={language} /></Screen>} />
+            <Route path={adminPaths.testTemplates} element={<Screen title={c.testTemplates}><AdminTestTemplatesPage language={language} /></Screen>} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate replace to={site.link(adminPaths.login)} />} />
@@ -46,7 +48,7 @@ export function AppRoutes({ site, language }: { site: Site; language: Language }
       <Route path="/login" element={<Screen title={copy.loginTitle}><AuthPage page="login" site={site} /></Screen>} />
       <Route path="/register" element={<Screen title={copy.registerTitle}><AuthPage page="register" site={site} /></Screen>} />
       <Route path={dashboardPath} element={<LegacyDashboardHash site={site}><Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab="home" /></Screen></LegacyDashboardHash>} />
-      {(['clients', 'tasks', 'analytics', 'protocols'] as DashboardTab[]).map(tab => <Route key={tab} path={dashboardTabPath(tab)} element={<Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab={tab} /></Screen>} />)}
+      {(['clients', 'tasks', 'analytics', 'protocols', 'tests'] as DashboardTab[]).map(tab => <Route key={tab} path={dashboardTabPath(tab)} element={<Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab={tab} /></Screen>} />)}
       <Route path="/psychologist/mobile" element={<LegacyDashboardHash site={site}><Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab="home" /></Screen></LegacyDashboardHash>} />
       {import.meta.env.DEV && PsyJulyPreview && <Route path="/dev/psy-july-preview" element={<Screen title={language === 'ru' ? 'Прототип Т‑0' : 'T‑0 prototype'}><Suspense fallback={<p role="status">{language === 'ru' ? 'Загружаем прототип…' : 'Loading prototype…'}</p>}><PsyJulyPreview language={language} /></Suspense></Screen>} />}
       <Route path="*" element={<Navigate to={site.link('/')} replace />} />

@@ -11,7 +11,9 @@ import { docsRouter } from './docs.js'
 import { createAuditMiddleware, setAuditError } from './modules/audit/audit.middleware.js'
 import { createProtocolRouter, type ProtocolTransactionRunner } from './modules/protocols/protocol.routes.js'
 
-export function createApp(runProtocolTransaction?: ProtocolTransactionRunner) {
+import { createTestTemplateRouter, createExternalTestLinkRouter, type CatalogTransactionRunner } from './modules/test-templates/test-template.routes.js'
+
+export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner) {
   const app = express()
   app.disable('x-powered-by')
   app.use((_req, res, next) => {
@@ -76,6 +78,9 @@ export function createApp(runProtocolTransaction?: ProtocolTransactionRunner) {
   app.post('/api/v1/auth/register', registerLimiter, requireJson, express.json({ limit: '16kb' }))
   app.post('/api/v1/auth/login', loginLimiter, requireJson, express.json({ limit: '16kb' }))
   app.use('/api/v1/auth', cookieParser(), authRouter)
+  app.use('/api/v1/admin/test-templates', createTestTemplateRouter('ADMIN', runCatalogTransaction))
+  app.use('/api/v1/psychologist/test-templates', createTestTemplateRouter('PSYCHOLOGIST', runCatalogTransaction))
+  app.use('/api/v1/psychologist/external-test-links', createExternalTestLinkRouter(runCatalogTransaction))
   app.use('/api/v1/admin', authNoStore, requireSameOrigin)
   app.post('/api/v1/admin/auth/login', adminLoginLimiter, requireJson, express.json({ limit: '16kb' }))
   app.use('/api/v1/admin', cookieParser(), adminRouter)

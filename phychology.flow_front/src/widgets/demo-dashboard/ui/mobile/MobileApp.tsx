@@ -10,7 +10,7 @@ import { useTherapy } from '../../model/useTherapy'
 import type { Task } from '../../model/types'
 import { dashboardTabs, dashboardTabPath } from '../../model/dashboardNavigation'
 import '../../styles/mobile.css'
-const tabs = dashboardTabs.filter(tab => tab !== 'protocols')
+const tabs = dashboardTabs.filter(tab => tab !== 'protocols' && tab !== 'tests')
 const icons: IconName[] = ['home', 'users', 'squareCheck', 'chart']
 export function MobileApp({ language }: { language: Language }) {
   const location = useLocation()

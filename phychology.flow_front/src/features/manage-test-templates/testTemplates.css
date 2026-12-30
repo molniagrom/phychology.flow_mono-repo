@@ -1,0 +1,360 @@
+.test-templates-workspace {
+  display: grid;
+  gap: var(--space-6);
+  min-inline-size: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+/* A closed/unauthorized editor must stay hidden even when its layout uses grid. */
+.test-templates-workspace [hidden] {
+  display: none !important;
+}
+
+.test-templates-workspace .test-templates-heading,
+.test-templates-workspace .test-templates-card-heading,
+.test-templates-workspace .test-templates-question-heading {
+  min-inline-size: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.test-templates-workspace .test-templates-heading > *,
+.test-templates-workspace .test-templates-card-heading > *,
+.test-templates-workspace .test-templates-question-heading > * {
+  min-inline-size: 0;
+}
+
+.test-templates-workspace .test-templates-heading h1 {
+  margin-block-end: var(--space-1);
+}
+
+.test-templates-workspace :is(
+  .test-templates-subnav,
+  .test-templates-actions,
+  .test-templates-pagination,
+  .test-templates-question-actions
+) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.test-templates-workspace :is(.test-templates-subnav, .test-templates-pagination) {
+  margin: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-block-end: 1px solid var(--line);
+  background: transparent;
+}
+
+.test-templates-workspace .test-templates-subnav {
+  gap: var(--space-1) var(--space-2);
+}
+
+.test-templates-workspace .test-templates-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.test-templates-workspace :is(.test-templates-panel, .test-templates-editor, .test-templates-preview) {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  padding: var(--space-6);
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--paper);
+}
+
+.test-templates-workspace .test-templates-preview {
+  border-color: var(--edge);
+  background: var(--canvas);
+}
+
+.test-templates-workspace :is(.test-templates-panel, .test-templates-editor, .test-templates-preview) h2 {
+  font-size: clamp(1.25rem, 2vw, 1.5rem);
+  line-height: 1.3;
+}
+
+.test-templates-workspace :is(
+  .test-templates-list,
+  .test-templates-question-list,
+  .test-templates-options
+) {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.test-templates-workspace .test-templates-card {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+
+.test-templates-workspace .test-templates-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-inline-size: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  font-size: var(--label);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.test-templates-workspace :is(.test-templates-meta, .test-templates-muted) {
+  color: var(--muted);
+  font-size: max(var(--label), .875rem);
+  line-height: 1.5;
+}
+
+.test-templates-workspace a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.test-templates-workspace .test-templates-card > a {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding-block: var(--space-2);
+}
+
+/* Scope controls in both cabinets; admin shell's generic buttons otherwise override primary actions. */
+.test-templates-workspace :is(button, .button) {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: max(var(--label), .875rem);
+  line-height: 1.35;
+  white-space: normal;
+  text-align: center;
+}
+
+.test-templates-workspace .button.button-gold,
+.test-templates-workspace button.button-gold {
+  border-color: transparent;
+  background: var(--gold);
+  color: var(--navy);
+}
+
+.test-templates-workspace .button.button-outline {
+  border-color: var(--edge);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.test-templates-workspace .test-templates-subnav button:is([aria-pressed="true"], [aria-current], [aria-selected="true"]) {
+  border-color: var(--accent-ink);
+  background: var(--wash);
+  color: var(--ink);
+  box-shadow: inset 0 -2px var(--accent-ink);
+  font-weight: 700;
+}
+
+.test-templates-workspace :is(button, .button):disabled {
+  opacity: .7;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .test-templates-workspace button:enabled:hover {
+    background: var(--wash);
+  }
+
+  .test-templates-workspace button.button-gold:enabled:hover {
+    background: color-mix(in srgb, var(--gold) 80%, var(--ivory));
+  }
+
+  .test-templates-workspace a:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+.test-templates-workspace .test-templates-form {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.test-templates-workspace .test-templates-field {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.test-templates-workspace :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  width: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 400;
+  line-height: 1.45;
+  font-size: max(1rem, 1em);
+}
+
+.test-templates-workspace textarea {
+  min-block-size: 6rem;
+  resize: vertical;
+}
+
+.test-templates-workspace input:is([type="checkbox"], [type="radio"]) {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  min-inline-size: 1.25rem;
+  min-block-size: 1.25rem;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent-ink);
+  flex: none;
+}
+
+.test-templates-workspace :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.test-templates-workspace .test-templates-check,
+.test-templates-workspace .test-templates-preview-field label:has(input:is([type="checkbox"], [type="radio"])) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: 44px;
+  line-height: 1.45;
+}
+
+.test-templates-workspace .test-templates-question {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+}
+
+.test-templates-workspace .test-templates-option {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.test-templates-workspace .test-templates-option > :is(label, input) {
+  flex: 1 1 11rem;
+  min-inline-size: 0;
+  width: auto;
+}
+
+.test-templates-workspace .test-templates-number-range {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  min-inline-size: 0;
+  gap: var(--space-3);
+}
+
+.test-templates-workspace .test-templates-preview-field,
+.test-templates-workspace fieldset {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+
+.test-templates-workspace fieldset legend {
+  max-inline-size: 100%;
+  padding-inline: var(--space-1);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.test-templates-workspace .test-templates-preview-control {
+  min-inline-size: 0;
+}
+
+.test-templates-workspace :is(.test-templates-status, .test-templates-error) {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  font-size: max(var(--label), .875rem);
+  line-height: 1.5;
+}
+
+.test-templates-workspace .test-templates-error,
+.test-templates-workspace .test-templates-status[role="alert"] {
+  border-inline-start-color: var(--error);
+  color: var(--error);
+}
+
+.test-templates-workspace :is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .test-templates-workspace {
+    gap: var(--space-4);
+  }
+
+  .test-templates-workspace :is(.test-templates-panel, .test-templates-editor, .test-templates-preview) {
+    padding: var(--space-3);
+  }
+
+  .test-templates-workspace .test-templates-question {
+    padding: var(--space-3);
+  }
+
+  .test-templates-workspace .test-templates-option > :is(label, input) {
+    flex-basis: 100%;
+  }
+}
