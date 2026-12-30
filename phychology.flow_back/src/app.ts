@@ -3,6 +3,7 @@ import express, { type ErrorRequestHandler, type RequestHandler } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import { randomUUID } from 'node:crypto'
 import { AuthError } from './modules/auth/auth.errors.js'
+import { requireSameOrigin } from './modules/auth/request-origin.js'
 import { authRouter } from './modules/auth/auth.routes.js'
 import { adminRouter } from './modules/admin/admin.routes.js'
 import { pool } from './db/pool.js'
@@ -20,15 +21,6 @@ app.use(createAuditMiddleware())
 
 const authNoStore: RequestHandler = (_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store')
-  next()
-}
-
-const requireSameOrigin: RequestHandler = (req, _res, next) => {
-  const expectedOrigin = process.env.APP_ORIGIN
-  if (req.method === 'POST' && (!expectedOrigin || req.get('Origin') !== expectedOrigin)) {
-    next(new AuthError(403, 'ORIGIN_FORBIDDEN', 'Запрос отклонён'))
-    return
-  }
   next()
 }
 

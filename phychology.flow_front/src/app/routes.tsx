@@ -14,6 +14,7 @@ const AdminGuard = lazy(() => import('./AdminGuard').then(m => ({ default: m.Adm
 const AdminLayout = lazy(() => import('@/widgets/admin-layout').then(m => ({ default: m.AdminLayout })))
 const AdminLoginPage = lazy(() => import('@/pages/admin-login').then(m => ({ default: m.AdminLoginPage })))
 const AdminAuditPage = lazy(() => import('@/pages/admin-audit').then(m => ({ default: m.AdminAuditPage })))
+const PsyJulyPreview = import.meta.env.DEV ? lazy(() => import('@/pages/psy-july-preview').then(m => ({ default: m.PsyJulyPreview }))) : null
 
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   useEffect(() => {
@@ -47,6 +48,7 @@ export function AppRoutes({ site, language }: { site: Site; language: Language }
       <Route path={dashboardPath} element={<LegacyDashboardHash site={site}><Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab="home" /></Screen></LegacyDashboardHash>} />
       {(['clients', 'tasks', 'analytics'] as DashboardTab[]).map(tab => <Route key={tab} path={dashboardTabPath(tab)} element={<Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab={tab} /></Screen>} />)}
       <Route path="/psychologist/mobile" element={<LegacyDashboardHash site={site}><Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab="home" /></Screen></LegacyDashboardHash>} />
+      {import.meta.env.DEV && PsyJulyPreview && <Route path="/dev/psy-july-preview" element={<Screen title={language === 'ru' ? 'Прототип Т‑0' : 'T‑0 prototype'}><Suspense fallback={<p role="status">{language === 'ru' ? 'Загружаем прототип…' : 'Loading prototype…'}</p>}><PsyJulyPreview language={language} /></Suspense></Screen>} />}
       <Route path="*" element={<Navigate to={site.link('/')} replace />} />
     </Routes>
   )
