@@ -3,36 +3,40 @@ import type { Pool, PoolClient } from 'pg'
 import type { ProtocolActor } from '../protocols/protocol.repository.js'
 import {
   templateIdSchema,pageSchema,draftSaveSchema,revisionSchema,publicationContent,externalLinkSchema,
-  type PageInput,type SaveDraftInput,type Question,type DraftContent,type ExternalLinkInput,
+  type PageInput,type SaveDraftInput,type Question,type DraftContent,type ExternalLinkInput,type ScoringPreviewInput,
 } from './test-template.schemas.js'
 
+import {type DraftScoringPlan,type PublishedScoringPlan} from './scoring-authoring.schemas.js'
+import {validateScoringPlan,bindScoringPlan,unbindScoringPlan,previewScoringPlan,scoringKind} from './scoring-authoring.service.js'
+import {ScoringError} from '../therapy-domain/scoring.js'
 export type TestTemplateActor=ProtocolActor
 export type Scope='GLOBAL'|'PERSONAL'
-type Common={templateId:string;scope:Scope;sourceVersionId:string|null;copyAllowed:boolean;kind:'UNSCORED';title:string;author:string}
-export type PublishedTestTemplate=Common & {versionId:string;versionNumber:number;instructions:string;questions:Question[];publishedAt:string}
-export type TestTemplateDraft=Common & {revision:number;baseVersionId:string|null;instructions:string;questions:Question[];updatedAt:string}
-export type PublishedSummary=Omit<PublishedTestTemplate,'instructions'|'questions'> & {questionCount:number}
-export type DraftSummary=Omit<TestTemplateDraft,'instructions'|'questions'> & {questionCount:number}
+type Common={templateId:string;scope:Scope;sourceVersionId:string|null;copyAllowed:boolean;kind:'UNSCORED'|'SCORED';title:string;author:string}
+export type PublishedTestTemplate=Common & {versionId:string;versionNumber:number;instructions:string;questions:Question[];publishedAt:string;scoringPlan?:PublishedScoringPlan|null}
+export type TestTemplateDraft=Common & {revision:number;baseVersionId:string|null;instructions:string;questions:Question[];updatedAt:string;scoringPlan?:DraftScoringPlan|null}
+export type PublishedSummary=Omit<PublishedTestTemplate,'instructions'|'questions'|'scoringPlan'> & {questionCount:number}
+export type DraftSummary=Omit<TestTemplateDraft,'instructions'|'questions'|'scoringPlan'> & {questionCount:number}
 export type ExternalTestLink={id:string;title:string;url:string;sourceNote:string;createdAt:string}
 export type Page<T>={items:T[];page:number;limit:number;total:number}
-export type TemplateErrorCode='INVALID_INPUT'|'FORBIDDEN'|'NOT_FOUND'|'DRAFT_EXISTS'|'DRAFT_CONFLICT'|'VERSION_CONFLICT'
+export type TemplateErrorCode='INVALID_INPUT'|'FORBIDDEN'|'NOT_FOUND'|'DRAFT_EXISTS'|'DRAFT_CONFLICT'|'VERSION_CONFLICT'|'SCORING_COPY_CONFIRMATION_REQUIRED'
 export class TemplateError extends Error {
   constructor(public readonly code:TemplateErrorCode){super(code)}
 }
 
 type TimedRow<T,K extends keyof T>=Omit<T,K>&Record<K,Date|string>
-type PublishedRow=TimedRow<PublishedTestTemplate,'publishedAt'>
-type DraftRow=TimedRow<TestTemplateDraft,'updatedAt'>
+type PublishedRow=TimedRow<PublishedTestTemplate,'publishedAt'>&{scoringAuthor?:boolean}
+type DraftRow=TimedRow<TestTemplateDraft,'updatedAt'>&{scoringAuthor?:boolean}
 type ExternalRow=TimedRow<ExternalTestLink,'createdAt'>
 const iso=(value:Date|string)=>new Date(value).toISOString()
-const publishedDto=(row:PublishedRow):PublishedTestTemplate=>({...row,publishedAt:iso(row.publishedAt)})
-const draftDto=(row:DraftRow):TestTemplateDraft=>({...row,updatedAt:iso(row.updatedAt)})
+const publishedDto=({scoringAuthor,scoringPlan,...row}:PublishedRow):PublishedTestTemplate=>({...row,publishedAt:iso(row.publishedAt),...(scoringAuthor?{scoringPlan:boundStoredPlan(scoringPlan??null,row.versionId,row.questions)}:{})})
+const draftDto=({scoringAuthor,scoringPlan,...row}:DraftRow):TestTemplateDraft=>({...row,updatedAt:iso(row.updatedAt),...(scoringAuthor?{scoringPlan:checkedPlan(scoringPlan??null,row.questions)}:{})})
 const externalDto=(row:ExternalRow):ExternalTestLink=>({...row,createdAt:iso(row.createdAt)})
 const pubSummaryDto=(row:TimedRow<PublishedSummary,'publishedAt'>):PublishedSummary=>({...row,publishedAt:iso(row.publishedAt)})
 const draftSummaryDto=(row:TimedRow<DraftSummary,'updatedAt'>):DraftSummary=>({...row,updatedAt:iso(row.updatedAt)})
 
 const readable=`(t.scope='GLOBAL' OR ($1::text='PSYCHOLOGIST' AND t.scope='PERSONAL' AND t.owner_psychologist_id=$2::uuid))`
 const editable=`(($1::text='ADMIN' AND t.scope='GLOBAL') OR ($1::text='PSYCHOLOGIST' AND t.scope='PERSONAL' AND t.owner_psychologist_id=$2::uuid))`
+const scoringAuthor=`(($1::text='ADMIN' AND t.created_by_admin_id=$2::uuid) OR ($1::text='PSYCHOLOGIST' AND t.owner_psychologist_id=$2::uuid))`
 const common=`t.id AS "templateId",t.scope,t.source_version_id AS "sourceVersionId",t.copy_allowed AS "copyAllowed"`
 const pubBase=`${common},v.id AS "versionId",v.version_number AS "versionNumber",v.kind,v.title,v.author,v.published_at AS "publishedAt"`
 const draftBase=`${common},d.revision,d.base_version_id AS "baseVersionId",d.kind,d.title,d.author,d.updated_at AS "updatedAt"`
@@ -43,6 +47,13 @@ function checked<T>(schema:{safeParse(value:unknown):{success:true;data:T}|{succ
   const parsed=schema.safeParse(value)
   if(!parsed.success)throw new TemplateError('INVALID_INPUT')
   return parsed.data
+}
+
+function boundStoredPlan(raw:unknown,versionId:string,questions:Question[]){
+  try{return bindScoringPlan(checkedPlan(unbindScoringPlan(raw,versionId),questions),versionId)}catch(error){if(error instanceof ScoringError)throw new TemplateError('INVALID_INPUT');throw error}
+}
+function checkedPlan(plan:unknown,questions:Question[]){
+  try{return validateScoringPlan(plan,questions)}catch(error){if(error instanceof ScoringError)throw new TemplateError('INVALID_INPUT');throw error}
 }
 
 /**
@@ -65,9 +76,9 @@ export function testTemplateRepository(client:PoolClient){
 
   async function readDraft(actor:TestTemplateActor,id:string){
     const {rows}=await client.query<DraftRow>(`
-      SELECT ${draftBase},d.instructions,d.questions
+      SELECT ${draftBase},d.instructions,d.questions,${scoringAuthor} AS "scoringAuthor",CASE WHEN ${scoringAuthor} THEN d.scoring_plan ELSE NULL END AS "scoringPlan"
       FROM test_template_drafts d JOIN test_templates t ON t.id=d.template_id
-      WHERE ${editable} AND t.id=$3
+      WHERE ${editable} AND t.id=$3 AND (d.kind='UNSCORED' OR ${scoringAuthor})
     `,[actor.role,actor.id,id])
     return rows[0]?draftDto(rows[0]):null
   }
@@ -80,7 +91,7 @@ export function testTemplateRepository(client:PoolClient){
 
   async function readPublished(actor:TestTemplateActor,id:string){
     const {rows}=await client.query<PublishedRow>(`
-      SELECT ${pubBase},v.instructions,v.questions FROM test_template_versions v
+      SELECT ${pubBase},v.instructions,v.questions,${scoringAuthor} AS "scoringAuthor",CASE WHEN ${scoringAuthor} THEN v.scoring_plan ELSE NULL END AS "scoringPlan" FROM test_template_versions v
       JOIN test_templates t ON t.id=v.template_id
       WHERE ${readable} AND v.id=$3
     `,[actor.role,actor.id,id])
@@ -101,9 +112,9 @@ export function testTemplateRepository(client:PoolClient){
     return id
   }
 
-  async function insertDraft(id:string,baseVersionId:string|null,content:DraftContent){
-    await client.query(`INSERT INTO test_template_drafts(template_id,base_version_id,title,author,instructions,questions)
-      VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[id,baseVersionId,content.title,content.author,content.instructions,JSON.stringify(content.questions)])
+  async function insertDraft(id:string,baseVersionId:string|null,content:DraftContent,plan:DraftScoringPlan|null=null){
+    await client.query(`INSERT INTO test_template_drafts(template_id,base_version_id,title,author,instructions,questions,kind,scoring_plan)
+      VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8::jsonb)`,[id,baseVersionId,content.title,content.author,content.instructions,JSON.stringify(content.questions),scoringKind(plan),plan===null?null:JSON.stringify(plan)])
   }
 
   async function pageOf<R,T>(actor:TestTemplateActor,input:PageInput,visibleSql:string,idField:'templateId'|'id',map:(row:R)=>T):Promise<Page<T>>{
@@ -136,7 +147,7 @@ export function testTemplateRepository(client:PoolClient){
     async listDrafts(actor:TestTemplateActor,input:PageInput){
       await assertActor(actor)
       return pageOf(actor,input,`SELECT ${draftBase},jsonb_array_length(d.questions) AS "questionCount"
-        FROM test_templates t JOIN test_template_drafts d ON d.template_id=t.id WHERE ${editable}`,'templateId',draftSummaryDto)
+        FROM test_templates t JOIN test_template_drafts d ON d.template_id=t.id WHERE ${editable} AND (d.kind='UNSCORED' OR ${scoringAuthor})`,'templateId',draftSummaryDto)
     },
     async createBlankDraft(actor:TestTemplateActor,copyAllowed?:boolean){
       await assertActor(actor)
@@ -149,12 +160,13 @@ export function testTemplateRepository(client:PoolClient){
       await assertActor(actor)
       const id=await lockEditable(actor,templateId)
       const expected=checked(templateIdSchema,expectedVersionId)
-      if(await readDraft(actor,id))throw new TemplateError('DRAFT_EXISTS')
+      if((await client.query('SELECT 1 FROM test_template_drafts WHERE template_id=$1',[id])).rowCount)throw new TemplateError('DRAFT_EXISTS')
       const current=await latest(id)
       if(!current||current.id!==expected)throw new TemplateError('VERSION_CONFLICT')
       const source=await readPublished(actor,current.id)
       if(!source)throw new Error('Current published version missing')
-      await insertDraft(id,current.id,source)
+      if(source.kind==='SCORED'&&source.scoringPlan===undefined)throw new TemplateError('NOT_FOUND')
+      await insertDraft(id,current.id,source,unbindScoringPlan(source.scoringPlan??null,current.id))
       return requiredDraft(actor,id)
     },
     async getDraft(actor:TestTemplateActor,templateId:string){
@@ -167,12 +179,24 @@ export function testTemplateRepository(client:PoolClient){
       const id=await lockEditable(actor,templateId)
       const draft=await requiredDraft(actor,id)
       if(draft.revision!==saved.expectedRevision||draft.baseVersionId!==saved.expectedBaseVersionId)throw new TemplateError('DRAFT_CONFLICT')
-      const updated=await client.query(`UPDATE test_template_drafts SET revision=revision+1,title=$3,author=$4,instructions=$5,questions=$6::jsonb
-        WHERE template_id=$1 AND revision=$2`,[id,saved.expectedRevision,saved.title,saved.author,saved.instructions,JSON.stringify(saved.questions)])
+      if(saved.scoringPlan!==undefined&&draft.scoringPlan===undefined)throw new TemplateError('FORBIDDEN')
+      const plan=checkedPlan(saved.scoringPlan===undefined?draft.scoringPlan??null:saved.scoringPlan,saved.questions)
+      const updated=await client.query(`UPDATE test_template_drafts SET revision=revision+1,title=$3,author=$4,instructions=$5,questions=$6::jsonb,kind=$7,scoring_plan=$8::jsonb
+        WHERE template_id=$1 AND revision=$2`,[id,saved.expectedRevision,saved.title,saved.author,saved.instructions,JSON.stringify(saved.questions),scoringKind(plan),plan===null?null:JSON.stringify(plan)])
       if(updated.rowCount!==1)throw new TemplateError('DRAFT_CONFLICT')
       return requiredDraft(actor,id)
     },
-    async publishDraft(actor:TestTemplateActor,templateId:string,expectedRevision:number,expectedBaseVersionId:string|null){
+    async previewScoring(actor:TestTemplateActor,templateId:string,input:ScoringPreviewInput){
+      await assertActor(actor)
+      const id=await lockEditable(actor,templateId),draft=await requiredDraft(actor,id)
+      if(draft.scoringPlan===undefined)throw new TemplateError('NOT_FOUND')
+      if(draft.revision!==input.expectedRevision||draft.baseVersionId!==input.expectedBaseVersionId)throw new TemplateError('DRAFT_CONFLICT')
+      const content=publicationContent({title:draft.title,author:draft.author,instructions:draft.instructions,questions:draft.questions})
+      if(!content||input.answers.some(answer=>answer.type==='TEXT'))throw new TemplateError('INVALID_INPUT')
+      try{return previewScoringPlan(draft.scoringPlan,content.questions,input.answers)}
+      catch(error){if(error instanceof ScoringError)throw new TemplateError('INVALID_INPUT');throw error}
+    },
+    async publishDraft(actor:TestTemplateActor,templateId:string,expectedRevision:number,expectedBaseVersionId:string|null,confirmScoringCopyAllowed?:true){
       await assertActor(actor)
       const revision=checked(revisionSchema,expectedRevision)
       const expectedBase=expectedBaseVersionId===null?null:checked(templateIdSchema,expectedBaseVersionId)
@@ -184,8 +208,10 @@ export function testTemplateRepository(client:PoolClient){
       const content=publicationContent({title:draft.title,author:draft.author,instructions:draft.instructions,questions:draft.questions})
       if(!content)throw new TemplateError('INVALID_INPUT')
       const versionId=randomUUID()
-      await client.query(`INSERT INTO test_template_versions(id,template_id,version_number,title,author,instructions,questions)
-        VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,[versionId,id,(current?.versionNumber??0)+1,content.title,content.author,content.instructions,JSON.stringify(content.questions)])
+      const plan=checkedPlan(draft.scoringPlan??null,content.questions),bound=bindScoringPlan(plan,versionId)
+      if(plan!==null&&draft.scope==='GLOBAL'&&draft.copyAllowed&&confirmScoringCopyAllowed!==true)throw new TemplateError('SCORING_COPY_CONFIRMATION_REQUIRED')
+      await client.query(`INSERT INTO test_template_versions(id,template_id,version_number,title,author,instructions,questions,kind,scoring_plan)
+        VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9::jsonb)`,[versionId,id,(current?.versionNumber??0)+1,content.title,content.author,content.instructions,JSON.stringify(content.questions),scoringKind(plan),bound===null?null:JSON.stringify(bound)])
       if((await client.query('DELETE FROM test_template_drafts WHERE template_id=$1 AND revision=$2',[id,revision])).rowCount!==1)
         throw new TemplateError('DRAFT_CONFLICT')
       const result=await readPublished(actor,versionId)
@@ -197,6 +223,8 @@ export function testTemplateRepository(client:PoolClient){
       if(actor.role!=='ADMIN')throw new TemplateError('FORBIDDEN')
       if(typeof copyAllowed!=='boolean')throw new TemplateError('INVALID_INPUT')
       const id=await lockEditable(actor,templateId)
+      const policy=await client.query(`SELECT 1 FROM test_templates t WHERE t.id=$1 AND (t.created_by_admin_id=$2 OR (NOT EXISTS(SELECT 1 FROM test_template_versions v WHERE v.template_id=t.id AND v.kind='SCORED') AND NOT EXISTS(SELECT 1 FROM test_template_drafts d WHERE d.template_id=t.id AND d.kind='SCORED')))`,[id,actor.id])
+      if(!policy.rowCount)throw new TemplateError('FORBIDDEN')
       await client.query('UPDATE test_templates SET copy_allowed=$2 WHERE id=$1',[id,copyAllowed])
       return {templateId:id,copyAllowed}
     },
@@ -206,14 +234,17 @@ export function testTemplateRepository(client:PoolClient){
       const id=checked(templateIdSchema,versionId)
       // Policy is checked under the same source template lock used by setCopyPolicy.
       const source=(await client.query<PublishedRow>(`
-        SELECT ${pubBase},v.instructions,v.questions FROM test_template_versions v
+        SELECT ${pubBase},v.instructions,v.questions,v.scoring_plan AS "scoringPlan" FROM test_template_versions v
         JOIN test_templates t ON t.id=v.template_id
         WHERE v.id=$1 AND t.scope='GLOBAL' AND t.copy_allowed FOR UPDATE OF t
       `,[id])).rows[0]
       if(!source)throw new TemplateError('NOT_FOUND')
       const ownId=await createIdentity(actor,false,id)
-      await insertDraft(ownId,null,{title:source.title,author:source.author,instructions:source.instructions,
-        questions:source.questions.map(q=>({...q,id:randomUUID()}))})
+      const map=new Map(source.questions.map(q=>[q.id,randomUUID()]))
+      const questions=source.questions.map(q=>({...q,id:map.get(q.id)!}))
+      const sourcePlan=unbindScoringPlan(source.scoringPlan??null,source.versionId)
+      const plan=sourcePlan===null?null:{...sourcePlan,scales:sourcePlan.scales.map(scale=>({...scale,id:randomUUID(),terms:scale.terms.map(term=>({...term,questionId:map.get(term.questionId)!}))}))}
+      await insertDraft(ownId,null,{title:source.title,author:source.author,instructions:source.instructions,questions},checkedPlan(plan,questions))
       return requiredDraft(actor,ownId)
     },
     async listExternalLinks(actor:TestTemplateActor,input:PageInput){

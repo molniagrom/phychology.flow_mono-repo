@@ -7,7 +7,7 @@ import {requireAdmin,requireAdminReadOnly} from '../admin/admin.middleware.js'
 import {AuthError} from '../auth/auth.errors.js'
 import {requireSameOrigin} from '../auth/request-origin.js'
 import {TemplateError,withTestTemplateTransaction,type TestTemplateActor,type TestTemplateRepository} from './test-template.repository.js'
-import {templateIdSchema,pageSchema,draftSaveSchema,expectedVersionSchema,publishDraftSchema,copyPolicySchema,emptySchema,externalLinkSchema} from './test-template.schemas.js'
+import {templateIdSchema,pageSchema,draftSaveSchema,expectedVersionSchema,publishDraftSchema,scoringPreviewSchema,copyPolicySchema,emptySchema,externalLinkSchema} from './test-template.schemas.js'
 
 export type CatalogTransactionRunner=<T>(work:(repo:TestTemplateRepository)=>Promise<T>)=>Promise<T>
 const actualTransaction:CatalogTransactionRunner=work=>withTestTemplateTransaction(pool,work)
@@ -74,6 +74,7 @@ async function operation<T>(run:CatalogTransactionRunner,work:(repo:TestTemplate
       case 'NOT_FOUND':throw new AuthError(404,'NOT_FOUND','Запись не найдена')
       case 'DRAFT_EXISTS':throw new AuthError(409,'DRAFT_EXISTS','Черновик уже существует')
       case 'DRAFT_CONFLICT':throw new AuthError(409,'DRAFT_CONFLICT','Черновик уже изменён. Загрузите текущую ревизию')
+      case 'SCORING_COPY_CONFIRMATION_REQUIRED':throw new AuthError(409,'SCORING_COPY_CONFIRMATION_REQUIRED','Подтвердите разрешение копирования правил подсчёта')
       case 'VERSION_CONFLICT':throw new AuthError(409,'VERSION_CONFLICT','Опубликована новая версия. Обновите список')
     }
   }
@@ -114,10 +115,15 @@ export function createTestTemplateRouter(role:Role,run:CatalogTransactionRunner=
     const body=validated(draftSaveSchema,req.body)
     res.json({draft:await operation(run,repo=>repo.saveDraft(actor,id,body))})
   })
+  router.post('/:templateId/draft/scoring-preview',requireJson,json,async(req,res)=>{
+    const actor=actorOf(role,res),id=validated(templateIdSchema,req.params.templateId)
+    const body=validated(scoringPreviewSchema,req.body)
+    res.json(await operation(run,repo=>repo.previewScoring(actor,id,body)))
+  })
   router.post('/:templateId/draft/publish',requireJson,json,async(req,res)=>{
     const actor=actorOf(role,res),id=validated(templateIdSchema,req.params.templateId)
-    const {expectedRevision,expectedBaseVersionId}=validated(publishDraftSchema,req.body)
-    res.status(201).json({template:await operation(run,repo=>repo.publishDraft(actor,id,expectedRevision,expectedBaseVersionId))})
+    const {expectedRevision,expectedBaseVersionId,confirmScoringCopyAllowed}=validated(publishDraftSchema,req.body)
+    res.status(201).json({template:await operation(run,repo=>repo.publishDraft(actor,id,expectedRevision,expectedBaseVersionId,confirmScoringCopyAllowed))})
   })
   if(role==='ADMIN'){
     router.patch('/:templateId/copy-policy',requireJson,json,async(req,res)=>{

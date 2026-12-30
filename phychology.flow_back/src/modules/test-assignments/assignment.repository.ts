@@ -64,7 +64,7 @@ export function assignmentQueries(db:PoolClient){
     },
     async hasAccessiblePublishedVersion(owner:string,versionId:string){
       return Boolean((await db.query(`SELECT 1 FROM test_template_versions v JOIN test_templates t ON t.id=v.template_id
-        WHERE v.id=$1 AND (t.scope='GLOBAL' OR (t.scope='PERSONAL' AND t.owner_psychologist_id=$2))`,[versionId,owner])).rowCount)
+        WHERE v.id=$1 AND v.kind='UNSCORED' AND (t.scope='GLOBAL' OR (t.scope='PERSONAL' AND t.owner_psychologist_id=$2))`,[versionId,owner])).rowCount)
     },
     async insert(id:string,owner:string,cardId:string,card:LinkedCardRow,input:AssignmentInput){
       const {schedule:s,source:src}=input
@@ -106,7 +106,7 @@ export function assignmentQueries(db:PoolClient){
       return (await db.query<AssignmentRow>(projection+' WHERE a.card_id=$1 AND '+membershipScope+' AND a.id=$4',[cardId,membershipId,clientId,assignmentId])).rows[0]
     },
     async findPublishedContent(versionId:string){
-      return (await db.query('SELECT title,author,instructions,questions FROM test_template_versions WHERE id=$1',[versionId])).rows[0]
+      return (await db.query('SELECT title,author,instructions,questions FROM test_template_versions WHERE id=$1 AND kind=\'UNSCORED\'',[versionId])).rows[0]
     },
   }
 }

@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { queryOptions } from '@tanstack/react-query'
 import { ProtocolError, request } from '../../shared/api/http.ts'
 import { decode } from '../../shared/api/validation.ts'
+import {scoringPlanSchema,publishedScoringPlanSchema,validScoringPlan} from './model/scoring.ts'
+export * from './model/scoring.ts'
 
 export type TemplateRole = 'ADMIN' | 'PSYCHOLOGIST'
 export type TemplateActor = { role: TemplateRole; id: string }
@@ -17,10 +19,10 @@ const questionSchema = z.discriminatedUnion('type', [
 ])
 export type TemplateQuestion = z.infer<typeof questionSchema>
 const contentFields = { title:text(200), author:text(200), instructions:text(2000),
-  questions:z.array(questionSchema).max(60).refine(q => new Set(q.map(item=>item.id)).size===q.length) }
+  questions:z.array(questionSchema).max(60).refine(q => new Set(q.map(item=>item.id)).size===q.length),scoringPlan:scoringPlanSchema.nullable().optional() }
 const withinCap=(value:unknown)=>new TextEncoder().encode(JSON.stringify(value)).byteLength<=256*1024
-export const draftContentSchema = z.strictObject(contentFields).refine(withinCap)
-const draftSaveSchema=z.strictObject({...contentFields,expectedRevision:z.int().min(1).max(2_147_483_647),expectedBaseVersionId:uuid.nullable()}).refine(withinCap)
+export const draftContentSchema = z.strictObject(contentFields).refine(withinCap).refine(c=>validScoringPlan(c.scoringPlan,c.questions))
+const draftSaveSchema=z.strictObject({...contentFields,expectedRevision:z.int().min(1).max(2_147_483_647),expectedBaseVersionId:uuid.nullable()}).refine(withinCap).refine(c=>validScoringPlan(c.scoringPlan,c.questions))
 export function canSaveDraft(expectedRevision:number,expectedBaseVersionId:string|null,content:DraftContent){return draftSaveSchema.safeParse({expectedRevision,expectedBaseVersionId,...content}).success}
 export type DraftContent = z.infer<typeof draftContentSchema>
 export function publishable(content: DraftContent) {
@@ -31,11 +33,11 @@ export function publishable(content: DraftContent) {
       (q.type !== 'NUMBER' || q.min===null || q.max===null || q.min<=q.max))
 }
 const common = { templateId:uuid, scope:z.enum(['GLOBAL','PERSONAL']),sourceVersionId:uuid.nullable(),
-  copyAllowed:z.boolean(), kind:z.literal('UNSCORED'), title:contentFields.title, author:contentFields.author }
+  copyAllowed:z.boolean(), kind:z.enum(['UNSCORED','SCORED']), title:contentFields.title, author:contentFields.author }
 const draftBase = {...common,revision:z.int().positive(),baseVersionId:uuid.nullable(),updatedAt:z.iso.datetime()}
 const publishedBase = {...common,versionId:uuid,versionNumber:z.int().positive(),publishedAt:z.iso.datetime()}
-const draftSchema = z.strictObject({...draftBase,instructions:contentFields.instructions,questions:contentFields.questions})
-const templateSchema = z.strictObject({...publishedBase,instructions:contentFields.instructions,questions:contentFields.questions}).refine(t=>publishable({title:t.title,author:t.author,instructions:t.instructions,questions:t.questions}))
+const draftSchema = z.strictObject({...draftBase,instructions:contentFields.instructions,questions:contentFields.questions,scoringPlan:contentFields.scoringPlan}).refine(d=>(d.kind==='SCORED'?(!!d.scoringPlan):!d.scoringPlan)&&validScoringPlan(d.scoringPlan,d.questions))
+const templateSchema = z.strictObject({...publishedBase,instructions:contentFields.instructions,questions:contentFields.questions,scoringPlan:publishedScoringPlanSchema.nullable().optional()}).refine(t=>publishable({title:t.title,author:t.author,instructions:t.instructions,questions:t.questions})&&(t.scoringPlan===undefined||(t.kind==='UNSCORED'?t.scoringPlan===null:!!t.scoringPlan&&t.scoringPlan.templateVersionId===t.versionId&&validScoringPlan({schemaVersion:1,scales:t.scoringPlan.scales},t.questions))))
 const draftSummary = z.strictObject({...draftBase,questionCount:z.int().min(0).max(60)})
 const templateSummary = z.strictObject({...publishedBase,questionCount:z.int().min(1).max(60)}).refine(t=>t.title.trim().length>0)
 export type DraftTemplate = z.infer<typeof draftSchema>
@@ -76,7 +78,7 @@ function checkDraft(actor: TemplateActor,data:unknown,templateId?:string):DraftT
 function checkPublished(actor:TemplateActor,data:unknown,templateId?:string,versionId?:string,mine=false):PublishedTemplate {
   const t=decode(z.strictObject({template:templateSchema}),data).template
   if((actor.role==='ADMIN'||mine)&&t.scope!==scopeFor(actor))throw new ProtocolError()
-  if(templateId&&t.templateId!==templateId||versionId&&t.versionId!==versionId)throw new ProtocolError()
+  if(templateId&&t.templateId!==templateId||versionId&&t.versionId!==versionId||actor.role==='PSYCHOLOGIST'&&t.scope==='GLOBAL'&&t.scoringPlan!==undefined)throw new ProtocolError()
   return t
 }
 function decodePage<S extends z.ZodType>(schema:S,data:unknown,page:number,limit:number,key:(item:z.infer<S>)=>string){
@@ -116,9 +118,10 @@ export async function saveDraft(actor:TemplateActor,templateId:string,expectedRe
   if(d.revision!==expectedRevision+1||d.baseVersionId!==expectedBaseVersionId)throw new ProtocolError()
   return d
 }
-export async function publishDraft(actor:TemplateActor,templateId:string,expectedRevision:number,expectedBaseVersionId:string|null){
-  return checkPublished(actor,await endpoint(actor,'/'+uuid.parse(templateId)+'/draft/publish',inputOptions('POST',{expectedRevision:z.int().min(1).max(2_147_483_647).parse(expectedRevision),expectedBaseVersionId:uuid.nullable().parse(expectedBaseVersionId)})),templateId,undefined,true)
+export async function publishDraft(actor:TemplateActor,templateId:string,expectedRevision:number,expectedBaseVersionId:string|null,confirmScoringCopyAllowed?:true){
+  return checkPublished(actor,await endpoint(actor,'/'+uuid.parse(templateId)+'/draft/publish',inputOptions('POST',{expectedRevision:z.int().min(1).max(2_147_483_647).parse(expectedRevision),expectedBaseVersionId:uuid.nullable().parse(expectedBaseVersionId),...(confirmScoringCopyAllowed===true?{confirmScoringCopyAllowed:true}:{})})),templateId,undefined,true)
 }
+export {previewScoring,verifyTemplateActor} from './api/scoringApi.ts'
 export async function copyTemplate(actor:TemplateActor,versionId:string){
   if(actor.role!=='PSYCHOLOGIST')throw new Error('Copy requires psychologist')
   const d=checkDraft(actor,await endpoint(actor,'/versions/'+uuid.parse(versionId)+'/copy',inputOptions('POST',{})))

@@ -15,7 +15,7 @@ const psychPath='/api/v1/psychologist/test-templates',adminPath='/api/v1/admin/t
 const origin=process.env.APP_ORIGIN??''
 type Fixture={id:string;token:string;role:'PSYCHOLOGIST'|'ADMIN'}
 let client:PoolClient|undefined,server:Server|undefined,realServer:Server|undefined,base='',realBase=''
-let admin:Fixture,owner:Fixture,other:Fixture,shared:PublishedTestTemplate,sharedV2:PublishedTestTemplate,personal:PublishedTestTemplate,copied:TestTemplateDraft
+let admin:Fixture,admin2:Fixture,owner:Fixture,other:Fixture,shared:PublishedTestTemplate,sharedV2:PublishedTestTemplate,personal:PublishedTestTemplate,copied:TestTemplateDraft
 const fixtures:Fixture[]=[]
 let queue=Promise.resolve()
 const ids=new Set<string>()
@@ -59,7 +59,7 @@ before(async()=>{
   const counts=await client.query('SELECT (SELECT count(*)::int FROM test_templates) templates,(SELECT count(*)::int FROM external_test_links) links')
   assert.deepEqual(counts.rows[0],{templates:0,links:0})
   await client.query('BEGIN')
-  admin=await fixture(client,'ADMIN');owner=await fixture(client,'PSYCHOLOGIST');other=await fixture(client,'PSYCHOLOGIST')
+  admin=await fixture(client,'ADMIN');admin2=await fixture(client,'ADMIN');owner=await fixture(client,'PSYCHOLOGIST');other=await fixture(client,'PSYCHOLOGIST')
   await client.query('COMMIT')
   await client.query('BEGIN')
   server=createServer(createApp(undefined,rollbackOnly));base=await listen(server)
@@ -171,7 +171,9 @@ test('admin persists incomplete shared draft, validates publish completeness, ke
   assert.equal((await list(adminPath+'/drafts',admin)).total,0)
   await denied(request(p,admin),404,'NOT_FOUND')
   assert.equal((await list(psychPath,owner)).total,1)
-  assert.deepEqual(await published(request(psychPath+'/versions/'+shared.versionId,owner)),shared)
+  const {scoringPlan:ignoredPlan,...publicShared}=shared
+  assert.equal(ignoredPlan,null)
+  assert.deepEqual(await published(request(psychPath+'/versions/'+shared.versionId,owner)),publicShared)
 })
 
 test('personal ownership, revisions and ABA generation checks preserve old versions',async()=>{
@@ -252,6 +254,57 @@ test('PostgreSQL guards reject published edits/deletion and copying a revoked so
   await rejectSql("UPDATE test_templates SET scope='PERSONAL',created_by_admin_id=NULL,owner_psychologist_id=$2 WHERE id=$1",[shared.templateId,owner.id])
   await rejectSql("INSERT INTO test_templates(id,scope,owner_psychologist_id,source_version_id) VALUES($1,'PERSONAL',$2,$3)",[randomUUID(),owner.id,shared.versionId])
   await rejectSql("INSERT INTO test_template_versions(id,template_id,version_number,title,questions) VALUES($1,$2,99,'Empty','[]'::jsonb)",[randomUUID(),shared.templateId])
+})
+
+test('scoring author scope, CAS preview, snapshots, immutable publication and allowed whole copy',async()=>{
+  const q=validQuestions()
+  const choice=q.find(x=>x.type==='SINGLE_CHOICE')!
+  const number=q.find(x=>x.type==='NUMBER')!
+  const scaleId=randomUUID()
+  const scoringPlan={schemaVersion:1 as const,scales:[{id:scaleId,aggregation:'SUM' as const,terms:[
+    {questionId:choice.id,kind:'SINGLE_CHOICE' as const,reverse:false,coefficientMilli:1000,optionSnapshot:['Red','Blue'],pointsMilli:[0,2000]},
+    {questionId:number.id,kind:'NUMBER' as const,reverse:false,coefficientMilli:1000,min:0,max:10},
+  ]}]}
+  let d=await draft(request(adminPath+'/drafts',admin,'POST',{copyAllowed:false}),201)
+  const p=adminPath+'/'+d.templateId+'/draft'
+  const legacy=await draft(request(p,admin2))
+  assert.equal('scoringPlan' in legacy,false)
+  await denied(request(p,admin2,'PATCH',{...saveBody(d,{title:'Synthetic scored',questions:q}),scoringPlan}),403,'FORBIDDEN')
+  d=await draft(request(p,admin,'PATCH',{...saveBody(d,{title:'Synthetic scored',questions:q}),scoringPlan}))
+  assert.equal(d.kind,'SCORED');assert.deepEqual(d.scoringPlan,scoringPlan)
+  await denied(request(p,admin2),404,'NOT_FOUND')
+  await denied(request(p+'/scoring-preview',admin2,'POST',{...submitBody(d),answers:[]}),404,'NOT_FOUND')
+  await denied(request(p+'/scoring-preview',owner,'POST',{...submitBody(d),answers:[]}),401,'UNAUTHENTICATED')
+  await denied(request(p+'/scoring-preview',admin,'POST',{...submitBody(d),expectedRevision:d.revision-1,answers:[]}),409,'DRAFT_CONFLICT')
+  const result=await response(request(p+'/scoring-preview',admin,'POST',{...submitBody(d),answers:[
+    {questionId:choice.id,type:'SINGLE_CHOICE',value:1},{questionId:number.id,type:'NUMBER',value:0}
+  ]}),200)
+  assert.deepEqual(result,{kind:'SCORED',scales:[{scaleId,aggregation:'SUM',status:'COMPLETE',value:'2.00',missingQuestionIds:[]}]})
+  assert.deepEqual(await draft(request(p,admin)),d)
+  const reordered=q.map(item=>item.type==='SINGLE_CHOICE'?{...item,options:[...item.options].reverse()}:item)
+  await denied(request(p,admin,'PATCH',saveBody(d,{questions:reordered})),422,'VALIDATION_ERROR')
+  await response(request(adminPath+'/'+d.templateId+'/copy-policy',admin,'PATCH',{copyAllowed:true}),200)
+  await denied(request(p+'/publish',admin,'POST',submitBody(d)),409,'SCORING_COPY_CONFIRMATION_REQUIRED')
+  const v=await published(request(p+'/publish',admin,'POST',{...submitBody(d),confirmScoringCopyAllowed:true}),201)
+  assert.equal(v.kind,'SCORED');assert.deepEqual(v.scoringPlan,{...scoringPlan,templateVersionId:v.versionId})
+  const publicView=await published(request(psychPath+'/versions/'+v.versionId,owner))
+  assert.equal('scoringPlan' in publicView,false)
+  assert.equal('scoringPlan' in await published(request(adminPath+'/versions/'+v.versionId,admin2)),false)
+  await denied(request(adminPath+'/'+d.templateId+'/draft',admin2,'POST',{expectedVersionId:v.versionId}),404,'NOT_FOUND')
+  await denied(request(adminPath+'/'+d.templateId+'/copy-policy',admin2,'PATCH',{copyAllowed:true}),403,'FORBIDDEN')
+  await response(request(adminPath+'/'+d.templateId+'/copy-policy',admin,'PATCH',{copyAllowed:false}),200)
+  await denied(request(psychPath+'/versions/'+v.versionId+'/copy',owner,'POST',{}),404,'NOT_FOUND')
+  await response(request(adminPath+'/'+d.templateId+'/copy-policy',admin,'PATCH',{copyAllowed:true}),200)
+  const copy=await draft(request(psychPath+'/versions/'+v.versionId+'/copy',owner,'POST',{}),201)
+  assert.equal(copy.kind,'SCORED');assert.ok(copy.scoringPlan)
+  assert.equal('templateVersionId' in copy.scoringPlan,false)
+  const copiedIds=new Set(copy.questions.map(item=>item.id))
+  assert.ok(copy.scoringPlan.scales[0].terms.every(item=>copiedIds.has(item.questionId)&&item.questionId!==choice.id&&item.questionId!==number.id))
+  const original=await published(request(adminPath+'/versions/'+v.versionId,admin))
+  assert.deepEqual(original.scoringPlan,v.scoringPlan)
+  await client!.query('SAVEPOINT scoring_immutable')
+  try{await assert.rejects(client!.query('UPDATE test_template_versions SET scoring_plan=NULL WHERE id=$1',[v.versionId]))}
+  finally{await client!.query('ROLLBACK TO SAVEPOINT scoring_immutable');await client!.query('RELEASE SAVEPOINT scoring_immutable')}
 })
 
 test('authenticated write limiter is actor-keyed and leaves GET unaffected',async()=>{

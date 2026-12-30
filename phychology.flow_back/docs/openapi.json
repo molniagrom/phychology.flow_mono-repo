@@ -3,7 +3,7 @@
   "info": {
     "title": "phychology.flow API",
     "version": "0.0.0",
-    "description": "Authentication, psychologist protocol catalog, shared and private unscored test library and external metadata, and administrative API. Private responses use Cache-Control: no-store. Unsafe methods require configured Origin."
+    "description": "Authentication, psychologist protocol catalog, shared and private test library (generic author scoring previews; scores not yet assignable) and external metadata, and administrative API. Private responses use Cache-Control: no-store. Unsafe methods require configured Origin."
   },
   "servers": [
     {
@@ -1367,7 +1367,8 @@
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
-        }
+        },
+        "description": "Exact accessible immutable version. Author detail includes scoringPlan (null or bound plan); other readers omit it."
       }
     },
     "/api/v1/admin/test-templates/drafts": {
@@ -1493,7 +1494,8 @@
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
-        }
+        },
+        "description": "Legacy role-scoped unscored drafts; scored drafts visible only to author. No rules in summary."
       },
       "post": {
         "tags": [
@@ -1732,7 +1734,8 @@
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
-        }
+        },
+        "description": "Exact editable draft; scored draft visible only to exact author. Author detail returns scoringPlan as null or plan; noncreator unscored admin detail omits it."
       },
       "post": {
         "tags": [
@@ -1745,7 +1748,7 @@
         ],
         "operationId": "startAdminTestDraft",
         "summary": "Open a persisted draft cloned from current published version",
-        "description": "Template lock checks expected version; existing draft is never overwritten.",
+        "description": "Template lock checks expected version; existing draft is never overwritten. Noncreator admin cannot start a draft from SCORED.",
         "parameters": [
           {
             "name": "X-Expected-Admin-Id",
@@ -1906,7 +1909,7 @@
         ],
         "operationId": "saveAdminTestDraft",
         "summary": "Save draft using revision and base generation preconditions",
-        "description": "Both expectedRevision and nullable expectedBaseVersionId must match. Empty/incomplete draft fields allowed; JSON ≤256KiB. Unsafe methods require configured Origin and actor-keyed local write limiter.",
+        "description": "Both expectedRevision and nullable expectedBaseVersionId must match. Empty/incomplete draft fields allowed; JSON ≤256KiB. Unsafe methods require configured Origin and actor-keyed local write limiter. Optional scoringPlan: omitted preserves, null clears; exact option/bounds snapshots validated. Explicit scoringPlan from nonauthor is forbidden (403); scored nonauthor draft access returns 404.",
         "parameters": [
           {
             "name": "X-Expected-Admin-Id",
@@ -2002,7 +2005,22 @@
             "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "$ref": "#/components/responses/OriginForbidden"
+            "description": "Origin or author permission denied",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/TestCatalogNotFound"
@@ -2073,7 +2091,7 @@
         ],
         "operationId": "publishAdminTestDraft",
         "summary": "Validate and publish immutable test version, remove draft atomically",
-        "description": "Requires current revision/base/latest. Title, author, prompts, options trimmed; nonblank title/prompts, 1–60 questions, distinct options and numeric min<=max. No scores or submitted answers.",
+        "description": "Requires current revision/base/latest. Title, author, prompts, options trimmed; nonblank title/prompts, 1–60 questions, distinct options and numeric min<=max. No scores or submitted answers. Generic author scoring may be published with generated immutable version binding, but SCORED cannot be assigned yet. GLOBAL SCORED with current copyAllowed=true requires confirmScoringCopyAllowed:true under the same lock, otherwise 409 SCORING_COPY_CONFIRMATION_REQUIRED.",
         "parameters": [
           {
             "name": "X-Expected-Admin-Id",
@@ -2202,6 +2220,14 @@
                         "message": "Опубликована новая версия. Обновите список"
                       }
                     }
+                  },
+                  "SCORING_COPY_CONFIRMATION_REQUIRED": {
+                    "value": {
+                      "error": {
+                        "code": "SCORING_COPY_CONFIRMATION_REQUIRED",
+                        "message": "Подтвердите разрешение копирования правил подсчёта"
+                      }
+                    }
                   }
                 }
               }
@@ -2237,7 +2263,7 @@
         ],
         "operationId": "setAdminTestCopyPolicy",
         "summary": "Set current shared template copy permission",
-        "description": "Can change policy on a draft or published template. Previously valid copies are not removed.",
+        "description": "Can change policy on a draft or published template. Previously valid copies are not removed. If any SCORED version or draft exists, only original creator may change policy.",
         "parameters": [
           {
             "name": "X-Expected-Admin-Id",
@@ -2302,7 +2328,22 @@
             "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "$ref": "#/components/responses/OriginForbidden"
+            "description": "Origin or author permission denied",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/TestCatalogNotFound"
@@ -2598,7 +2639,8 @@
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
-        }
+        },
+        "description": "Exact accessible immutable version. Author detail includes scoringPlan (null or bound plan); other readers omit it."
       }
     },
     "/api/v1/psychologist/test-templates/drafts": {
@@ -2724,7 +2766,8 @@
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
-        }
+        },
+        "description": "Legacy role-scoped unscored drafts; scored drafts visible only to author. No rules in summary."
       },
       "post": {
         "tags": [
@@ -2961,7 +3004,8 @@
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
-        }
+        },
+        "description": "Exact editable draft; scored draft visible only to exact author. Author detail returns scoringPlan as null or plan; noncreator unscored admin detail omits it."
       },
       "post": {
         "tags": [
@@ -2974,7 +3018,7 @@
         ],
         "operationId": "startPsychologistTestDraft",
         "summary": "Open a persisted draft cloned from current published version",
-        "description": "Template lock checks expected version; existing draft is never overwritten.",
+        "description": "Template lock checks expected version; existing draft is never overwritten. Noncreator admin cannot start a draft from SCORED.",
         "parameters": [
           {
             "name": "X-Expected-Psychologist-Id",
@@ -3135,7 +3179,7 @@
         ],
         "operationId": "savePsychologistTestDraft",
         "summary": "Save draft using revision and base generation preconditions",
-        "description": "Both expectedRevision and nullable expectedBaseVersionId must match. Empty/incomplete draft fields allowed; JSON ≤256KiB. Unsafe methods require configured Origin and actor-keyed local write limiter.",
+        "description": "Both expectedRevision and nullable expectedBaseVersionId must match. Empty/incomplete draft fields allowed; JSON ≤256KiB. Unsafe methods require configured Origin and actor-keyed local write limiter. Optional scoringPlan: omitted preserves, null clears; exact option/bounds snapshots validated. Explicit scoringPlan from nonauthor is forbidden (403); scored nonauthor draft access returns 404.",
         "parameters": [
           {
             "name": "X-Expected-Psychologist-Id",
@@ -3231,7 +3275,22 @@
             "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "$ref": "#/components/responses/OriginForbidden"
+            "description": "Origin or author permission denied",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/TestCatalogNotFound"
@@ -3302,7 +3361,7 @@
         ],
         "operationId": "publishPsychologistTestDraft",
         "summary": "Validate and publish immutable test version, remove draft atomically",
-        "description": "Requires current revision/base/latest. Title, author, prompts, options trimmed; nonblank title/prompts, 1–60 questions, distinct options and numeric min<=max. No scores or submitted answers.",
+        "description": "Requires current revision/base/latest. Title, author, prompts, options trimmed; nonblank title/prompts, 1–60 questions, distinct options and numeric min<=max. No scores or submitted answers. Generic author scoring may be published with generated immutable version binding, but SCORED cannot be assigned yet.",
         "parameters": [
           {
             "name": "X-Expected-Psychologist-Id",
@@ -3466,7 +3525,7 @@
         ],
         "operationId": "copyPsychologistSharedTestVersion",
         "summary": "Create personal editable draft from exact currently copy-enabled GLOBAL version",
-        "description": "Checks current permission under source lock; regenerate question UUIDs, record source version, no automatic publication.",
+        "description": "Checks current permission under source lock; regenerate question UUIDs, record source version, no automatic publication. Exact current authorized whole copy includes scored rules; remaps scale and question UUIDs, unbinds source version; personal draft only.",
         "parameters": [
           {
             "name": "X-Expected-Psychologist-Id",
@@ -6769,7 +6828,7 @@
         ],
         "operationId": "createPsychAssignment",
         "summary": "Create one manually scheduled assignment",
-        "description": "Exact accessible published version or validated external HTTPS metadata, linked owner-only card with pinned protocol/stage. Single or built-in recurring calendar CONTINUE/PAUSE or afterCompletion. Explicit IANA zone, civil dates, total/interval/early days. External single only. Same canonical replay 200; mismatch409. No automatic replacement, extension, automatic assignment, scoring or clinical results. Exact Origin and JSON <=16KiB.",
+        "description": "Exact accessible published version or validated external HTTPS metadata, linked owner-only card with pinned protocol/stage. Single or built-in recurring calendar CONTINUE/PAUSE or afterCompletion. Explicit IANA zone, civil dates, total/interval/early days. External single only. Same canonical replay 200; mismatch409. No automatic replacement, extension, automatic assignment, scoring or clinical results. Exact Origin and JSON <=16KiB. Built-in version must be UNSCORED; SCORED is rejected as NOT_FOUND (404).",
         "security": [
           {
             "PfSession": []
@@ -10344,6 +10403,264 @@
           }
         }
       }
+    },
+    "/api/v1/admin/test-templates/{templateId}/draft/scoring-preview": {
+      "post": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "previewAdminTestDraftScoring",
+        "summary": "Preview generic scoring from exact saved draft (synthetic numeric answers only)",
+        "description": "Author-only, revision/base precondition, no persistence or client identifiers; provisional generic numeric result, not clinical scoring. No TEXT answers. Validates full publication content; unique answer IDs. Unauthorized author access returns 404.",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScoringPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only synthetic scoring preview",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoringPreviewResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Session or saved draft revision/base precondition failed",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  },
+                  "DRAFT_CONFLICT": {
+                    "value": {
+                      "error": {
+                        "code": "DRAFT_CONFLICT",
+                        "message": "Черновик уже изменён. Загрузите текущую ревизию"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/test-templates/{templateId}/draft/scoring-preview": {
+      "post": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "operationId": "previewPsychologistTestDraftScoring",
+        "summary": "Preview generic scoring from exact saved draft (synthetic numeric answers only)",
+        "description": "Author-only, revision/base precondition, no persistence or client identifiers; provisional generic numeric result, not clinical scoring. No TEXT answers. Validates full publication content; unique answer IDs. Unauthorized author access returns 404.",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScoringPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only synthetic scoring preview",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoringPreviewResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Session or saved draft revision/base precondition failed",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  },
+                  "DRAFT_CONFLICT": {
+                    "value": {
+                      "error": {
+                        "code": "DRAFT_CONFLICT",
+                        "message": "Черновик уже изменён. Загрузите текущую ревизию"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11305,7 +11622,11 @@
             "type": "boolean"
           },
           "kind": {
-            "const": "UNSCORED"
+            "enum": [
+              "UNSCORED",
+              "SCORED"
+            ],
+            "description": "SCORED is authoring-only pending result integration; not assignable."
           },
           "title": {
             "type": "string",
@@ -11346,6 +11667,17 @@
             "items": {
               "$ref": "#/components/schemas/TestDraftQuestion"
             }
+          },
+          "scoringPlan": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DraftScoringPlan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exact author: present as null or plan. Noncreator GLOBAL administrator unscored draft: omitted. Scored drafts are hidden from noncreators."
           }
         }
       },
@@ -11388,7 +11720,11 @@
             "type": "boolean"
           },
           "kind": {
-            "const": "UNSCORED"
+            "enum": [
+              "UNSCORED",
+              "SCORED"
+            ],
+            "description": "SCORED is authoring-only pending result integration; not assignable."
           },
           "title": {
             "type": "string",
@@ -11463,7 +11799,11 @@
             "type": "boolean"
           },
           "kind": {
-            "const": "UNSCORED"
+            "enum": [
+              "UNSCORED",
+              "SCORED"
+            ],
+            "description": "SCORED is authoring-only pending result integration; not assignable."
           },
           "title": {
             "type": "string",
@@ -11501,6 +11841,17 @@
             "items": {
               "$ref": "#/components/schemas/PublishedTestQuestion"
             }
+          },
+          "scoringPlan": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PublishedScoringPlan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exact author: present as null or bound immutable plan. Other authorized readers: omitted. Summary DTOs never contain keys."
           }
         }
       },
@@ -11543,7 +11894,11 @@
             "type": "boolean"
           },
           "kind": {
-            "const": "UNSCORED"
+            "enum": [
+              "UNSCORED",
+              "SCORED"
+            ],
+            "description": "SCORED is authoring-only pending result integration; not assignable."
           },
           "title": {
             "type": "string",
@@ -11760,6 +12115,17 @@
             "items": {
               "$ref": "#/components/schemas/TestDraftQuestion"
             }
+          },
+          "scoringPlan": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DraftScoringPlan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Omitted preserves existing plan; explicit null clears. Changed questions must still match mapping snapshots."
           }
         }
       },
@@ -11782,6 +12148,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "confirmScoringCopyAllowed": {
+            "const": true,
+            "description": "Required for GLOBAL SCORED publication when current template copyAllowed=true, checked under template lock. Omit for normal publication."
           }
         }
       },
@@ -14504,6 +14874,372 @@
             "$ref": "#/components/schemas/PsychTestOccurrenceList"
           }
         }
+      },
+      "ScoringAuthorTerm": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "questionId",
+              "reverse",
+              "coefficientMilli",
+              "kind",
+              "min",
+              "max"
+            ],
+            "properties": {
+              "questionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "reverse": {
+                "type": "boolean"
+              },
+              "coefficientMilli": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "kind": {
+                "const": "NUMBER"
+              },
+              "min": {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "max": {
+                "type": "integer",
+                "minimum": -1000000,
+                "maximum": 1000000
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "questionId",
+              "reverse",
+              "coefficientMilli",
+              "kind",
+              "pointsMilli",
+              "optionSnapshot"
+            ],
+            "properties": {
+              "questionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "reverse": {
+                "type": "boolean"
+              },
+              "coefficientMilli": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "kind": {
+                "const": "SINGLE_CHOICE"
+              },
+              "pointsMilli": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                },
+                "minItems": 2,
+                "maxItems": 20
+              },
+              "optionSnapshot": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "minItems": 2,
+                "maxItems": 20
+              }
+            }
+          }
+        ],
+        "description": "Exact current normalized choice labels/order or numeric bounds; stale mappings rejected."
+      },
+      "ScoringAuthorScale": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "aggregation",
+          "terms"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "aggregation": {
+            "enum": [
+              "SUM",
+              "PERCENT"
+            ]
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScoringAuthorTerm"
+            },
+            "minItems": 1,
+            "maxItems": 60,
+            "description": "Unique questionId per scale."
+          }
+        }
+      },
+      "DraftScoringPlan": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "scales"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "const": 1
+          },
+          "scales": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScoringAuthorScale"
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "description": "Unique scale IDs."
+          }
+        }
+      },
+      "PublishedScoringPlan": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "templateVersionId",
+          "scales"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "const": 1
+          },
+          "templateVersionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scales": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScoringAuthorScale"
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "description": "Unique scale IDs."
+          }
+        }
+      },
+      "ScoringPreviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedRevision",
+          "expectedBaseVersionId",
+          "answers"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedBaseVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "questionId",
+                    "type",
+                    "value"
+                  ],
+                  "properties": {
+                    "questionId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "type": {
+                      "const": "NUMBER"
+                    },
+                    "value": {
+                      "type": "number",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "questionId",
+                    "type",
+                    "value"
+                  ],
+                  "properties": {
+                    "questionId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "type": {
+                      "const": "SINGLE_CHOICE"
+                    },
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 19
+                    }
+                  }
+                }
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 60,
+            "description": "Unique question IDs; numeric or choice only; exact saved complete question set and author rule validation."
+          }
+        }
+      },
+      "ScoringPreviewResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "scales"
+            ],
+            "properties": {
+              "kind": {
+                "const": "UNSCORED"
+              },
+              "scales": {
+                "type": "array",
+                "maxItems": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "scales"
+            ],
+            "properties": {
+              "kind": {
+                "const": "SCORED"
+              },
+              "scales": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "scaleId",
+                        "aggregation",
+                        "status",
+                        "value",
+                        "missingQuestionIds"
+                      ],
+                      "properties": {
+                        "scaleId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "aggregation": {
+                          "enum": [
+                            "SUM",
+                            "PERCENT"
+                          ]
+                        },
+                        "status": {
+                          "const": "COMPLETE"
+                        },
+                        "value": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+\\.[0-9]{2}$"
+                        },
+                        "missingQuestionIds": {
+                          "type": "array",
+                          "maxItems": 0
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "scaleId",
+                        "aggregation",
+                        "status",
+                        "value",
+                        "missingQuestionIds"
+                      ],
+                      "properties": {
+                        "scaleId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "aggregation": {
+                          "enum": [
+                            "SUM",
+                            "PERCENT"
+                          ]
+                        },
+                        "status": {
+                          "const": "INCOMPLETE"
+                        },
+                        "value": {
+                          "type": "null"
+                        },
+                        "missingQuestionIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "minItems": 1,
+                          "maxItems": 60
+                        }
+                      }
+                    }
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 10
+              }
+            }
+          }
+        ]
       }
     },
     "responses": {

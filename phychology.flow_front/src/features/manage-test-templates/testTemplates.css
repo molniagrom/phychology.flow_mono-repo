@@ -358,3 +358,81 @@
     flex-basis: 100%;
   }
 }
+
+/* Author-only scoring configuration; no clinical meaning is encoded in styles. */
+.test-templates-workspace :is(
+  .test-templates-scoring,
+  .test-templates-scale,
+  .test-templates-score-term,
+  .test-templates-preview-results
+) {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+
+.test-templates-workspace :is(.test-templates-scoring, .test-templates-preview-results) {
+  border-color: var(--edge);
+  background: var(--canvas);
+}
+
+.test-templates-workspace .test-templates-score-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: end;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.test-templates-workspace :is(.test-templates-scoring, .test-templates-preview-results) :is(h4, h5) {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.test-templates-workspace .test-templates-scoring :is(input[type="number"], input[inputmode="decimal"], output),
+.test-templates-workspace .test-templates-preview-results :is(output, strong) {
+  font-variant-numeric: tabular-nums;
+}
+
+.test-templates-workspace .test-templates-preview-results :is(ul, ol) {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding-inline-start: var(--space-6);
+}
+
+@media (max-width: 520px) {
+  .test-templates-workspace :is(
+    .test-templates-scoring,
+    .test-templates-scale,
+    .test-templates-score-term,
+    .test-templates-preview-results
+  ) {
+    padding: var(--space-2);
+  }
+}
+
+.test-templates-workspace ul.test-templates-preview-results {
+  list-style: none;
+}
+
+.test-templates-workspace .test-templates-preview-results > li {
+  min-inline-size: 0;
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--line);
+}
+
+.test-templates-workspace .test-templates-score-term > [role="alert"] {
+  padding: var(--space-2);
+  border-inline-start: 3px solid var(--error);
+  color: var(--error);
+  background: var(--wash);
+}

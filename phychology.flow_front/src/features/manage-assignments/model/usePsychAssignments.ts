@@ -80,7 +80,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  const fieldsDisabled=busy||uncertain||!ready
  async function submit(){
   if(lock.current||!canAct()||uncertain&&(!checked||!attempt))return
-  if(!uncertain&&kind==='BUILT_IN'&&(!catalog||catalog.kind!=='BUILT_IN'||!catalog.items.some(x=>x.versionId===versionId))){setOutcome('invalid');return}
+  if(!uncertain&&kind==='BUILT_IN'&&(!catalog||catalog.kind!=='BUILT_IN'||!catalog.items.some(x=>x.kind==='UNSCORED'&&x.versionId===versionId))){setOutcome('invalid');return}
   const scheduleBase={firstDate,timeZone:zone,earlyOpeningDays:early===''?-1:Number(early),total:kind==='EXTERNAL'?1:(total===''?0:Number(total))}
   const schedule=scheduleBase.total===1?{...scheduleBase,mode:'single'}:mode==='calendar'?{...scheduleBase,mode,intervalDays:interval===''?0:Number(interval),missedPolicy}:{...scheduleBase,mode,intervalDays:interval===''?0:Number(interval)}
   const candidate=uncertain&&attempt?attempt:{clientRequestId:requestId,schedule,source:kind==='BUILT_IN'?{kind,versionId,resultVisibility:visibility}:kind==='EXTERNAL'?{kind,title,url,sourceNote}:null}

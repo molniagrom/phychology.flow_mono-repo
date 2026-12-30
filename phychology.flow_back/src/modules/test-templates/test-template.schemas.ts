@@ -1,5 +1,7 @@
 import { isIP } from 'node:net'
 import { z } from 'zod'
+import {draftScoringPlanSchema} from './scoring-authoring.schemas.js'
+import {answersSchema} from '../test-attempts/attempt.schemas.js'
 
 export const templateIdSchema = z.uuid()
 export const pageSchema = z.strictObject({ page:z.number().int().min(1).max(10_000), limit:z.number().int().min(1).max(50) })
@@ -17,10 +19,12 @@ const contentFields = { title:text(200),author:text(200),instructions:text(2000)
 export const draftContentSchema = z.strictObject(contentFields)
   .refine(value=>Buffer.byteLength(JSON.stringify(value),'utf8')<=256*1024)
 export const revisionSchema = z.number().int().min(1).max(2_147_483_647)
-export const draftSaveSchema = z.strictObject({...contentFields,expectedRevision:revisionSchema,expectedBaseVersionId:templateIdSchema.nullable()})
+export const draftSaveSchema = z.strictObject({...contentFields,scoringPlan:draftScoringPlanSchema.nullable().optional(),expectedRevision:revisionSchema,expectedBaseVersionId:templateIdSchema.nullable()})
   .refine(value=>Buffer.byteLength(JSON.stringify(value),'utf8')<=256*1024)
 export const expectedVersionSchema = z.strictObject({expectedVersionId:templateIdSchema})
-export const publishDraftSchema = z.strictObject({expectedRevision:revisionSchema,expectedBaseVersionId:templateIdSchema.nullable()})
+export const publishDraftSchema = z.strictObject({expectedRevision:revisionSchema,expectedBaseVersionId:templateIdSchema.nullable(),confirmScoringCopyAllowed:z.literal(true).optional()})
+export const scoringPreviewSchema=z.strictObject({expectedRevision:revisionSchema,expectedBaseVersionId:templateIdSchema.nullable(),answers:answersSchema.refine(items=>items.every(item=>item.type!=='TEXT'))})
+export type ScoringPreviewInput=z.output<typeof scoringPreviewSchema>
 export const copyPolicySchema = z.strictObject({copyAllowed:z.boolean()})
 export const emptySchema = z.strictObject({})
 export type Question = z.output<typeof questionSchema>
