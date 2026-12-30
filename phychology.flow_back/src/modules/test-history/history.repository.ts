@@ -7,14 +7,11 @@ type HistoryRow={
   test:{versionId:string;templateId:string;versionNumber:number;title:string};
   kind:'UNSCORED'|'SCORED';visibility:'FULL'|'SCORES_ONLY'|'AFTER_REVIEW';released:boolean;snapshot:unknown
 }
-export function historyQueries(db:PoolClient){
-  return {
-    async page(scope:Scope,page:AssignmentPage){
-      const isClient='clientId' in scope
-      const params=isClient?[scope.membershipId,scope.clientId]:[scope.cardId,scope.owner]
-      // Same exact linked scope, immutable attempt references, visibility filtering
-      // before pagination and counts. No answers, draft fields or scoring keys.
-      const {rows}=await db.query<{allowed:boolean;total:number;items:HistoryRow[]}>(`
+/** One visibility predicate for all history and graph reads. */
+function visibleCte(scope:Scope){
+  const isClient='clientId' in scope
+  const params=isClient?[scope.membershipId,scope.clientId]:[scope.cardId,scope.owner]
+  const sql=`
         WITH scope AS MATERIALIZED (
           SELECT c.id AS card_id,c.owner_psychologist_id,m.id AS membership_id
           FROM client_cards c JOIN client_memberships m ON m.card_id=c.id
@@ -43,12 +40,37 @@ export function historyQueries(db:PoolClient){
             AND ((v.kind='UNSCORED' AND r.attempt_id IS NULL AND a.result_visibility IN('FULL','AFTER_REVIEW'))
               OR (v.kind='SCORED' AND r.attempt_id IS NOT NULL AND a.result_visibility IN('SCORES_ONLY','AFTER_REVIEW')
                 ${isClient?"AND (a.result_visibility='SCORES_ONLY' OR l.attempt_id IS NOT NULL)":''}))
-        ), selected AS (
+        )`
+  return {sql,params}
+}
+export type TrendSelection={versionId:string;scaleId:string;limit:number}
+export function historyQueries(db:PoolClient){
+  return {
+    async page(scope:Scope,page:AssignmentPage){
+      const {sql,params}=visibleCte(scope)
+      const {rows}=await db.query<{allowed:boolean;total:number;items:HistoryRow[]}>(`${sql}, selected AS (
           SELECT * FROM visible ORDER BY "submittedAt" DESC,"attemptId" DESC LIMIT $3 OFFSET $4
         )
         SELECT EXISTS(SELECT 1 FROM scope) allowed,(SELECT count(*)::int FROM visible) total,
           COALESCE((SELECT jsonb_agg(to_jsonb(selected) ORDER BY "submittedAt" DESC,"attemptId" DESC) FROM selected),'[]'::jsonb) items
       `,[...params,page.limit,(page.page-1)*page.limit])
+      return rows[0]!
+    },
+    async trend(scope:Scope,selection:TrendSelection){
+      const {sql,params}=visibleCte(scope)
+      // EXISTS keeps each submitted attempt exactly once. Count and cap are applied
+      // only after the shared visibility boundary and exact immutable version/scale.
+      const {rows}=await db.query<{allowed:boolean;total:number;items:Pick<HistoryRow,'attemptId'|'date'|'submittedAt'|'test'|'snapshot'>[]}>(`${sql}, matching AS MATERIALIZED (
+        SELECT "attemptId",date,"submittedAt",test,snapshot FROM visible
+        WHERE kind='SCORED' AND test->>'versionId'=$3 AND EXISTS (
+          SELECT 1 FROM jsonb_array_elements(snapshot->'scales') AS entry WHERE entry->>'scaleId'=$4
+        )
+      ), selected AS (
+        SELECT * FROM matching ORDER BY date DESC,"submittedAt" DESC,"attemptId" DESC LIMIT $5
+      )
+      SELECT EXISTS(SELECT 1 FROM scope) allowed,(SELECT count(*)::int FROM matching) total,
+        COALESCE((SELECT jsonb_agg(to_jsonb(selected) ORDER BY date ASC,"submittedAt" ASC,"attemptId" ASC) FROM selected),'[]'::jsonb) items`,
+        [...params,selection.versionId,selection.scaleId,selection.limit])
       return rows[0]!
     },
   }

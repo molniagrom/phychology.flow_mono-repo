@@ -1,0 +1,21 @@
+# Golden Orbit · Т‑0 · Динамика одной шкалы
+
+Рабочий технический checkpoint dev от 0cf2942; итоговые проверки завершены. [История](./result-history-checkpoint.md), [референс PDF](./result-table-reference.md), [открытые вопросы](./open-questions.md). Новых клинических правил нет, допуск реальных клиентов не подтверждён.
+
+## Границы и API
+
+Из уже видимой строки числового результата выбрать конкретные versionId + scaleId; график читает всю разрешённую серию, а не текущую страницу таблицы. Отдельного каталога серий нет. GET /api/v1/psychologist/client-cards/:cardId/results/trend и GET /api/v1/client/memberships/:membershipId/results/trend. Обязательные versionId и scaleId (UUID), limit 1..200 (default 200); неизвестные/повторные поля и невалидный limit 422. Ролевой cookie, expected actor, повторная проверка действующей сессии, exact owned linked card/exact client membership. 401/409 для отсутствующей/изменившейся сессии; 404 для чужого scope, неизвестной пары или отсутствия видимых совпадений, одинаковый generic ответ. Cache-Control:no-store, Referrer-Policy:no-referrer.
+
+Shared SQL CTE с историей обеспечивает visibility до выбора точной пары, подсчёта и ограничения. Клиент не получает скрытые AFTER_REVIEW строки, число, placeholders, timestamps, значения или оси, влияющие на показ. Owner видит свои завершённые результаты; admin маршрута нет. Только SCORED, только immutable snapshot, без пересчёта, keys/answers/clinical. Независимые test version + scale, не смешиваем методы, версии или шкалы.
+
+Ответ {test:{versionId,templateId,versionNumber,title},scale:{scaleId,aggregation},items:[{attemptId,date,submittedAt,status,value}],total,limit,truncated}. COMPLETE decimal string с двумя знаками, INCOMPLETE null. total — все видимые совпадения выбранной пары включая incomplete; truncated = total > items.length. SQL выбирает newest N по фактической гражданской дате в зоне назначения DESC, затем submitted_at DESC и attempt UUID DESC, отдаёт по тем же ключам ASC. Это сохраняет монотонную дату даже при разных временных зонах назначений; одинаковые дни не усредняются, каждое прохождение остаётся отдельной точкой/строкой. Нулевое значение не пропуск, INCOMPLETE — разрыв, не ноль/не интерполяция. Не строим графики UNSCORED, не используем пороги/нормы/цвета клинической оценки. Ось — фактические даты из source plan, а вариант оси этапов PDF остаётся открытым.
+
+Никакой новой миграции, только read-only SQL и существующий immutable результат. Обычная dev/production БД, main и GitHub не меняются. Ручной ввод, импорт, внешние результаты, группировки, клиническая расшифровка и допуск реальных данных отдельные будущие шаги.
+
+## Проверки
+
+- Backend: 134/134 полный набор, 11/11 focused actual HTTP/PG, обе TS проверки прошли.
+- Frontend: итоговые 78/78, ESLint и production build прошли. Исправлены проверка порядка same-ms UUID и отдельная подсказка графика. Независимый AppSec 5/5 финальных focused проверок, adversarial reviewer одобрил.
+- Actual browser → Vite 5197 → Express → локальный `phychology_flow_test` PostgreSQL успешно пройден после функциональных исправлений (до последней copy-only подсказки). Owner видел 3 точки, клиент 2, после отдельной выдачи клиент 3; отдельные same-day UUID, 0.00/null, вторая шкала all-null и V2 с одинаковым названием/scale отделены. Hidden-only/unknown/foreign 404, limit1 truncated. Изолированный rollback harness (не production commit), 25 scoped таблиц по контрольным счётчикам до/после ноль, собственные серверы остановлены.
+- Chromium mock: 24 комбинации, 98 геометрических проверок; итоговый дополнительный прогон после copy HMR 4 комбинации/18 проверок. Клавиатура, all-missing/one point, 200/201 truncation, крайние числовые подписи помещаются, hidden/malformed DTO отклонены, actor switch обеих ролей без утечки, ошибок не выявлено. Mock не заменяет actual PG или полный WCAG аудит.
+- Новой миграции нет; обычная dev не изменена. Scope — только выбранная точная динамика числовой шкалы ранее сохранённых результатов. Не реализованы manual/import, clinical interpretation, внешние результаты и допуск реальных данных. Все прежние вопросы психологу остаются открытыми.

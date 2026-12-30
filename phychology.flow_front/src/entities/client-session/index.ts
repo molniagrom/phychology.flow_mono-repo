@@ -104,3 +104,7 @@ export function clientResultHistoryRead(actorId:string,membershipId:string,page:
  const query=new URLSearchParams({page:String(z.int().min(1).max(10000).parse(page)),limit:String(z.int().min(1).max(50).parse(limit))})
  return clientRequest('/memberships/'+uuid.parse(membershipId)+'/results?'+query,{headers:actorHeaders(actorId),signal})
 }
+export function clientResultTrendRead(actorId:string,membershipId:string,versionId:string,scaleId:string,limit:number,signal?:AbortSignal){
+ const query=new URLSearchParams({versionId:uuid.parse(versionId),scaleId:uuid.parse(scaleId),limit:String(z.int().min(1).max(200).parse(limit))})
+ return clientRequest('/memberships/'+uuid.parse(membershipId)+'/results/trend?'+query,{headers:actorHeaders(actorId),signal})
+}

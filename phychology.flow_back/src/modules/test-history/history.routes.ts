@@ -23,6 +23,17 @@ function pageQuery(url:string){
   }
   return parse(assignmentPage,values)
 }
+function trendQuery(url:string){
+  const at=url.indexOf('?'),values=new Map<string,string>()
+  for(const [key,value] of new URLSearchParams(at<0?'':url.slice(at+1))){
+    if(!['versionId','scaleId','limit'].includes(key)||values.has(key))throw invalid()
+    values.set(key,value)
+  }
+  const versionId=parse(assignmentId,values.get('versionId')),scaleId=parse(assignmentId,values.get('scaleId'))
+  const raw=values.get('limit')??'200',limit=Number(raw)
+  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>200)throw invalid()
+  return {versionId,scaleId,limit}
+}
 async function operation<T>(run:HistoryTransactionRunner,work:(service:HistoryService)=>Promise<T>):Promise<T>{
   try{return await run(work)}catch(error){
     if(!(error instanceof HistoryError))throw error
@@ -42,6 +53,14 @@ export function createPsychHistoryRouter(run:HistoryTransactionRunner=actual){
     const cardId=parse(assignmentId,req.params.cardId),page=pageQuery(req.originalUrl)
     res.json(await operation(run,service=>service.psych(req.cookies?.pf_session,actor.id,cardId,page)))
   })
+  router.get<{cardId:string}>('/trend',async(req,res)=>{
+    const actor=res.locals.user
+    if(actor?.role!=='PSYCHOLOGIST')throw new AuthError(401,'UNAUTHENTICATED','Authentication required')
+    const expected=assignmentId.safeParse(req.get('X-Expected-Psychologist-Id'))
+    if(!expected.success||expected.data!==actor.id)throw new AuthError(409,'SESSION_CHANGED','Session changed')
+    const cardId=parse(assignmentId,req.params.cardId),selection=trendQuery(req.originalUrl)
+    res.json(await operation(run,service=>service.psychTrend(req.cookies?.pf_session,actor.id,cardId,selection)))
+  })
   return router
 }
 export function createClientHistoryRouter(run:HistoryTransactionRunner=actual){
@@ -51,6 +70,11 @@ export function createClientHistoryRouter(run:HistoryTransactionRunner=actual){
     const membershipId=parse(assignmentId,req.params.membershipId),page=pageQuery(req.originalUrl)
     const expected=assignmentId.safeParse(req.get('X-Expected-Client-Id'))
     res.json(await operation(run,service=>service.client(req.cookies?.[COOKIE_NAME],expected.success?expected.data:undefined,membershipId,page)))
+  })
+  router.get<{membershipId:string}>('/trend',async(req,res)=>{
+    const membershipId=parse(assignmentId,req.params.membershipId),selection=trendQuery(req.originalUrl)
+    const expected=assignmentId.safeParse(req.get('X-Expected-Client-Id'))
+    res.json(await operation(run,service=>service.clientTrend(req.cookies?.[COOKIE_NAME],expected.success?expected.data:undefined,membershipId,selection)))
   })
   return router
 }
