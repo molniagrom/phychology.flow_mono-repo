@@ -1,4 +1,5 @@
 import type {Pool,PoolClient} from 'pg'
+import type {AssignmentPage} from '../test-assignments/assignment.schemas.js'
 import {hashSessionToken,isSessionToken} from '../auth/session.js'
 import {resultQueries} from '../test-attempts/result.repository.js'
 import {runAssignmentTransaction} from '../test-assignments/assignment.repository.js'
@@ -17,11 +18,26 @@ function preview(row:DashboardAssignmentRow){
     completed,total:row.total,nextPlannedDate:completed===row.total?null:next?.plannedDate??null,linkOnly}
 }
 export function dashboardService(db:PoolClient){
-  return {async summary(token:unknown,owner:string){
+  const queries=dashboardQueries(db)
+  async function authorize(token:unknown,owner:string){
     if(!isSessionToken(token)||!await resultQueries(db).psychSessionActive(owner,hashSessionToken(token)))throw new DashboardError()
-    const result=await dashboardQueries(db).summary(owner)
-    return {...result,recentAssignments:result.recentAssignments.map(preview)}
-  }}
+  }
+  return {
+    async summary(token:unknown,owner:string){
+      await authorize(token,owner)
+      const result=await queries.summary(owner)
+      return {...result,recentAssignments:result.recentAssignments.map(preview)}
+    },
+    async assignments(token:unknown,owner:string,page:AssignmentPage){
+      await authorize(token,owner)
+      const result=await queries.assignments(owner,page)
+      return {...result,items:result.items.map(preview)}
+    },
+    async analytics(token:unknown,owner:string){
+      await authorize(token,owner)
+      return queries.analytics(owner)
+    }
+  }
 }
 export type DashboardService=ReturnType<typeof dashboardService>
 export function withDashboardTransaction<T>(pool:Pool,work:(service:DashboardService)=>Promise<T>){

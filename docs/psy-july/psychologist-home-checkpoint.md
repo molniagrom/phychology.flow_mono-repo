@@ -1,6 +1,6 @@
 # Golden Orbit · Главная страница психолога на реальных данных
 
-Рабочий technical checkpoint dev от 417f598; реализация и итоговые проверки завершены. Запрос Алины: убрать моки на главной, при отсутствии данных честное пустое состояние. Existing cabinet, дизайн сохранён; другие разделы Tasks/Analytics пока отдельные явно маркированные demo, не являются реализованной статистикой и не входят в scope.
+Рабочий technical checkpoint dev от 417f598; реализация и итоговые проверки завершены. Запрос Алины: убрать моки на главной, при отсутствии данных честное пустое состояние. Existing cabinet, дизайн сохранён; на момент этого этапа Tasks/Analytics оставались отдельно маркированными demo; следующий этап перевёл их на реальный API, см. [checkpoint](./psychologist-tabs-checkpoint.md).
 
 ## API и смысл метрик
 GET /api/v1/psychologist/dashboard, строго без query, current psychologist cookie + X-Expected-Psychologist-Id, действующая session перепроверяется в transaction. Нет admin/client доступа; no-store/no-referrer, local 60 запросов/мин на owner; 401/409 session, 422 query, 429 rate. Read-only.

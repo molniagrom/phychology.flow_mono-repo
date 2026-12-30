@@ -1206,3 +1206,59 @@ test('dashboard counts full owned population beyond preview caps, actual complet
   await clientCardRepository(db).revoke(owner.id,base.card.id,base.card.invitation.id)
   assert.equal((await get()).metrics.activeInvitations,after.metrics.activeInvitations)
 })
+
+test('global assignments pagination and analytics are real, complete, source-aware and strictly owner scoped',async()=>{
+  await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));await startServer()
+  const main='/api/v1/psychologist/dashboard',tasks=main+'/assignments',analytics=main+'/analytics'
+  const get=async(path:string,headers:Record<string,string>=psych())=>{const r=await req(path,undefined,headers);assert.equal(r.status,200);return r.json()}
+  const empty=await get(tasks,psych(emptyOwner,emptyToken));assert.deepEqual(empty,{items:[],page:1,limit:20,total:0})
+  assert.deepEqual(await get(analytics,psych(emptyOwner,emptyToken)),{metrics:{linkedClients:0,assignments:0,completedPassages:0,activeInvitations:0},assignmentProgress:{noRecordedCompletion:0,partiallyCompleted:0,fullyCompleted:0,linkOnly:0},passages:{builtIn:0,external:0},history:{manualBuiltIn:0,manualExternal:0,importedBuiltIn:0,importedExternal:0}})
+  for(const path of [tasks,analytics]){
+    await denied(await req(path),401,'UNAUTHENTICATED')
+    await denied(await req(path,undefined,client()),401,'UNAUTHENTICATED')
+    await denied(await req(path,undefined,{Cookie:'pf_admin_session='+adminToken,'X-Expected-Psychologist-Id':owner.id}),401,'UNAUTHENTICATED')
+    await denied(await req(path,undefined,{...psych(),'X-Expected-Psychologist-Id':other.id}),409,'SESSION_CHANGED')
+    await denied(await req(path+'?owner='+other.id,undefined,psych()),422,'VALIDATION_ERROR')
+  }
+  for(const query of ['?page=0','?page=10001','?limit=51','?limit=1.5','?page=1&page=2','?limit=1&limit=2','?page=-1','?limit=NaN'])
+    await denied(await req(tasks+query,undefined,psych()),422,'VALIDATION_ERROR')
+  await denied(await req(analytics+'?page=1',undefined,psych()),422,'VALIDATION_ERROR')
+  // Ensure pagination is exercised beyond the default 20 regardless of fixtures above.
+  let total=(await get(tasks)).total
+  while(total<23){await assignmentService(db).create(owner.id,linked.cardId,built(ownVersion.versionId));total++}
+  const first=await get(tasks),secondPage=await get(tasks+'?page=2&limit=20'),all=await get(tasks+'?limit=50')
+  assert.equal(first.total,total);assert.equal(first.items.length,20);assert.equal(secondPage.total,total)
+  assert.equal(secondPage.items.length,total-20);assert.deepEqual([...first.items,...secondPage.items],all.items)
+  assert.equal(new Set(all.items.map((item:{assignmentId:string})=>item.assignmentId)).size,total)
+  assert.deepEqual(await get(tasks+'?page=10000&limit=1'),{items:[],page:10000,limit:1,total})
+  const home=await get(main);assert.deepEqual(home.recentAssignments,all.items.slice(0,4))
+  assert.ok(all.items.some((item:{linkOnly:boolean;completed:number|null})=>item.linkOnly&&item.completed===null))
+  assert.ok(all.items.some((item:{completed:number|null;total:number})=>item.completed!==null&&item.completed>0&&item.completed<item.total))
+  assert.ok(all.items.some((item:{availability:string;completed:number|null;total:number})=>item.availability==='COMPLETED'&&item.completed===item.total))
+  assert.ok(all.items.some((item:{availability:string})=>item.availability==='NOT_YET_OPEN'))
+  assert.doesNotMatch(JSON.stringify(all),/https:\/\/|sourceNote|answer|tokenHash|codeHash|invitationId|login/i)
+  const data=await get(analytics);assert.deepEqual(data.metrics,home.metrics)
+  const expected={noRecordedCompletion:0,partiallyCompleted:0,fullyCompleted:0,linkOnly:0}
+  for(const assignment of all.items){if(assignment.linkOnly)expected.linkOnly++
+    else if(assignment.completed===0)expected.noRecordedCompletion++
+    else if(assignment.completed===assignment.total)expected.fullyCompleted++
+    else expected.partiallyCompleted++}
+  assert.deepEqual(data.assignmentProgress,expected);assert.equal(Object.values(expected).reduce((a,b)=>a+b,0),total)
+  const counts=(await db.query(`SELECT
+    (SELECT count(*)::int FROM client_test_attempts t JOIN client_test_assignments a ON a.id=t.assignment_id WHERE a.owner_psychologist_id=$1 AND t.status='SUBMITTED') AS builtin,
+    (SELECT count(*)::int FROM client_external_results r JOIN client_test_assignments a ON a.id=r.assignment_id WHERE a.owner_psychologist_id=$1) AS external,
+    (SELECT count(*)::int FROM client_historical_results r WHERE r.owner_psychologist_id=$1 AND NOT EXISTS(SELECT 1 FROM client_history_import_items i WHERE i.historical_record_id=r.id)) AS "manualBuiltIn",
+    (SELECT count(*)::int FROM client_external_historical_results r WHERE r.owner_psychologist_id=$1 AND NOT EXISTS(SELECT 1 FROM client_history_import_items i WHERE i.external_historical_record_id=r.id)) AS "manualExternal",
+    (SELECT count(*)::int FROM client_historical_results r WHERE r.owner_psychologist_id=$1 AND EXISTS(SELECT 1 FROM client_history_import_items i WHERE i.historical_record_id=r.id)) AS "importedBuiltIn",
+    (SELECT count(*)::int FROM client_external_historical_results r WHERE r.owner_psychologist_id=$1 AND EXISTS(SELECT 1 FROM client_history_import_items i WHERE i.external_historical_record_id=r.id)) AS "importedExternal"
+  `,[owner.id])).rows[0]
+  assert.deepEqual(data.passages,{builtIn:counts.builtin,external:counts.external})
+  assert.equal(data.metrics.completedPassages,counts.builtin+counts.external)
+  assert.deepEqual(data.history,{manualBuiltIn:counts.manualBuiltIn,manualExternal:counts.manualExternal,importedBuiltIn:counts.importedBuiltIn,importedExternal:counts.importedExternal})
+  assert.ok(Object.values(data.history).every(n=>Number(n)>0))
+  const foreignPage=await get(tasks,psych(other,otherToken))
+  assert.ok(foreignPage.items.every((item:{cardId:string})=>item.cardId===foreignLinked.cardId))
+  assert.ok(!foreignPage.items.some((item:{assignmentId:string})=>all.items.some((own:{assignmentId:string})=>own.assignmentId===item.assignmentId)))
+  await assignmentService(db).create(other.id,foreignLinked.cardId,built(foreignVersion.versionId))
+  assert.deepEqual(await get(tasks+'?limit=50'),all);assert.deepEqual(await get(analytics),data)
+})

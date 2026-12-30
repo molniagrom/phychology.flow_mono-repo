@@ -16134,6 +16134,262 @@
           }
         }
       }
+    },
+    "/api/v1/psychologist/dashboard/assignments": {
+      "get": {
+        "tags": [
+          "Test Result History"
+        ],
+        "operationId": "listPsychologistDashboardAssignments",
+        "summary": "List all owned linked-card assignments",
+        "description": "Exact current psychologist session/expected actor. Same Home domain availability and actual completion projection, selected page only. All owned linked assignments; count before pagination. Strict page/limit (default1/20); stable created_at DESC, ID DESC. No URL, notes, raw scores or answers. Read-only.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped assignment page",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PsychDashboardAssignmentsPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "409": {
+            "description": "Stale actor identity",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/dashboard/analytics": {
+      "get": {
+        "tags": [
+          "Test Result History"
+        ],
+        "operationId": "readPsychologistDashboardAnalytics",
+        "summary": "Read all-time operational analytics",
+        "description": "Exact current psychologist session/actor, strict no query. All owned linked-card assignments, mutually exclusive completion evidence buckets; actual built-in submissions/external results only. Historical records counted separately by provenance manual/imported, built-in/external, including owner-visible hidden rows. No clinical scores, dates/period assumptions, or sessions. Single statement aggregate, not a current-page subset.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped all-time operational counts",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PsychDashboardAnalytics"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "409": {
+            "description": "Stale actor identity",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -23840,6 +24096,132 @@
               "$ref": "#/components/schemas/PsychDashboardAssignment"
             },
             "maxItems": 4
+          }
+        }
+      },
+      "PsychDashboardAssignmentsPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PsychDashboardAssignment"
+            },
+            "maxItems": 50
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PsychDashboardAnalytics": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "metrics",
+          "assignmentProgress",
+          "passages",
+          "history"
+        ],
+        "properties": {
+          "metrics": {
+            "$ref": "#/components/schemas/PsychDashboardMetrics"
+          },
+          "assignmentProgress": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "noRecordedCompletion",
+              "partiallyCompleted",
+              "fullyCompleted",
+              "linkOnly"
+            ],
+            "properties": {
+              "noRecordedCompletion": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Trackable assignments with zero recorded completions; may include draft/missed/future."
+              },
+              "partiallyCompleted": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Trackable assignments with recorded completions >0 and < total_slots; includes terminal ended-with-misses, not necessarily active."
+              },
+              "fullyCompleted": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Trackable assignments with actual completions equal planned total."
+              },
+              "linkOnly": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "External link with no configured result fields; no completion inference."
+              }
+            }
+          },
+          "passages": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "builtIn",
+              "external"
+            ],
+            "properties": {
+              "builtIn": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "external": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "history": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "manualBuiltIn",
+              "manualExternal",
+              "importedBuiltIn",
+              "importedExternal"
+            ],
+            "properties": {
+              "manualBuiltIn": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "manualExternal": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "importedBuiltIn": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "importedExternal": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
           }
         }
       }

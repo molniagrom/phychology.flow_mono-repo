@@ -76,11 +76,11 @@ export default defineConfig([
 
 ## Sleek demo UI
 
-The four-screen mock application is documented in [implementation and verification notes](docs/sleek-frontend.md). Its data API has not been implemented; the psychologist URLs show the authenticated dashboard with clearly labelled demo data.
+The original four-screen mock prototype is documented historically in [implementation and verification notes](docs/sleek-frontend.md). The authenticated psychologist dashboard now reads the real backend for Home, Clients, Assignments, Analytics, Protocols and Tests; no mock fixture supplies its operational data.
 
 ## Auth API integration
 
-Use Node.js 24 for the frontend test script. Copy `.env.example` to `.env` if the API base path or local proxy target differs from the defaults. Start the backend and frontend separately. The browser calls the relative `/api/v1` path through the Vite proxy and sends the HttpOnly session cookie automatically. `/login` and `/register` use the backend auth API; the psychologist dashboard retains demo clients and assignments until their data API exists. Run `npm test`, `npm run lint`, and `npm run build` to verify. See [auth checks](docs/auth-checks.md).
+Use Node.js 24 for the frontend test script. Copy `.env.example` to `.env` if the API base path or local proxy target differs from the defaults. Start the backend and frontend separately. The browser calls the relative `/api/v1` path through the Vite proxy and sends the HttpOnly session cookie automatically. `/login` and `/register` use the backend auth API; the protected psychologist dashboard reads scoped real data from the backend. Run `npm test`, `npm run lint`, and `npm run build` to verify. See [auth checks](docs/auth-checks.md).
 
 ## Frontend structure
 
