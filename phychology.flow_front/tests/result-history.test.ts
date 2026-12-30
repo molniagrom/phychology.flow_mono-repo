@@ -5,7 +5,8 @@ import {clientHistorySchema,ownerHistorySchema,readResultHistory,historyLastPage
 import {loadVerifiedHistory} from '../src/features/result-history/model/historyAccess.ts'
 import {ApiError,ProtocolError} from '../src/shared/api/http.ts'
 const uid=()=>randomUUID(),actorId=uid(),cardId=uid(),membershipId=uid()
-const base={attemptId:uid(),assignmentId:uid(),occurrenceId:uid(),slotNo:1,mode:'single',date:'2026-12-29',submittedAt:'2026-12-30T00:00:00Z',protocol:{versionId:uid(),title:'Synthetic protocol'},stage:{id:uid(),title:'Synthetic stage'},test:{versionId:uid(),templateId:uid(),versionNumber:2,title:'Synthetic form'}}
+const attemptId=uid()
+const base={source:'BUILT_IN',recordId:attemptId,attemptId,assignmentId:uid(),occurrenceId:uid(),slotNo:1,mode:'single',date:'2026-12-29',submittedAt:'2026-12-30T00:00:00Z',protocol:{versionId:uid(),title:'Synthetic protocol'},stage:{id:uid(),title:'Synthetic stage'},test:{versionId:uid(),templateId:uid(),versionNumber:2,title:'Synthetic form'}}
 const scales=[{scaleId:uid(),aggregation:'SUM',status:'COMPLETE',value:'0.00'},{scaleId:uid(),aggregation:'PERCENT',status:'INCOMPLETE',value:null}]
 const client={...base,result:{status:'SCORED',scales}}
 const owner={...base,result:{status:'SCORED',scales,released:false,visibility:'AFTER_REVIEW'}}

@@ -23,7 +23,7 @@ import type {AssignmentTransactionRunner} from '../src/modules/test-assignments/
 import {addCalendarDays} from '../src/modules/therapy-domain/series-schedule.js'
 
 const origin=process.env.APP_ORIGIN??'',root='/api/v1/psychologist/client-cards',clientRoot='/api/v1/client/memberships'
-const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases']
+const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases']
 let db:PoolClient,server:Server,url:string,owner:ProtocolActor,other:ProtocolActor,admin:TestTemplateActor,ownerToken:string,otherToken:string
 let ownVersion:{versionId:string;templateId:string;versionNumber:number;title:string},foreignVersion:typeof ownVersion,globalVersion:typeof ownVersion
 let linked:{cardId:string;membershipId:string;clientId:string;cookie:string},second:typeof linked,foreignLinked:typeof linked,unlinked:string
@@ -787,6 +787,94 @@ test('numeric results are pinned, isolated by membership and occurrence, and rel
     await db.query('ROLLBACK TO SAVEPOINT immutable_result')
   }
 
+  // Historical selector must include prior immutable versions, not merely latest.
+  const oldProtocol=await protocolRepository(db).getAccessibleVersion(owner,scoreRow.protocol.versionId)
+  assert.ok(oldProtocol)
+  const nextProtocol=await protocolRepository(db).publishNextVersion(owner,oldProtocol.templateId,{title:oldProtocol.title,stageTitles:['Synthetic revised stage']},oldProtocol.versionId)
+  const foreignDraft=await repo.createBlankDraft(other)
+  const foreignSaved=await repo.saveDraft(other,foreignDraft.templateId,{expectedRevision:foreignDraft.revision,expectedBaseVersionId:null,title:'Numeric V1',author:'',instructions:'',questions:saved.questions,scoringPlan})
+  const foreignScored=await repo.publishDraft(other,foreignDraft.templateId,foreignSaved.revision,null)
+  const testVersionsPath=ownerHistory+'/history/test-versions',protocolVersionsPath=ownerHistory+'/history/protocol-versions'
+  const testVersions=await history(testVersionsPath+'?limit=50',psych())
+  const sameMethod=testVersions.items.filter((item:{templateId:string})=>item.templateId===v1.templateId)
+  assert.deepEqual(sameMethod.map((item:{versionId:string})=>item.versionId),[v3.versionId,v1.versionId])
+  assert.ok(!testVersions.items.some((item:{versionId:string})=>item.versionId===foreignScored.versionId||item.versionId===v2.versionId))
+  assert.ok(testVersions.items.every((item:Record<string,unknown>)=>Object.keys(item).sort().join(',')==='templateId,title,versionId,versionNumber'))
+  assert.deepEqual((await history(testVersionsPath+'?page=1&limit=1',psych())).items,testVersions.items.slice(0,1))
+  assert.deepEqual((await history(testVersionsPath+'?page=2&limit=1',psych())).items,testVersions.items.slice(1,2))
+  assert.equal((await history(testVersionsPath+'?page=10000&limit=1',psych())).total,testVersions.total)
+  const protocolVersions=await history(protocolVersionsPath+'?limit=50',psych())
+  assert.deepEqual(protocolVersions.items.filter((item:{templateId:string})=>item.templateId===oldProtocol.templateId).map((item:{versionId:string})=>item.versionId),[nextProtocol.versionId,oldProtocol.versionId])
+  assert.ok(protocolVersions.items.every((item:Record<string,unknown>)=>Object.keys(item).sort().join(',')==='templateId,title,versionId,versionNumber'))
+  await denied(await req(testVersionsPath,undefined,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(protocolVersionsPath,undefined,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(testVersionsPath,undefined,client()),401,'UNAUTHENTICATED')
+  await denied(await req(testVersionsPath,undefined,{Cookie:'pf_admin_session='+adminToken,'X-Expected-Psychologist-Id':owner.id}),401,'UNAUTHENTICATED')
+  await denied(await req(testVersionsPath,undefined,{...psych(),'X-Expected-Psychologist-Id':other.id}),409,'SESSION_CHANGED')
+  for(const suffix of ['?page=0','?limit=51','?page=1&page=2','?owner='+other.id])await denied(await req(testVersionsPath+suffix,undefined,psych()),422,'VALIDATION_ERROR')
+  // Historical manual entries use exact author-derived ranges, no synthetic attempts.
+  const fieldsPath=ownerHistory+'/history/fields?versionId='+v1.versionId
+  const fields=await history(fieldsPath,psych())
+  assert.deepEqual(fields.scales,[
+    {scaleId:sum,aggregation:'SUM',min:'-5.00',max:'5.00'},
+    {scaleId:partial,aggregation:'SUM',min:'0.00',max:'10.00'},
+    {scaleId:choice,aggregation:'SUM',min:'-1.50',max:'1.00'}])
+  await denied(await req(fieldsPath,undefined,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(ownerHistory+'/history/fields?versionId='+ownVersion.versionId,undefined,psych()),404,'NOT_FOUND')
+  await denied(await req(fieldsPath+'&versionId='+v1.versionId,undefined,psych()),422,'VALIDATION_ERROR')
+  const historical={clientRequestId:randomUUID(),testVersionId:v1.versionId,protocolVersionId:scoreRow.protocol.versionId,stageId:scoreRow.stage.id,
+    date:'2020-01-02',timeZone:'UTC',visibility:'OWNER_ONLY',scales:[{scaleId:sum,value:'0.00'},{scaleId:partial,value:null},{scaleId:choice,value:'-1.50'}]}
+  const historicalPath=ownerHistory+'/history'
+  const domainCounts=async()=> (await db.query("SELECT (SELECT count(*)::int FROM client_test_assignments) assignments,(SELECT count(*)::int FROM client_test_occurrences) occurrences,(SELECT count(*)::int FROM client_test_attempts) attempts")).rows[0]
+  const beforeManualCounts=await domainCounts(),beforeManualClient=await history(clientHistory+'?limit=50',client())
+  const beforeManualTrend=await history(trendPath(clientHistory,v1.versionId,sum),client())
+  await denied(await req(historicalPath,historical,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(historicalPath,historical,{Cookie:'pf_admin_session='+adminToken,'X-Expected-Psychologist-Id':owner.id}),401,'UNAUTHENTICATED')
+  await denied(await req(historicalPath,historical,client()),401,'UNAUTHENTICATED')
+  await denied(await req(historicalPath,{...historical,stageId:randomUUID()},psych()),404,'NOT_FOUND')
+  await denied(await req(historicalPath,{...historical,date:'9999-12-31'},psych()),422,'VALIDATION_ERROR')
+  await denied(await req(historicalPath,{...historical,date:'2020-02-30'},psych()),422,'VALIDATION_ERROR')
+  await denied(await req(historicalPath,{...historical,timeZone:'Moon/Base'},psych()),422,'VALIDATION_ERROR')
+  await denied(await req(historicalPath,{...historical,scales:[{scaleId:sum,value:'0.00'}]},psych()),422,'VALIDATION_ERROR')
+  await denied(await req(historicalPath,{...historical,scales:historical.scales.map(s=>s.scaleId===sum?{...s,value:'5.01'}:s)},psych()),422,'VALIDATION_ERROR')
+  const createdHistory=await req(historicalPath,historical,psych());assert.equal(createdHistory.status,201)
+  const manual=(await createdHistory.json()).record
+  assert.equal(manual.source,'MANUAL_HISTORY');assert.equal(manual.date,'2020-01-02')
+  assert.equal(manual.result.visibility,'OWNER_ONLY');assert.equal(manual.result.released,false)
+  assert.deepEqual(manual.result.scales,expected.scales)
+  assert.ok(!('attemptId' in manual)&&!('assignmentId' in manual)&&!('submittedAt' in manual)&&!('mode' in manual))
+  const replayHistory=await req(historicalPath,{...historical,scales:[...historical.scales].reverse()},psych())
+  assert.equal(replayHistory.status,200);assert.deepEqual((await replayHistory.json()).record,manual)
+  await denied(await req(historicalPath,{...historical,date:'2020-01-03'},psych()),409,'HISTORY_CONFLICT')
+  await denied(await req(historicalPath,{...historical,scales:historical.scales.map(s=>s.scaleId===sum?{...s,value:'1.00'}:s)},psych()),409,'HISTORY_CONFLICT')
+  assert.deepEqual(await domainCounts(),beforeManualCounts)
+  assert.deepEqual(await history(clientHistory+'?limit=50',client()),beforeManualClient)
+  assert.deepEqual(await history(trendPath(clientHistory,v1.versionId,sum),client()),beforeManualTrend)
+  const manualOwnerTrend=await history(trendPath(ownerHistory,v1.versionId,sum),psych())
+  assert.equal(manualOwnerTrend.items[0].source,'MANUAL_HISTORY');assert.equal(manualOwnerTrend.items[0].recordId,manual.recordId)
+  assert.equal(manualOwnerTrend.items[0].date,'2020-01-02');assert.ok(!('attemptId' in manualOwnerTrend.items[0]))
+  const manualRelease=historicalPath+'/'+manual.recordId+'/release'
+  await denied(await req(manualRelease,{},psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(manualRelease,{},client()),401,'UNAUTHENTICATED')
+  await denied(await req(manualRelease,undefined,psych(),'POST'),422,'VALIDATION_ERROR')
+  const manualBom=await fetch(url+manualRelease,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...psych()},body:'\uFEFF'})
+  ids.add(manualBom.headers.get('X-Request-Id')!);await denied(manualBom,422,'VALIDATION_ERROR')
+  const manualUtf16=await fetch(url+manualRelease,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json; charset=utf-16le',...psych()},body:'{'})
+  ids.add(manualUtf16.headers.get('X-Request-Id')!);await denied(manualUtf16,422,'VALIDATION_ERROR')
+  assert.deepEqual(await history(clientHistory+'?limit=50',client()),beforeManualClient)
+  for(let i=0;i<2;i++){const r=await req(manualRelease,{},psych());assert.equal(r.status,200);assert.deepEqual(await r.json(),{released:true})}
+  const afterManualClient=await history(clientHistory+'?limit=50',client())
+  assert.equal(afterManualClient.total,beforeManualClient.total+1)
+  const manualClient=afterManualClient.items.find((row:{recordId:string})=>row.recordId===manual.recordId)
+  assert.deepEqual(manualClient.result,expected)
+  const mixed=await history(trendPath(clientHistory,v1.versionId,sum),client())
+  assert.equal(mixed.total,beforeManualTrend.total+1);assert.equal(mixed.items[0].recordId,manual.recordId)
+  assert.deepEqual(await domainCounts(),beforeManualCounts)
+  const visibleHistory=await req(historicalPath,{...historical,clientRequestId:randomUUID(),visibility:'CLIENT_VISIBLE'},psych());assert.equal(visibleHistory.status,201)
+  const visibleManual=(await visibleHistory.json()).record
+  await denied(await req(historicalPath+'/'+visibleManual.recordId+'/release',{},psych()),404,'NOT_FOUND')
+  assert.equal((await history(clientHistory+'?limit=50',client())).total,beforeManualClient.total+2)
+  assert.deepEqual(await domainCounts(),beforeManualCounts)
   // Structural DB shape accepted, but the stored scoring bounds are inconsistent.
   const invalid=randomUUID()
   await db.query(`INSERT INTO test_template_versions(id,template_id,version_number,title,questions,kind,scoring_plan)

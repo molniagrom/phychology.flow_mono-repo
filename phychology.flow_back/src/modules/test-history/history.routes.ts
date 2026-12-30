@@ -1,5 +1,8 @@
 import cookieParser from 'cookie-parser'
-import {Router,type RequestHandler} from 'express'
+import express,{Router,type RequestHandler} from 'express'
+import {rateLimit} from 'express-rate-limit'
+import {historicalCreate,historicalRelease} from './manual-history.schemas.js'
+import {ManualHistoryError} from './manual-history.service.js'
 import {pool} from '../../db/pool.js'
 import {requirePsychologist} from '../auth/auth.controller.js'
 import {AuthError} from '../auth/auth.errors.js'
@@ -36,6 +39,11 @@ function trendQuery(url:string){
 }
 async function operation<T>(run:HistoryTransactionRunner,work:(service:HistoryService)=>Promise<T>):Promise<T>{
   try{return await run(work)}catch(error){
+    if(error instanceof ManualHistoryError){
+      if(error.code==='VALIDATION_ERROR')throw invalid()
+      if(error.code==='HISTORY_CONFLICT')throw new AuthError(409,'HISTORY_CONFLICT','Historical request already used')
+      throw new AuthError(404,'NOT_FOUND','History unavailable')
+    }
     if(!(error instanceof HistoryError))throw error
     if(error.code==='NOT_FOUND')throw new AuthError(404,'NOT_FOUND','History unavailable')
     if(error.code==='SESSION_CHANGED')throw new AuthError(409,'SESSION_CHANGED','Session changed')
@@ -60,6 +68,46 @@ export function createPsychHistoryRouter(run:HistoryTransactionRunner=actual){
     if(!expected.success||expected.data!==actor.id)throw new AuthError(409,'SESSION_CHANGED','Session changed')
     const cardId=parse(assignmentId,req.params.cardId),selection=trendQuery(req.originalUrl)
     res.json(await operation(run,service=>service.psychTrend(req.cookies?.pf_session,actor.id,cardId,selection)))
+  })
+  const writeLimit=rateLimit({windowMs:60000,limit:30,standardHeaders:true,legacyHeaders:false,keyGenerator:(_req,res)=>'PSYCHOLOGIST:'+(res.locals.user?.id??'unknown'),
+    handler:(_req,res)=>{res.status(429).json({error:{code:'RATE_LIMITED',message:'Too many requests'}})}})
+  const requireJson:RequestHandler=(req,_res,next)=>{if(!req.is('application/json')){next(new AuthError(415,'UNSUPPORTED_MEDIA_TYPE','Expected application/json'));return}next()}
+  const json=express.json({limit:'16kb'})
+  const releaseJson=express.json({limit:'1kb',verify(_req,_res,buffer,encoding){
+    if(encoding!=='utf-8'||!buffer.toString('utf8').trim().startsWith('{'))throw invalid()
+  }})
+  function actorOf(req:express.Request,res:express.Response){
+    const actor=res.locals.user
+    if(actor?.role!=='PSYCHOLOGIST')throw new AuthError(401,'UNAUTHENTICATED','Authentication required')
+    const expected=assignmentId.safeParse(req.get('X-Expected-Psychologist-Id'))
+    if(!expected.success||expected.data!==actor.id)throw new AuthError(409,'SESSION_CHANGED','Session changed')
+    return actor.id as string
+  }
+  for(const [path,kind] of [['/history/test-versions','test'],['/history/protocol-versions','protocol']] as const){
+    router.get<{cardId:string}>(path,async(req,res)=>{
+      const owner=actorOf(req,res),cardId=parse(assignmentId,req.params.cardId),page=pageQuery(req.originalUrl)
+      res.json(await operation(run,service=>service.manualVersions(req.cookies?.pf_session,owner,cardId,page,kind)))
+    })
+  }
+  router.get<{cardId:string}>('/history/fields',async(req,res)=>{
+    const owner=actorOf(req,res),cardId=parse(assignmentId,req.params.cardId)
+    const at=req.originalUrl.indexOf('?'),pairs=[...new URLSearchParams(at<0?'':req.originalUrl.slice(at+1))]
+    if(pairs.length!==1||pairs[0][0]!=='versionId')throw invalid()
+    const versionId=parse(assignmentId,pairs[0][1])
+    res.json(await operation(run,service=>service.manualFields(req.cookies?.pf_session,owner,cardId,versionId)))
+  })
+  router.post<{cardId:string}>('/history',writeLimit,requireJson,json,async(req,res)=>{
+    const owner=actorOf(req,res),cardId=parse(assignmentId,req.params.cardId)
+    if(req.originalUrl.includes('?'))throw invalid()
+    const input=parse(historicalCreate,req.body)
+    const result=await operation(run,service=>service.createManual(req.cookies?.pf_session,owner,cardId,input))
+    res.status(result.created?201:200).json({record:result.record})
+  })
+  router.post<{cardId:string;recordId:string}>('/history/:recordId/release',writeLimit,requireJson,releaseJson,async(req,res)=>{
+    const owner=actorOf(req,res),cardId=parse(assignmentId,req.params.cardId),recordId=parse(assignmentId,req.params.recordId)
+    if(req.originalUrl.includes('?'))throw invalid()
+    parse(historicalRelease,req.body)
+    res.json(await operation(run,service=>service.releaseManual(req.cookies?.pf_session,owner,cardId,recordId)))
   })
   return router
 }

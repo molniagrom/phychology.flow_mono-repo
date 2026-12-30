@@ -1,0 +1,167 @@
+/* Historical entry and exact-record release; no clinical color coding. */
+.result-history .manual-results {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.result-history .manual-results [hidden] {
+  display: none !important;
+}
+
+.result-history .manual-results-heading,
+.result-history .manual-results-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.result-history .manual-results-heading {
+  justify-content: space-between;
+}
+
+.result-history .manual-results-heading h3 {
+  min-inline-size: 0;
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.35;
+}
+
+.result-history :is(.manual-results-form, .manual-results-scores, .manual-results-confirm) {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.result-history .manual-results-confirm {
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-inline-start: 4px solid var(--accent-ink);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+}
+
+.result-history .manual-results-confirm > ul {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  margin: 0;
+  padding-inline-start: var(--space-6);
+  font-variant-numeric: tabular-nums;
+}
+
+.result-history .manual-results-field {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.result-history .manual-results :is(select, input:not([type="checkbox"])) {
+  width: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: max(1rem, 1em);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.result-history .manual-results input[inputmode="decimal"] {
+  font-variant-numeric: tabular-nums;
+}
+
+.result-history .manual-results-scores fieldset {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+}
+
+.result-history .manual-results-scores legend {
+  max-inline-size: 100%;
+  padding-inline: var(--space-1);
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.result-history .manual-results-missing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: 44px;
+  color: var(--ink);
+  line-height: 1.4;
+}
+
+.result-history .manual-results-missing input {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent-ink);
+}
+
+.result-history :is(.manual-results-warning, .manual-results-status, .manual-results-error) {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-inline-start: 3px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.result-history .manual-results-warning {
+  border-inline-start-color: var(--accent-ink);
+}
+
+.result-history .manual-results-error {
+  border-inline-start-color: var(--error);
+  color: var(--error);
+}
+
+.result-history :is(.manual-results, .manual-results-confirm) .button.button-gold {
+  border-color: transparent;
+  background: var(--gold);
+  color: var(--navy);
+}
+
+.result-history :is(.manual-results, .manual-results-confirm) :is(button, select, input):focus-visible {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .result-history :is(.manual-results, .manual-results-confirm) .button.button-gold:enabled:hover {
+    background: color-mix(in srgb, var(--gold) 80%, var(--ivory));
+  }
+}
+
+@media (max-width: 520px) {
+  .result-history :is(.manual-results, .manual-results-confirm, .manual-results-scores fieldset) {
+    padding: var(--space-2);
+  }
+}

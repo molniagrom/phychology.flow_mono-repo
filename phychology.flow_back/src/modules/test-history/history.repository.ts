@@ -2,10 +2,10 @@ import type {PoolClient} from 'pg'
 import type {AssignmentPage} from '../test-assignments/assignment.schemas.js'
 type Scope={owner:string;cardId:string}|{clientId:string;membershipId:string}
 type HistoryRow={
-  attemptId:string;assignmentId:string;occurrenceId:string;slotNo:number;mode:'single'|'calendar'|'afterCompletion';
-  date:string;submittedAt:string;protocol:{versionId:string;title:string};stage:{id:string;title:string};
+  source:'BUILT_IN'|'MANUAL_HISTORY';recordId:string;attemptId:string|null;assignmentId:string|null;occurrenceId:string|null;slotNo:number|null;mode:'single'|'calendar'|'afterCompletion'|null;
+  date:string;submittedAt:string|null;enteredAt:string|null;eventAt:string;protocol:{versionId:string;title:string};stage:{id:string;title:string};
   test:{versionId:string;templateId:string;versionNumber:number;title:string};
-  kind:'UNSCORED'|'SCORED';visibility:'FULL'|'SCORES_ONLY'|'AFTER_REVIEW';released:boolean;snapshot:unknown
+  kind:'UNSCORED'|'SCORED';visibility:'FULL'|'SCORES_ONLY'|'AFTER_REVIEW'|'OWNER_ONLY'|'CLIENT_VISIBLE';released:boolean;snapshot:unknown
 }
 /** One visibility predicate for all history and graph reads. */
 function visibleCte(scope:Scope){
@@ -19,9 +19,9 @@ function visibleCte(scope:Scope){
           WHERE ${isClient?'m.id=$1 AND m.client_id=$2':'c.id=$1 AND c.owner_psychologist_id=$2'}
             AND i.consumed_at IS NOT NULL AND i.revoked_at IS NULL
         ), visible AS MATERIALIZED (
-          SELECT t.id AS "attemptId",a.id AS "assignmentId",o.id AS "occurrenceId",t.slot_no AS "slotNo",
+          SELECT 'BUILT_IN'::text AS source,t.id AS "recordId",t.id AS "attemptId",a.id AS "assignmentId",o.id AS "occurrenceId",t.slot_no AS "slotNo",
             a.schedule_mode AS mode,to_char((t.submitted_at AT TIME ZONE a.time_zone)::date,'YYYY-MM-DD') AS date,
-            t.submitted_at AS "submittedAt",
+            t.submitted_at AS "submittedAt",NULL::timestamptz AS "enteredAt",t.submitted_at AS "eventAt",
             jsonb_build_object('versionId',p.id,'title',p.title) AS protocol,
             jsonb_build_object('id',s.id,'title',s.title) AS stage,
             jsonb_build_object('versionId',v.id,'templateId',v.template_id,'versionNumber',v.version_number,'title',v.title) AS test,
@@ -40,6 +40,18 @@ function visibleCte(scope:Scope){
             AND ((v.kind='UNSCORED' AND r.attempt_id IS NULL AND a.result_visibility IN('FULL','AFTER_REVIEW'))
               OR (v.kind='SCORED' AND r.attempt_id IS NOT NULL AND a.result_visibility IN('SCORES_ONLY','AFTER_REVIEW')
                 ${isClient?"AND (a.result_visibility='SCORES_ONLY' OR l.attempt_id IS NOT NULL)":''}))
+          UNION ALL
+          SELECT 'MANUAL_HISTORY'::text,h.id,NULL::uuid,NULL::uuid,NULL::uuid,NULL::integer,NULL::text,
+            to_char(h.actual_date,'YYYY-MM-DD'),NULL::timestamptz,h.entered_at,h.entered_at,
+            jsonb_build_object('versionId',p.id,'title',p.title),jsonb_build_object('id',s.id,'title',s.title),
+            jsonb_build_object('versionId',v.id,'templateId',v.template_id,'versionNumber',v.version_number,'title',v.title),
+            v.kind,h.visibility,l.record_id IS NOT NULL,h.snapshot
+          FROM scope x JOIN client_historical_results h ON h.card_id=x.card_id AND h.owner_psychologist_id=x.owner_psychologist_id
+          JOIN test_template_versions v ON v.id=h.test_version_id AND v.kind='SCORED'
+          JOIN protocol_versions p ON p.id=h.protocol_version_id AND p.published_at IS NOT NULL
+          JOIN protocol_stages s ON s.version_id=p.id AND s.id=h.stage_id
+          LEFT JOIN client_historical_result_releases l ON l.record_id=h.id AND l.owner_psychologist_id=h.owner_psychologist_id
+          WHERE h.visibility IN('OWNER_ONLY','CLIENT_VISIBLE') ${isClient?"AND (h.visibility='CLIENT_VISIBLE' OR l.record_id IS NOT NULL)":''}
         )`
   return {sql,params}
 }
@@ -49,10 +61,10 @@ export function historyQueries(db:PoolClient){
     async page(scope:Scope,page:AssignmentPage){
       const {sql,params}=visibleCte(scope)
       const {rows}=await db.query<{allowed:boolean;total:number;items:HistoryRow[]}>(`${sql}, selected AS (
-          SELECT * FROM visible ORDER BY "submittedAt" DESC,"attemptId" DESC LIMIT $3 OFFSET $4
+          SELECT * FROM visible ORDER BY date DESC,"eventAt" DESC,"recordId" DESC,source DESC LIMIT $3 OFFSET $4
         )
         SELECT EXISTS(SELECT 1 FROM scope) allowed,(SELECT count(*)::int FROM visible) total,
-          COALESCE((SELECT jsonb_agg(to_jsonb(selected) ORDER BY "submittedAt" DESC,"attemptId" DESC) FROM selected),'[]'::jsonb) items
+          COALESCE((SELECT jsonb_agg(to_jsonb(selected) ORDER BY date DESC,"eventAt" DESC,"recordId" DESC,source DESC) FROM selected),'[]'::jsonb) items
       `,[...params,page.limit,(page.page-1)*page.limit])
       return rows[0]!
     },
@@ -60,16 +72,16 @@ export function historyQueries(db:PoolClient){
       const {sql,params}=visibleCte(scope)
       // EXISTS keeps each submitted attempt exactly once. Count and cap are applied
       // only after the shared visibility boundary and exact immutable version/scale.
-      const {rows}=await db.query<{allowed:boolean;total:number;items:Pick<HistoryRow,'attemptId'|'date'|'submittedAt'|'test'|'snapshot'>[]}>(`${sql}, matching AS MATERIALIZED (
-        SELECT "attemptId",date,"submittedAt",test,snapshot FROM visible
+      const {rows}=await db.query<{allowed:boolean;total:number;items:Pick<HistoryRow,'source'|'recordId'|'attemptId'|'date'|'submittedAt'|'enteredAt'|'eventAt'|'test'|'snapshot'>[]}>(`${sql}, matching AS MATERIALIZED (
+        SELECT source,"recordId","attemptId",date,"submittedAt","enteredAt","eventAt",test,snapshot FROM visible
         WHERE kind='SCORED' AND test->>'versionId'=$3 AND EXISTS (
           SELECT 1 FROM jsonb_array_elements(snapshot->'scales') AS entry WHERE entry->>'scaleId'=$4
         )
       ), selected AS (
-        SELECT * FROM matching ORDER BY date DESC,"submittedAt" DESC,"attemptId" DESC LIMIT $5
+        SELECT * FROM matching ORDER BY date DESC,"eventAt" DESC,"recordId" DESC,source DESC LIMIT $5
       )
       SELECT EXISTS(SELECT 1 FROM scope) allowed,(SELECT count(*)::int FROM matching) total,
-        COALESCE((SELECT jsonb_agg(to_jsonb(selected) ORDER BY date ASC,"submittedAt" ASC,"attemptId" ASC) FROM selected),'[]'::jsonb) items`,
+        COALESCE((SELECT jsonb_agg(to_jsonb(selected) ORDER BY date ASC,"eventAt" ASC,"recordId" ASC,source ASC) FROM selected),'[]'::jsonb) items`,
         [...params,selection.versionId,selection.scaleId,selection.limit])
       return rows[0]!
     },

@@ -7,8 +7,8 @@ import {loadVerifiedTrend} from '../src/features/result-history/model/historyAcc
 import {ApiError,ProtocolError} from '../src/shared/api/http.ts'
 const id=()=>randomUUID(),actorId=id(),cardId=id(),membershipId=id()
 const selection:TrendSelection={versionId:id(),scaleId:id(),scaleNumber:1,title:'Synthetic trend',versionNumber:2,aggregation:'SUM'}
-const complete=(date:string,value:string,time='01:00:00Z')=>({attemptId:id(),date,submittedAt:date+'T'+time,status:'COMPLETE' as const,value})
-const a=complete('2026-12-26','0.00'),b={attemptId:id(),date:'2026-12-27',submittedAt:'2026-12-27T01:00:00Z',status:'INCOMPLETE' as const,value:null},c=complete('2026-12-29','2.00'),d=complete('2026-12-29','1.00','02:00:00Z')
+const complete=(date:string,value:string,time='01:00:00Z')=>{const attemptId=id();return {source:'BUILT_IN' as const,recordId:attemptId,attemptId,date,submittedAt:date+'T'+time,status:'COMPLETE' as const,value}}
+const a=complete('2026-12-26','0.00'),bId=id(),b={source:'BUILT_IN' as const,recordId:bId,attemptId:bId,date:'2026-12-27',submittedAt:'2026-12-27T01:00:00Z',status:'INCOMPLETE' as const,value:null},c=complete('2026-12-29','2.00'),d=complete('2026-12-29','1.00','02:00:00Z')
 const data:ResultTrend={test:{versionId:selection.versionId,templateId:id(),versionNumber:selection.versionNumber,title:selection.title},scale:{scaleId:selection.scaleId,aggregation:'SUM'},items:[a,b,c,d],total:4,limit:200,truncated:false}
 const original=globalThis.fetch
 afterEach(()=>{globalThis.fetch=original})
@@ -51,7 +51,7 @@ test('history trend verifies actor after response, discards switched session',as
  await assert.rejects(loadVerifiedTrend({role:'PSYCHOLOGIST',actorId,cardId},selection,new AbortController().signal),e=>e instanceof ApiError&&e.code==='SESSION_CHANGED')
 })
 test('same serialized millisecond preserves server order even if UUID order differs',()=>{
- const first={...a,attemptId:'ffffffff-ffff-4fff-bfff-ffffffffffff'},second={...a,attemptId:'00000000-0000-4000-8000-000000000001'}
+ const first={...a,recordId:'ffffffff-ffff-4fff-bfff-ffffffffffff',attemptId:'ffffffff-ffff-4fff-bfff-ffffffffffff'},second={...a,recordId:'00000000-0000-4000-8000-000000000001',attemptId:'00000000-0000-4000-8000-000000000001'}
  const parsed=trendSchema.parse({...data,items:[first,second],total:2})
  assert.deepEqual(parsed.items.map(p=>p.attemptId),[first.attemptId,second.attemptId])
 })

@@ -12,7 +12,7 @@ export function trendGeometry(data:ResultTrend){
  let previous:typeof points[number]|null=null
  data.items.forEach((p,i)=>{
   if(p.status==='INCOMPLETE'){previous=null;return}
-  const next={id:p.attemptId,x:x(dates[i]),y:y(Number(p.value)),value:p.value,date:p.date}
+  const next={id:p.source+':'+p.recordId,x:x(dates[i]),y:y(Number(p.value)),value:p.value,date:p.date}
   points.push(next)
   if(previous)segments.push({from:previous,to:next})
   previous=next
