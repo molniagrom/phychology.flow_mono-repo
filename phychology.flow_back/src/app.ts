@@ -13,7 +13,9 @@ import { createProtocolRouter, type ProtocolTransactionRunner } from './modules/
 
 import { createTestTemplateRouter, createExternalTestLinkRouter, type CatalogTransactionRunner } from './modules/test-templates/test-template.routes.js'
 
-export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner) {
+import { createClientCardRouter, createInvitationPreviewRouter, type CardTransactionRunner } from './modules/client-cards/client-card.routes.js'
+
+export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner) {
   const app = express()
   app.disable('x-powered-by')
   app.use((_req, res, next) => {
@@ -85,6 +87,8 @@ export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, ru
   app.post('/api/v1/admin/auth/login', adminLoginLimiter, requireJson, express.json({ limit: '16kb' }))
   app.use('/api/v1/admin', cookieParser(), adminRouter)
   app.use('/api/v1/psychologist/protocols', createProtocolRouter(runProtocolTransaction))
+  app.use('/api/v1/psychologist/client-cards', createClientCardRouter(runCardTransaction))
+  app.use('/api/v1/client-invitations', createInvitationPreviewRouter(runCardTransaction))
   app.use('/api/docs', docsRouter)
 
   app.use((_req, res) => {

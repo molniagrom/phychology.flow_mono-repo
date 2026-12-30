@@ -6,7 +6,7 @@ const ru = {
   specialist: 'Психолог', name: 'Алина Гроза', welcome: 'С возвращением, Алина!', signOut: 'Выйти',
   summary: 'Вся работа с клиентами и заданиями — в одном месте.', addClient: 'Добавить клиента',
   metrics: ['Активных клиентов', 'Активных задания', 'Среднее выполнение', 'Сессий на этой неделе'],
-  myClients: 'Мои клиенты', allClients: 'Все клиенты', nextSession: 'Следующая сессия', notScheduled: 'не назначена',
+  myClients: 'Демо-клиенты', allClients: 'Карточки клиентов', nextSession: 'Следующая сессия', notScheduled: 'не назначена',
   clientNames: ['Мария К.', 'Алексей В.', 'Елена С.', 'Игорь П.'],
   sessions: ['10 дек', '12 дек', '15 дек'],
   todayAssignments: 'Задания на сегодня', allAssignments: 'Все задания', today: 'Сегодня', completed: 'Выполнено',
@@ -17,7 +17,7 @@ const ru = {
   promoTitle: 'Экономьте время на рутинных задачах',
   promoBody: 'Используйте готовые шаблоны заданий, отслеживайте прогресс и держите фокус на работе с клиентами.',
   demoNotice: 'Эта функция появится после подключения логики кабинета.', noMatches: 'Совпадений в демоданных нет.',
-  demoDataNotice: 'Клиенты, задания и показатели ниже — демонстрационные данные.',
+  demoDataNotice: 'Здесь клиенты, задания и показатели — демонстрационные данные. Реальные карточки с приглашениями находятся в разделе «Клиенты».',
   progressInfo: 'Средний процент выполнения клиентских заданий.',
 }
 
@@ -27,7 +27,7 @@ const en: typeof ru = {
   specialist: 'Psychologist', name: 'Alina Groza', welcome: 'Welcome back, Alina!', signOut: 'Sign out',
   summary: 'Manage your clients and assignments in one place.', addClient: 'Add a client',
   metrics: ['Active clients', 'Active assignments', 'Average completion', 'Sessions this week'],
-  myClients: 'My clients', allClients: 'All clients', nextSession: 'Next session', notScheduled: 'not scheduled',
+  myClients: 'Demo clients', allClients: 'Client cards', nextSession: 'Next session', notScheduled: 'not scheduled',
   clientNames: ['Maria K.', 'Alexey V.', 'Elena S.', 'Igor P.'],
   sessions: ['Dec 10', 'Dec 12', 'Dec 15'],
   todayAssignments: 'Today’s assignments', allAssignments: 'All assignments', today: 'Today', completed: 'Completed',
@@ -38,7 +38,7 @@ const en: typeof ru = {
   promoTitle: 'Save time on routine work',
   promoBody: 'Use assignment templates, track progress, and focus on working with clients.',
   demoNotice: 'This feature will be available when the dashboard is connected.', noMatches: 'No matches in the demo data.',
-  demoDataNotice: 'The clients, assignments, and metrics below are demo data.',
+  demoDataNotice: 'The clients, assignments, and metrics here are demo data. Real invitation cards are in Clients.',
   progressInfo: 'Average completion rate across client assignments.',
 }
 

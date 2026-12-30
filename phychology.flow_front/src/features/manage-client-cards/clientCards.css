@@ -1,0 +1,290 @@
+:is(.client-cards-workspace, .client-cards-invite-preview) {
+  display: grid;
+  gap: var(--space-6);
+  min-inline-size: 0;
+  color: var(--ink);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.client-cards-invite-preview {
+  min-block-size: 100dvh;
+  padding: var(--space-4);
+  align-content: center;
+  justify-items: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.client-cards-invite-preview > * {
+  inline-size: min(100%, 34rem);
+  min-inline-size: 0;
+}
+
+/* A gated view must stay hidden even if its layout would otherwise be grid. */
+:is(.client-cards-workspace, .client-cards-invite-preview) [hidden] {
+  display: none !important;
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) :is(.client-cards-heading, .client-cards-card-heading) {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  min-inline-size: 0;
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) :is(.client-cards-heading, .client-cards-card-heading) > * {
+  min-inline-size: 0;
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) .client-cards-heading h1 {
+  margin-block-end: var(--space-1);
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) :is(.client-cards-panel, .client-cards-secret) {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--paper);
+}
+
+.client-cards-invite-preview .client-cards-panel {
+  border-block-start: 4px solid var(--gold);
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) .client-cards-secret {
+  border-color: var(--edge);
+  background: var(--raised);
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) .client-cards-secret-panel {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) .client-cards-form {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) .client-cards-form > div:has(> .client-cards-field) {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) .client-cards-field {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) :is(input, select, textarea) {
+  width: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 400;
+  font-size: max(1rem, 1em);
+  line-height: 1.45;
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) .client-cards-secret-value {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  color: var(--ink);
+  background: var(--canvas);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 1rem;
+  user-select: text;
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) .client-cards-list {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) .client-cards-card {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) .client-cards-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-inline-size: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  font-size: var(--label);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) :is(.client-cards-meta, .client-cards-muted) {
+  color: var(--muted);
+  font-size: max(var(--label), .875rem);
+  line-height: 1.5;
+}
+
+.client-cards-workspace .client-cards-card dl.client-cards-meta {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.client-cards-workspace .client-cards-card dl.client-cards-meta > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--space-1) var(--space-4);
+  min-inline-size: 0;
+}
+
+.client-cards-workspace .client-cards-card dl.client-cards-meta dt {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.client-cards-workspace .client-cards-card dl.client-cards-meta dd {
+  margin: 0;
+  min-inline-size: 0;
+  color: var(--ink);
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) :is(.client-cards-actions, .client-cards-pagination) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) .client-cards-pagination {
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--line);
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) :is(button, .button) {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: max(var(--label), .875rem);
+  line-height: 1.35;
+  white-space: normal;
+  text-align: center;
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) .button.button-gold,
+:is(.client-cards-workspace, .client-cards-invite-preview) button.button-gold {
+  border-color: transparent;
+  background: var(--gold);
+  color: var(--navy);
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) .button.button-outline {
+  border-color: var(--edge);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) :is(button, .button):disabled {
+  opacity: .7;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  :is(.client-cards-workspace, .client-cards-invite-preview) button:enabled:hover {
+    background: var(--wash);
+  }
+
+  :is(.client-cards-workspace, .client-cards-invite-preview) button.button-gold:enabled:hover {
+    background: color-mix(in srgb, var(--gold) 80%, var(--ivory));
+  }
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) :is(.client-cards-status, .client-cards-error, .client-cards-confirm, .client-cards-warning) {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-inline-start: 3px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  font-size: max(var(--label), .875rem);
+  line-height: 1.5;
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) :is(.client-cards-error, .client-cards-status[role="alert"]) {
+  border-inline-start-color: var(--error);
+  color: var(--error);
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) :is(.client-cards-confirm, .client-cards-warning) {
+  border-inline-start: 4px solid var(--accent-ink);
+  font-weight: 500;
+}
+
+:is(.client-cards-workspace, .client-cards-invite-preview) :is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .client-cards-workspace .client-cards-card dl.client-cards-meta > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  :is(.client-cards-workspace, .client-cards-invite-preview) {
+    gap: var(--space-4);
+  }
+
+  :is(.client-cards-workspace, .client-cards-invite-preview) :is(.client-cards-panel, .client-cards-secret, .client-cards-secret-panel) {
+    padding: var(--space-3);
+  }
+}

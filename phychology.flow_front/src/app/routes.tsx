@@ -15,6 +15,7 @@ const AdminLayout = lazy(() => import('@/widgets/admin-layout').then(m => ({ def
 const AdminLoginPage = lazy(() => import('@/pages/admin-login').then(m => ({ default: m.AdminLoginPage })))
 const AdminTestTemplatesPage = lazy(() => import('@/pages/admin-test-templates').then(m => ({ default: m.AdminTestTemplatesPage })))
 const AdminAuditPage = lazy(() => import('@/pages/admin-audit').then(m => ({ default: m.AdminAuditPage })))
+const ClientInvitePreview = lazy(() => import('@/features/manage-client-cards/ui/ClientInvitePreview').then(m => ({default:m.ClientInvitePreview})))
 const PsyJulyPreview = import.meta.env.DEV ? lazy(() => import('@/pages/psy-july-preview').then(m => ({ default: m.PsyJulyPreview }))) : null
 
 function Screen({ title, children }: { title: string; children: ReactNode }) {
@@ -45,6 +46,7 @@ export function AppRoutes({ site, language }: { site: Site; language: Language }
         <Route path="*" element={<Navigate replace to={site.link(adminPaths.login)} />} />
       </Route>
       <Route path="/" element={<Screen title={copy.badge}><Landing site={site} language={language} /></Screen>} />
+      <Route path="/invite" element={<Screen title={language==='ru'?'Приглашение':'Invitation'}><Suspense fallback={<p role="status">{language==='ru'?'Загрузка…':'Loading…'}</p>}><ClientInvitePreview language={language} /></Suspense></Screen>} />
       <Route path="/login" element={<Screen title={copy.loginTitle}><AuthPage page="login" site={site} /></Screen>} />
       <Route path="/register" element={<Screen title={copy.registerTitle}><AuthPage page="register" site={site} /></Screen>} />
       <Route path={dashboardPath} element={<LegacyDashboardHash site={site}><Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab="home" /></Screen></LegacyDashboardHash>} />

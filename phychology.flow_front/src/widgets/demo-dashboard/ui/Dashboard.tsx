@@ -12,6 +12,7 @@ import { mobileCopy } from '../model/mobileCopy'
 import { DashboardEditor } from './DashboardEditor'
 import { DashboardClients, DashboardTasks, DashboardAnalytics } from './DashboardWorkspace'
 import { dashboardTabs, type DashboardTab } from '../model/dashboardNavigation'
+const ClientCardsWorkspace = lazy(() => import('@/features/manage-client-cards/ui/ClientCardsWorkspace').then(m => ({ default: m.ClientCardsWorkspace })))
 const TemplateWorkspace = lazy(() => import('@/features/manage-test-templates').then(m => ({ default: m.TemplateWorkspace })))
 const ProtocolWorkspace = lazy(() => import('@/features/manage-protocols').then(m => ({ default: m.ProtocolWorkspace })))
 
@@ -38,7 +39,7 @@ type DashboardProps = {
 }
 
 export function Dashboard(props: DashboardProps) {
-  return props.tab === 'protocols' || props.tab === 'tests' ? <DashboardLayout {...props} /> : <DemoDashboard {...props} />
+  return props.tab === 'protocols' || props.tab === 'tests' || props.tab === 'clients' ? <DashboardLayout {...props} /> : <DemoDashboard {...props} />
 }
 
 function DemoDashboard(props: DashboardProps) {
@@ -105,7 +106,7 @@ function DashboardLayout({ language, brand, mark, tab, dashboardTabLink, userNam
           <Icon name="search" />
           <input ref={search} type="search" aria-label={copy.search} placeholder={copy.search} value={query} onChange={event => setQuery(event.currentTarget.value)} />
           <kbd>Ctrl + K</kbd>
-        </div> : <span>{tab==='tests'?copy.tests:copy.protocols}</span>}
+        </div> : <span>{tab==='clients'?copy.clients:tab==='tests'?copy.tests:copy.protocols}</span>}
         <div className="dashboard-user">
           <ThemeToggle copy={translations[language]} />
           <button className="icon-button dashboard-bell" type="button" aria-label={copy.notifications} onClick={() => showNotice(copy.notifications)}><Icon name="bell" /></button>
@@ -122,6 +123,7 @@ function DashboardLayout({ language, brand, mark, tab, dashboardTabLink, userNam
       </header>
 
       <main className="dashboard-main">
+        {tab === 'clients' && <Suspense fallback={<p role="status">{more.loading}…</p>}><ClientCardsWorkspace actorId={actorId} language={language} verified={sessionVerified} retiring={signOutPending} /></Suspense>}
         {tab === 'tests' && <Suspense fallback={<p role="status">{more.loading}…</p>}><TemplateWorkspace actor={{role:'PSYCHOLOGIST',id:actorId}} language={language} verified={sessionVerified} /></Suspense>}
         {tab === 'protocols' && <Suspense fallback={<p role="status">{more.loading}…</p>}><ProtocolWorkspace actorId={actorId} language={language} verified={sessionVerified} /></Suspense>}
         {therapy && <p className="dashboard-feedback" role="status">{copy.demoDataNotice}</p>}
@@ -132,7 +134,7 @@ function DashboardLayout({ language, brand, mark, tab, dashboardTabLink, userNam
 
         <div className="dashboard-welcome">
           <div><h1>{translations[language].authGreeting} {userName}</h1><p>{copy.summary}</p></div>
-          <button className="button button-gold" type="button" disabled={!data} onClick={() => openEditor({ kind: 'client' })}><Icon name="plus" />{copy.addClient}</button>
+          <button className="button button-gold" type="button" onClick={() => navigate('clients')}><Icon name="plus" />{copy.addClient}</button>
         </div>
 
         <ul className="dashboard-metrics">
@@ -178,8 +180,7 @@ function DashboardLayout({ language, brand, mark, tab, dashboardTabLink, userNam
           </section>
         </div>
         </>}
-        {tab !== 'home' && tab !== 'protocols' && tab !== 'tests' && <div className="dashboard-welcome"><div><h1>{tab === 'clients' ? copy.clients : tab === 'tasks' ? copy.assignments : copy.analytics}</h1><p>{tab === 'analytics' ? more.period : copy.summary}</p></div>{tab !== 'analytics' && <button className="button button-gold" disabled={!data} onClick={() => openEditor({ kind: tab === 'clients' ? 'client' : 'task' })}><Icon name="plus" />{tab === 'clients' ? copy.addClient : more.newTask}</button>}</div>}
-        {tab === 'clients' && listProps && <section className="dashboard-card dashboard-list-card"><DashboardClients {...listProps} /></section>}
+        {(tab === 'tasks' || tab === 'analytics') && <div className="dashboard-welcome"><div><h1>{tab === 'tasks' ? copy.assignments : copy.analytics}</h1><p>{tab === 'analytics' ? more.period : copy.summary}</p></div>{tab === 'tasks' && <button className="button button-gold" disabled={!data} onClick={() => openEditor({ kind: 'task' })}><Icon name="plus" />{more.newTask}</button>}</div>}
         {tab === 'tasks' && taskProps && <>{(['today', 'tomorrow'] as const).map(day => <section className="dashboard-card dashboard-list-card" key={day}><h2>{day === 'today' ? more.today : more.tomorrow}</h2><DashboardTasks {...taskProps} day={day}/></section>)}</>}
         {tab === 'analytics' && data && <DashboardAnalytics data={data} language={language} />}
       </main>

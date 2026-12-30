@@ -6,10 +6,10 @@ import type { Client, Snapshot, Task } from '../model/types'
 import type { Editor } from './mobile/Editor'
 import { historicalMetrics, weeklyCompletion } from '../model/mockService'
 type ListProps = { data: Snapshot; language: Language; query: string; edit: (editor: Editor) => void }
-export function DashboardClients({ data, language, query, edit }: ListProps) {
+export function DashboardClients({ data, language, query }: Omit<ListProps,'edit'>) {
   const copy = dashboardCopy[language]
   const matches = data.clients.filter(c => c.name.toLocaleLowerCase(language).includes(query.trim().toLocaleLowerCase(language)))
-  return <><ul className="dashboard-client-list">{matches.map(client => <li key={client.id}><button className="dashboard-client" onClick={() => edit({ kind: 'client', client })}><span className="dashboard-initial blue" aria-hidden="true">{client.name[0]}</span><span className="dashboard-client-meta"><b>{client.name}</b><span><Icon name="calendar" />{copy.nextSession}: {formatSession(client, language, copy.notScheduled)}</span></span><span className="dashboard-client-progress"><progress value={client.progress} max={100} aria-label={copy.progressInfo} /><b>{client.progress}%</b></span><span className="dashboard-client-chevron"><Icon name="chevron" /></span></button></li>)}</ul>{!matches.length && <p className="dashboard-empty">{copy.noMatches}</p>}</>
+  return <><ul className="dashboard-client-list">{matches.map(client => <li key={client.id}><div className="dashboard-client"><span className="dashboard-initial blue" aria-hidden="true">{client.name[0]}</span><span className="dashboard-client-meta"><b>{client.name}</b><span><Icon name="calendar" />{copy.nextSession}: {formatSession(client, language, copy.notScheduled)}</span></span><span className="dashboard-client-progress"><progress value={client.progress} max={100} aria-label={copy.progressInfo} /><b>{client.progress}%</b></span></div></li>)}</ul>{!matches.length && <p className="dashboard-empty">{copy.noMatches}</p>}</>
 }
 function formatSession(client: Client, language: Language, fallback: string) {
   const value = new Date(`${client.session}T12:00:00Z`)
