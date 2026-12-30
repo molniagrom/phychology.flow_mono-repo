@@ -6,7 +6,7 @@ import {requirePsychologist} from '../auth/auth.controller.js'
 import {AuthError} from '../auth/auth.errors.js'
 import {requireSameOrigin} from '../auth/request-origin.js'
 import {COOKIE_NAME} from '../client-identity/client-identity.repository.js'
-import {assignmentId,assignmentCreate,assignmentPage} from './assignment.schemas.js'
+import {assignmentId,assignmentCreate,assignmentPage,occurrenceDecision} from './assignment.schemas.js'
 import {AssignmentError,withAssignmentTransaction,type AssignmentService} from './assignment.service.js'
 
 export type AssignmentTransactionRunner=<T>(work:(service:AssignmentService)=>Promise<T>)=>Promise<T>
@@ -45,6 +45,9 @@ async function operation<T>(run:AssignmentTransactionRunner,work:(service:Assign
       case 'UNAUTHENTICATED':throw new AuthError(401,'UNAUTHENTICATED','Необходимо войти')
       case 'SESSION_CHANGED':throw new AuthError(409,'SESSION_CHANGED','Сессия изменилась. Обновите страницу')
       case 'ASSIGNMENT_CONFLICT':throw new AuthError(409,'ASSIGNMENT_CONFLICT','Запрос назначения уже использован с другими данными')
+      case 'OCCURRENCE_PAUSED':throw new AuthError(409,'OCCURRENCE_PAUSED','Психолог уточняет расписание')
+      case 'OCCURRENCE_DECISION_CONFLICT':throw new AuthError(409,'OCCURRENCE_DECISION_CONFLICT','Решение или прохождение изменилось')
+      case 'OCCURRENCE_TRANSFER_INVALID':throw new AuthError(422,'OCCURRENCE_TRANSFER_INVALID','Нет безопасного окна переноса на эту дату')
       case 'OCCURRENCE_NOT_CURRENT':throw new AuthError(409,'OCCURRENCE_NOT_CURRENT','Прохождение не является текущим')
       case 'ASSIGNMENT_NOT_OPEN':throw new AuthError(409,'ASSIGNMENT_NOT_OPEN','Назначение ещё недоступно')
     }
@@ -64,6 +67,13 @@ export function createPsychAssignmentRouter(run:AssignmentTransactionRunner=actu
     requireNoQuery(req.originalUrl)
     const cardId=parse(assignmentId,req.params.cardId),id=parse(assignmentId,req.params.assignmentId)
     res.json(await operation(run,service=>service.listPsychOccurrences(owner(res),cardId,id)))
+  })
+  router.post<{cardId:string;assignmentId:string;occurrenceId:string}>('/:assignmentId/occurrences/:occurrenceId/decision',requireJson,express.json({limit:'16kb'}),async(req,res)=>{
+    requireNoQuery(req.originalUrl)
+    const cardId=parse(assignmentId,req.params.cardId),id=parse(assignmentId,req.params.assignmentId),occurrenceId=parse(assignmentId,req.params.occurrenceId)
+    const input=parse(occurrenceDecision,req.body)
+    const result=await operation(run,service=>service.decideOccurrence(owner(res),cardId,id,occurrenceId,input))
+    res.status(result.created?201:200).json({decision:result.decision,series:result.series})
   })
   router.post<{cardId:string}>('/',requireJson,express.json({limit:'16kb'}),async(req,res)=>{
     requireNoQuery(req.originalUrl)

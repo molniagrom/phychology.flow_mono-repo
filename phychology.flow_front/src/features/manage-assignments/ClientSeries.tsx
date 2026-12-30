@@ -18,10 +18,10 @@ export function ClientSeries({actorId,membershipId,assignmentId,schedule,languag
   {state.kind==='retired'&&<p role="status" className="assignments-status">{copy.auth}</p>}
   {state.kind==='error'&&<p role="alert" className="assignments-error">{copy.seriesError} <button className="button button-outline" type="button" onClick={refresh}>{copy.retry}</button></p>}
   {data&&<><SeriesProgress data={data} copy={copy}/>
-   {upcoming.length>0&&<><h3>{copy.upcoming}</h3><ul className="assignments-occurrences">{upcoming.map(item=><OccurrenceRow key={item.id} item={item} copy={copy}>
+   {upcoming.length>0&&<><h3>{copy.upcoming}</h3><ul className="assignments-occurrences">{upcoming.map(item=><OccurrenceRow key={item.id} item={item} copy={copy} showPauseNotice={false}>
     {item.id===data.nextOccurrenceId&&(item.status==='AVAILABLE'||item.status==='AVAILABLE_EARLY')&&<button type="button" className="button button-gold" disabled={!!selected} onClick={()=>open(item)}>{copy.openOccurrence}</button>}
    </OccurrenceRow>)}</ul></>}
-   {data.nextOccurrenceId&&!data.items.some(i=>i.id===data.nextOccurrenceId&&(i.status==='AVAILABLE'||i.status==='AVAILABLE_EARLY'))&&<p className="assignments-muted">{copy.noCurrent}</p>}
+   {data.nextOccurrenceId&&!data.items.some(i=>i.id===data.nextOccurrenceId&&(i.status==='AVAILABLE'||i.status==='AVAILABLE_EARLY'||i.status==='PAUSED'))&&<p className="assignments-muted">{copy.noCurrent}</p>}{data.items.some(i=>i.status==='PAUSED')&&<p role="status" className="assignments-paused">{copy.pausedNotice}</p>}
    {schedule.mode==='afterCompletion'&&data.items.length<data.total&&<p className="assignments-muted">{copy.seriesWait}</p>}
    {selected&&<section className="assignments-detail">
     {!detail&&<div className="assignments-heading"><h4>{copy.currentOccurrence} №{selected.slotNo}</h4><button type="button" className="button button-outline" onClick={exitOccurrence}>{copy.closeDetail}</button></div>}

@@ -6769,7 +6769,7 @@
         ],
         "operationId": "createPsychAssignment",
         "summary": "Create one manually scheduled assignment",
-        "description": "Exact accessible published version or validated external HTTPS metadata, linked owner-only card with pinned protocol/stage. Single or built-in recurring calendar CONTINUE or afterCompletion. Explicit IANA zone, civil dates, total/interval/early days. External single only. Same canonical replay 200; mismatch409. No PAUSE, cancellation, replacement, extension, automatic assignment, scoring or clinical results. Exact Origin and JSON <=16KiB.",
+        "description": "Exact accessible published version or validated external HTTPS metadata, linked owner-only card with pinned protocol/stage. Single or built-in recurring calendar CONTINUE/PAUSE or afterCompletion. Explicit IANA zone, civil dates, total/interval/early days. External single only. Same canonical replay 200; mismatch409. No automatic replacement, extension, automatic assignment, scoring or clinical results. Exact Origin and JSON <=16KiB.",
         "security": [
           {
             "PfSession": []
@@ -8430,7 +8430,7 @@
         ],
         "operationId": "listPsychOccurrences",
         "summary": "List recurring occurrence metadata of owned card",
-        "description": "Calendar CONTINUE nominal dates or materialized after-completion slots only; submitted counts, no draft existence or content. Missed incomplete slot begins at next nominal date; last remains open until completed.",
+        "description": "Calendar CONTINUE or PAUSE nominal dates or materialized after-completion slots only. Separate completed/canceled counts, original fixed total. Owner audit decisions and conservative transfer window only; no draft existence/content.",
         "security": [
           {
             "PfSession": []
@@ -8469,7 +8469,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Occurrence list",
+            "description": "Owner occurrence list",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -8487,7 +8487,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TestOccurrenceList"
+                  "$ref": "#/components/schemas/PsychTestOccurrenceList"
                 }
               }
             }
@@ -8614,7 +8614,7 @@
         ],
         "operationId": "listClientOccurrences",
         "summary": "List recurring occurrence metadata for exact own membership",
-        "description": "Only one effective current slot. No future or missed content/answers. After-completion future slots are not materialized before actual submission.",
+        "description": "Only own exact membership. Original nominal/effective dates and status, separate canceled count, fixed total. No owner decision audit, actor or request keys, answers or future content. PAUSE blocks later slots until explicit decisions.",
         "security": [
           {
             "clientCookie": []
@@ -8797,7 +8797,7 @@
         ],
         "operationId": "readCurrentOccurrenceContent",
         "summary": "Read exact current opened occurrence content",
-        "description": "Only AVAILABLE or AVAILABLE_EARLY exact occurrence; no old missed, completed or future content. Exact immutable pinned built-in UNSCORED questions.",
+        "description": "Only AVAILABLE or AVAILABLE_EARLY exact occurrence; no old missed, completed or future content. Exact immutable pinned built-in UNSCORED questions. PAUSE and cancelled/missed direct requests cannot access or mutate content.",
         "security": [
           {
             "clientCookie": []
@@ -8923,7 +8923,7 @@
             }
           },
           "409": {
-            "description": "Actor changed, future or missed occurrence",
+            "description": "Actor, current date/slot, pause or lifecycle conflict",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -8960,7 +8960,9 @@
                           "enum": [
                             "SESSION_CHANGED",
                             "ASSIGNMENT_NOT_OPEN",
-                            "OCCURRENCE_NOT_CURRENT"
+                            "OCCURRENCE_NOT_CURRENT",
+                            "OCCURRENCE_PAUSED",
+                            "ATTEMPT_CONFLICT"
                           ]
                         },
                         "message": {
@@ -9033,7 +9035,7 @@
         ],
         "operationId": "readRecurringClientAttempt",
         "summary": "Read own single built-in attempt for exact occurrence",
-        "description": "Exact authenticated membership and currently open pinned unscored built-in assignment only. Null before explicit start. Submitted metadata only; no result or raw answer after submission. Recurring explicit occurrence ID required; old missed and future cannot mutate; completed receipt/replay only. Calendar CONTINUE or afterCompletion.",
+        "description": "Exact authenticated membership and currently open pinned unscored built-in assignment only. Null before explicit start. Submitted metadata only; no result or raw answer after submission. Recurring explicit occurrence ID required; old missed and future cannot mutate; completed receipt/replay only. Calendar CONTINUE or afterCompletion. PAUSE and cancelled/missed direct requests cannot access or mutate content.",
         "responses": {
           "200": {
             "description": "Attempt or null",
@@ -9115,7 +9117,7 @@
             }
           },
           "409": {
-            "description": "Actor, date/current slot, revision or lifecycle conflict",
+            "description": "Actor, current date/slot, pause or lifecycle conflict",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -9153,6 +9155,7 @@
                             "SESSION_CHANGED",
                             "ASSIGNMENT_NOT_OPEN",
                             "OCCURRENCE_NOT_CURRENT",
+                            "OCCURRENCE_PAUSED",
                             "ATTEMPT_CONFLICT"
                           ]
                         },
@@ -9224,7 +9227,7 @@
         ],
         "operationId": "startRecurringClientAttempt",
         "summary": "Explicitly start or reuse attempt for exact occurrence",
-        "description": "One immutable identity per assignment. Exact Origin; explicit empty JSON. Existing draft or submitted metadata returned 200, new empty draft revision1 position0 returned201. Local IP writes limited; no scoring. Recurring explicit occurrence ID required; old missed and future cannot mutate; completed receipt/replay only. Calendar CONTINUE or afterCompletion.",
+        "description": "One immutable identity per assignment. Exact Origin; explicit empty JSON. Existing draft or submitted metadata returned 200, new empty draft revision1 position0 returned201. Local IP writes limited; no scoring. Recurring explicit occurrence ID required; old missed and future cannot mutate; completed receipt/replay only. Calendar CONTINUE or afterCompletion. PAUSE and cancelled/missed direct requests cannot access or mutate content.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9343,7 +9346,7 @@
             }
           },
           "409": {
-            "description": "Actor, date/current slot, revision or lifecycle conflict",
+            "description": "Actor, current date/slot, pause or lifecycle conflict",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -9381,6 +9384,7 @@
                             "SESSION_CHANGED",
                             "ASSIGNMENT_NOT_OPEN",
                             "OCCURRENCE_NOT_CURRENT",
+                            "OCCURRENCE_PAUSED",
                             "ATTEMPT_CONFLICT"
                           ]
                         },
@@ -9461,7 +9465,7 @@
         ],
         "operationId": "saveRecurringClientAttempt",
         "summary": "Save complete draft snapshot with CAS for exact occurrence",
-        "description": "Validate against exact pinned questions. Optional skipped omitted; position in bounds. Same current snapshot is no-op; exact immediately-prior revision replay returns current. Changed stale or terminal attempt gives409. JSON <=256KiB, exact Origin. Recurring explicit occurrence ID required; old missed and future cannot mutate; completed receipt/replay only. Calendar CONTINUE or afterCompletion.",
+        "description": "Validate against exact pinned questions. Optional skipped omitted; position in bounds. Same current snapshot is no-op; exact immediately-prior revision replay returns current. Changed stale or terminal attempt gives409. JSON <=256KiB, exact Origin. Recurring explicit occurrence ID required; old missed and future cannot mutate; completed receipt/replay only. Calendar CONTINUE or afterCompletion. PAUSE and cancelled/missed direct requests cannot access or mutate content.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9556,7 +9560,7 @@
             }
           },
           "409": {
-            "description": "Actor, date/current slot, revision or lifecycle conflict",
+            "description": "Actor, current date/slot, pause or lifecycle conflict",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -9594,6 +9598,7 @@
                             "SESSION_CHANGED",
                             "ASSIGNMENT_NOT_OPEN",
                             "OCCURRENCE_NOT_CURRENT",
+                            "OCCURRENCE_PAUSED",
                             "ATTEMPT_CONFLICT"
                           ]
                         },
@@ -9676,7 +9681,7 @@
         ],
         "operationId": "submitRecurringClientAttempt",
         "summary": "Submit exact current occurrence once",
-        "description": "All required questions must have valid saved answers. Atomic terminal SUBMITTED, increments revision once; exact original expectedRevision replay returns same completion metadata. No raw answers returned to client and no clinical results or scoring. After-completion materializes exactly next slot from real persisted completion civil date in assignment zone, atomically. Calendar dates do not move.",
+        "description": "All required questions must have valid saved answers. Atomic terminal SUBMITTED, increments revision once; exact original expectedRevision replay returns same completion metadata. No raw answers returned to client and no clinical results or scoring. After-completion materializes exactly next slot from real persisted completion civil date in assignment zone, atomically. Calendar dates do not move. PAUSE and cancelled/missed direct requests cannot access or mutate content.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9771,7 +9776,7 @@
             }
           },
           "409": {
-            "description": "Actor, current slot, revision or lifecycle conflict",
+            "description": "Actor, current date/slot, pause or lifecycle conflict",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -9809,6 +9814,7 @@
                             "SESSION_CHANGED",
                             "ASSIGNMENT_NOT_OPEN",
                             "OCCURRENCE_NOT_CURRENT",
+                            "OCCURRENCE_PAUSED",
                             "ATTEMPT_CONFLICT"
                           ]
                         },
@@ -10053,6 +10059,291 @@
           }
         }
       }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/assignments/{assignmentId}/occurrences/{occurrenceId}/decision": {
+      "post": {
+        "tags": [
+          "Recurring Test Occurrences"
+        ],
+        "operationId": "resolveMissedOccurrence",
+        "summary": "Cancel or conservatively transfer exact owned missed occurrence",
+        "description": "Actual owner session and exact linked card/calendar assignment/missed occurrence. Append-only audit decision under assignment lock and expected decision revision; original nominal dates and attempt remain unchanged. CANCEL closes only that miss (no replacement, fixed plan total, separate canceled count). TRANSFER only in authoritative non-overlap future window before next unresolved nominal opening; no final deadline invention. Exact canonical replay returns same decision and fresh series 200; mismatched/stale request 409. Exact Origin, JSON <=16KiB, actor write limit.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "occurrenceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OccurrenceDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exact replay",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccurrenceDecisionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Decision recorded",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccurrenceDecisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing or unsupported",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Session or decision conflict",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "OCCURRENCE_DECISION_CONFLICT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "description": "Invalid input or unsafe transfer",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "VALIDATION_ERROR",
+                            "OCCURRENCE_TRANSFER_INVALID"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10288,7 +10579,10 @@
                   "ASSIGNMENT_NOT_OPEN",
                   "ATTEMPT_CONFLICT",
                   "ATTEMPT_INCOMPLETE",
-                  "OCCURRENCE_NOT_CURRENT"
+                  "OCCURRENCE_NOT_CURRENT",
+                  "OCCURRENCE_PAUSED",
+                  "OCCURRENCE_DECISION_CONFLICT",
+                  "OCCURRENCE_TRANSFER_INVALID"
                 ]
               },
               "message": {
@@ -13107,7 +13401,10 @@
           },
           "missedPolicy": {
             "type": "string",
-            "const": "continue"
+            "enum": [
+              "continue",
+              "pause"
+            ]
           }
         }
       },
@@ -13169,7 +13466,8 @@
           "completed",
           "nextOccurrenceId",
           "nextPlannedDate",
-          "nextOpensOn"
+          "nextOpensOn",
+          "cancelled"
         ],
         "properties": {
           "mode": {
@@ -13202,7 +13500,10 @@
           },
           "missedPolicy": {
             "type": "string",
-            "const": "continue"
+            "enum": [
+              "continue",
+              "pause"
+            ]
           },
           "opensOn": {
             "type": "string",
@@ -13215,7 +13516,8 @@
               "AVAILABLE_EARLY",
               "AVAILABLE",
               "COMPLETED",
-              "ENDED_WITH_MISSES"
+              "ENDED_WITH_MISSES",
+              "PAUSED"
             ]
           },
           "completed": {
@@ -13255,6 +13557,11 @@
                 "type": "null"
               }
             ]
+          },
+          "cancelled": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60
           }
         }
       },
@@ -13273,7 +13580,8 @@
           "completed",
           "nextOccurrenceId",
           "nextPlannedDate",
-          "nextOpensOn"
+          "nextOpensOn",
+          "cancelled"
         ],
         "properties": {
           "mode": {
@@ -13355,6 +13663,11 @@
                 "type": "null"
               }
             ]
+          },
+          "cancelled": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60
           }
         }
       },
@@ -13368,7 +13681,9 @@
           "opensOn",
           "status",
           "submittedAt",
-          "completedOn"
+          "completedOn",
+          "nominalPlannedDate",
+          "nominalOpensOn"
         ],
         "properties": {
           "id": {
@@ -13395,7 +13710,9 @@
               "AVAILABLE_EARLY",
               "AVAILABLE",
               "MISSED",
-              "SUBMITTED"
+              "SUBMITTED",
+              "PAUSED",
+              "CANCELLED"
             ],
             "description": "NOT_YET_OPEN includes a future overlapping early window blocked by an earlier unresolved slot."
           },
@@ -13420,6 +13737,14 @@
                 "type": "null"
               }
             ]
+          },
+          "nominalPlannedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "nominalOpensOn": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -13430,7 +13755,8 @@
           "items",
           "completed",
           "total",
-          "nextOccurrenceId"
+          "nextOccurrenceId",
+          "cancelled"
         ],
         "properties": {
           "items": {
@@ -13461,6 +13787,11 @@
                 "type": "null"
               }
             ]
+          },
+          "cancelled": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60
           }
         }
       },
@@ -13475,7 +13806,9 @@
           "status",
           "submittedAt",
           "completedOn",
-          "content"
+          "content",
+          "nominalPlannedDate",
+          "nominalOpensOn"
         ],
         "properties": {
           "id": {
@@ -13498,13 +13831,9 @@
           "status": {
             "type": "string",
             "enum": [
-              "NOT_YET_OPEN",
-              "AVAILABLE_EARLY",
               "AVAILABLE",
-              "MISSED",
-              "SUBMITTED"
-            ],
-            "description": "NOT_YET_OPEN includes a future overlapping early window blocked by an earlier unresolved slot."
+              "AVAILABLE_EARLY"
+            ]
           },
           "submittedAt": {
             "anyOf": [
@@ -13558,6 +13887,14 @@
                 }
               }
             }
+          },
+          "nominalPlannedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "nominalOpensOn": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -13861,6 +14198,310 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "OccurrenceDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "revision",
+          "kind",
+          "previousPlannedDate",
+          "previousOpensOn",
+          "plannedDate",
+          "opensOn",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CANCEL",
+              "TRANSFER"
+            ]
+          },
+          "previousPlannedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "previousOpensOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "plannedDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opensOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PsychTestOccurrence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "slotNo",
+          "plannedDate",
+          "opensOn",
+          "status",
+          "submittedAt",
+          "completedOn",
+          "nominalPlannedDate",
+          "nominalOpensOn",
+          "decisionRevision",
+          "decisions",
+          "canCancel",
+          "transferWindow"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slotNo": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          },
+          "plannedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "opensOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_YET_OPEN",
+              "AVAILABLE_EARLY",
+              "AVAILABLE",
+              "MISSED",
+              "SUBMITTED",
+              "PAUSED",
+              "CANCELLED"
+            ],
+            "description": "NOT_YET_OPEN includes a future overlapping early window blocked by an earlier unresolved slot."
+          },
+          "submittedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completedOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nominalPlannedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "nominalOpensOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "decisionRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OccurrenceDecision"
+            }
+          },
+          "canCancel": {
+            "type": "boolean"
+          },
+          "transferWindow": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "earliestDate",
+                  "latestDate"
+                ],
+                "properties": {
+                  "earliestDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "latestDate": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PsychTestOccurrenceList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "completed",
+          "total",
+          "nextOccurrenceId",
+          "cancelled"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 60,
+            "items": {
+              "$ref": "#/components/schemas/PsychTestOccurrence"
+            }
+          },
+          "completed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60
+          },
+          "nextOccurrenceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancelled": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60
+          }
+        }
+      },
+      "OccurrenceDecisionRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "expectedRevision",
+              "clientRequestId",
+              "kind"
+            ],
+            "properties": {
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483646
+              },
+              "clientRequestId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "kind": {
+                "type": "string",
+                "const": "CANCEL"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "expectedRevision",
+              "clientRequestId",
+              "kind",
+              "plannedDate"
+            ],
+            "properties": {
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483646
+              },
+              "clientRequestId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "kind": {
+                "type": "string",
+                "const": "TRANSFER"
+              },
+              "plannedDate": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          }
+        ]
+      },
+      "OccurrenceDecisionResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision",
+          "series"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/OccurrenceDecision"
+          },
+          "series": {
+            "$ref": "#/components/schemas/PsychTestOccurrenceList"
           }
         }
       }

@@ -8,12 +8,13 @@ import {getClientAttempt,startClientAttempt,saveClientAttempt,submitClientAttemp
 const actor=randomUUID(),client=randomUUID(),member=randomUUID(),card=randomUUID(),assignment=randomUUID(),version=randomUUID(),pvid=randomUUID(),stage=randomUUID(),occurrenceId=randomUUID(),next=randomUUID(),attemptId=randomUUID(),questionId=randomUUID()
 const createdAt='2026-12-30T10:00:00.000Z'
 const input:AssignmentInput={clientRequestId:randomUUID(),source:{kind:'BUILT_IN',versionId:version,resultVisibility:'FULL'},schedule:{mode:'calendar',total:2,firstDate:'2027-01-15',timeZone:'UTC',earlyOpeningDays:2,intervalDays:7,missedPolicy:'continue'}}
-const schedule={...input.schedule,opensOn:'2027-01-13',availability:'AVAILABLE_EARLY',completed:0,nextOccurrenceId:occurrenceId,nextPlannedDate:'2027-01-15',nextOpensOn:'2027-01-13'}
+const schedule={...input.schedule,opensOn:'2027-01-13',availability:'AVAILABLE_EARLY',completed:0,cancelled:0,nextOccurrenceId:occurrenceId,nextPlannedDate:'2027-01-15',nextOpensOn:'2027-01-13'}
 const summary={id:assignment,createdAt,schedule,source:{kind:'BUILT_IN',title:'Synthetic',versionId:version,versionNumber:1}}
 const psych={...summary,cardId:card,protocolVersionId:pvid,stageId:stage,source:{...summary.source,resultVisibility:'FULL'}}
-const first={id:occurrenceId,slotNo:1,plannedDate:'2027-01-15',opensOn:'2027-01-13',status:'AVAILABLE_EARLY',submittedAt:null,completedOn:null}
-const second={id:next,slotNo:2,plannedDate:'2027-01-22',opensOn:'2027-01-20',status:'NOT_YET_OPEN',submittedAt:null,completedOn:null}
-const list={items:[first,second],completed:0,total:2,nextOccurrenceId:occurrenceId}
+const first={id:occurrenceId,slotNo:1,plannedDate:'2027-01-15',opensOn:'2027-01-13',nominalPlannedDate:'2027-01-15',nominalOpensOn:'2027-01-13',status:'AVAILABLE_EARLY',submittedAt:null,completedOn:null}
+const second={id:next,slotNo:2,plannedDate:'2027-01-22',opensOn:'2027-01-20',nominalPlannedDate:'2027-01-22',nominalOpensOn:'2027-01-20',status:'NOT_YET_OPEN',submittedAt:null,completedOn:null}
+const list={items:[first,second],completed:0,cancelled:0,total:2,nextOccurrenceId:occurrenceId}
+const psychList={...list,items:list.items.map(i=>({...i,decisionRevision:0,decisions:[],canCancel:false,transferWindow:null}))}
 const content={kind:'BUILT_IN',title:'Synthetic',instructions:'',questions:[{id:questionId,type:'NUMBER',prompt:'Synthetic quantity',required:true,min:0,max:10}]}
 const draft={id:attemptId,assignmentId:assignment,occurrenceId,slotNo:1,status:'DRAFT',revision:1,position:0,startedAt:createdAt,updatedAt:createdAt,submittedAt:null,answers:[]}
 const answers=[{questionId,type:'NUMBER' as const,value:0}]
@@ -26,7 +27,8 @@ const page=(item:unknown)=>({items:[item],page:1,limit:20,total:1})
 test('series schedule discriminates allowed modes/count/interval/policy and forbids recurring external reference',()=>{
  assert.equal(assignmentInputSchema.safeParse(input).success,true)
  assert.equal(assignmentInputSchema.safeParse({...input,schedule:{mode:'afterCompletion',total:3,firstDate:'2027-01-15',timeZone:'UTC',earlyOpeningDays:2,intervalDays:7}}).success,true)
- for(const candidate of [{...input,schedule:{...input.schedule,missedPolicy:'pause'}},{...input,schedule:{...input.schedule,total:1}},{...input,schedule:{...input.schedule,intervalDays:366}},{...input,source:{kind:'EXTERNAL',title:'Synthetic',url:'https://example.com',sourceNote:''}}]){
+ assert.equal(assignmentInputSchema.safeParse({...input,schedule:{...input.schedule,missedPolicy:'pause'}}).success,true)
+ for(const candidate of [{...input,schedule:{...input.schedule,missedPolicy:'unknown'}},{...input,schedule:{...input.schedule,total:1}},{...input,schedule:{...input.schedule,intervalDays:366}},{...input,source:{kind:'EXTERNAL',title:'Synthetic',url:'https://example.com',sourceNote:''}}]){
   assert.equal(assignmentInputSchema.safeParse(candidate).success,false)
  }
 })
@@ -43,7 +45,7 @@ test('occurrence list/detail exact client/psych paths, distinct submitted count 
  globalThis.fetch=async(url,init)=>{
   const path=String(url);paths.push(path);const h=new Headers(init?.headers)
   assert.equal(init?.signal,signal);assert.equal(init?.cache,'no-store');assert.equal(init?.redirect,'error');assert.equal(init?.referrerPolicy,'no-referrer')
-  if(path.includes('/psychologist/')){assert.equal(h.get('X-Expected-Psychologist-Id'),actor);return response(list)}
+  if(path.includes('/psychologist/')){assert.equal(h.get('X-Expected-Psychologist-Id'),actor);return response(psychList)}
   assert.equal(h.get('X-Expected-Client-Id'),client)
   return path.endsWith(occurrenceId)?response({occurrence:{...first,content}}):response(list)
  }

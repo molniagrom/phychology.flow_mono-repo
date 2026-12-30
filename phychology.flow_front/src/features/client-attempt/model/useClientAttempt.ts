@@ -11,7 +11,7 @@ type Failure='failed'|'invalid'|'too-large'|'uncertain'|'conflict'|'incomplete'|
 type Draft=Extract<ClientAttempt,{status:'DRAFT'}>
 type Busy='read'|'start'|'save'|'submit'|null
 const authBoundary=(error:unknown)=>error instanceof ApiError&&(error.status===401||error.status===403||error.code==='SESSION_CHANGED')
-const unavailable=(error:unknown)=>error instanceof ApiError&&(error.status===404||error.code==='ASSIGNMENT_NOT_OPEN'||error.code==='OCCURRENCE_NOT_CURRENT')
+const unavailable=(error:unknown)=>error instanceof ApiError&&(error.status===404||error.code==='ASSIGNMENT_NOT_OPEN'||error.code==='OCCURRENCE_NOT_CURRENT'||error.code==='OCCURRENCE_PAUSED')
 const ambiguous=(error:unknown)=>!(error instanceof ApiError)||error.status>=500
 
 export function useClientAttempt({actorId,membershipId,assignmentId,content,occurrence,accessBoundary}:{actorId:string;membershipId:string;assignmentId:string;content:BuiltInAssignmentContent;occurrence?:OccurrenceRef;accessBoundary:()=>void}){

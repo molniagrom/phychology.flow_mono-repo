@@ -3,27 +3,28 @@ import type {Pool,PoolClient} from 'pg'
 import {clientIdentityRepository} from '../client-identity/client-identity.repository.js'
 import {externalHttpsUrl,draftContentSchema,publicationContent} from '../test-templates/test-template.schemas.js'
 import {assignmentQueries,runAssignmentTransaction,type AssignmentRow,type Availability} from './assignment.repository.js'
-import type {AssignmentInput,AssignmentPage} from './assignment.schemas.js'
+import type {AssignmentInput,AssignmentPage,OccurrenceDecisionInput} from './assignment.schemas.js'
 import {storedSchedule} from '../therapy-domain/series-row.js'
-import {seriesState} from '../therapy-domain/series-state.js'
+import {seriesState,clientSeries,clientOccurrence,decisionDto} from '../therapy-domain/series-state.js'
+import {openingWindow} from '../therapy-domain/series-schedule.js'
 
-type Schedule=AssignmentInput['schedule']&{opensOn:string;availability:Availability|'COMPLETED'|'ENDED_WITH_MISSES';completed?:number;nextOccurrenceId?:string|null;nextPlannedDate?:string|null;nextOpensOn?:string|null}
+type Schedule=AssignmentInput['schedule']&{opensOn:string;availability:Availability|'COMPLETED'|'ENDED_WITH_MISSES'|'PAUSED';completed?:number;cancelled?:number;nextOccurrenceId?:string|null;nextPlannedDate?:string|null;nextOpensOn?:string|null}
 type BuiltInSource={kind:'BUILT_IN';title:string;versionId:string;versionNumber:number;resultVisibility:'FULL'|'AFTER_REVIEW'}
 type ExternalSource={kind:'EXTERNAL';title:string;url:string;sourceNote:string}
 export type PsychAssignment={id:string;cardId:string;protocolVersionId:string;stageId:string;createdAt:string;schedule:Schedule;source:BuiltInSource|ExternalSource}
 export type ClientAssignment={id:string;createdAt:string;schedule:Schedule;source:Omit<BuiltInSource,'resultVisibility'>|Pick<ExternalSource,'kind'|'title'>}
 
 export class AssignmentError extends Error{
-  constructor(public readonly code:'NOT_FOUND'|'ASSIGNMENT_CONFLICT'|'ASSIGNMENT_NOT_OPEN'|'VALIDATION_ERROR'|'UNAUTHENTICATED'|'SESSION_CHANGED'|'OCCURRENCE_NOT_CURRENT'){super(code)}
+  constructor(public readonly code:'NOT_FOUND'|'ASSIGNMENT_CONFLICT'|'ASSIGNMENT_NOT_OPEN'|'VALIDATION_ERROR'|'UNAUTHENTICATED'|'SESSION_CHANGED'|'OCCURRENCE_NOT_CURRENT'|'OCCURRENCE_PAUSED'|'OCCURRENCE_DECISION_CONFLICT'|'OCCURRENCE_TRANSFER_INVALID'){super(code)}
 }
 function state(r:AssignmentRow){return seriesState(storedSchedule(r),r.today,r.occurrences)}
 function schedule(r:AssignmentRow):Schedule{
   if(r.mode==='single')return {mode:'single',total:1,firstDate:r.firstDate,timeZone:r.timeZone,earlyOpeningDays:r.earlyOpeningDays,opensOn:r.opensOn,availability:r.availability}
   const summary=state(r),next=summary.items.find(o=>o.id===summary.nextOccurrenceId)
   const common={total:r.total,firstDate:r.firstDate,timeZone:r.timeZone,earlyOpeningDays:r.earlyOpeningDays,intervalDays:r.intervalDays!,
-    opensOn:r.opensOn,availability:next?next.status as Availability:summary.completed===r.total?'COMPLETED' as const:'ENDED_WITH_MISSES' as const,
-    completed:summary.completed,nextOccurrenceId:summary.nextOccurrenceId,nextPlannedDate:next?.plannedDate??null,nextOpensOn:next?.opensOn??null}
-  return r.mode==='calendar'?{...common,mode:'calendar',missedPolicy:'continue'}:{...common,mode:'afterCompletion'}
+    opensOn:r.opensOn,availability:next?next.status as Availability|'PAUSED':summary.completed===r.total?'COMPLETED' as const:'ENDED_WITH_MISSES' as const,
+    completed:summary.completed,cancelled:summary.cancelled,nextOccurrenceId:summary.nextOccurrenceId,nextPlannedDate:next?.plannedDate??null,nextOpensOn:next?.opensOn??null}
+  return r.mode==='calendar'?{...common,mode:'calendar',missedPolicy:r.missedPolicy??'continue'}:{...common,mode:'afterCompletion'}
 }
 function psychDto(r:AssignmentRow):PsychAssignment{
   const source:PsychAssignment['source']=r.kind==='BUILT_IN'
@@ -88,6 +89,35 @@ export function assignmentService(db:PoolClient){
       const result=await queries.listMembership(cardId,membershipId,clientId,page)
       return {...result,items:result.items.map(clientDto)}
     },
+    async decideOccurrence(owner:string,cardId:string,assignmentId:string,occurrenceId:string,input:OccurrenceDecisionInput){
+      // Same assignment row lock as client attempt writes; no reverse client account lock.
+      if(!await queries.lockOwnedAssignment(owner,cardId,assignmentId))throw new AssignmentError('NOT_FOUND')
+      const row=await queries.findOwnedAssignment(owner,cardId,assignmentId)
+      if(!row||row.mode!=='calendar'||row.kind!=='BUILT_IN')throw new AssignmentError('NOT_FOUND')
+      const summary=state(row),occurrence=summary.items.find(item=>item.id===occurrenceId)
+      if(!occurrence)throw new AssignmentError('NOT_FOUND')
+      const replay=await queries.findDecisionByRequest(assignmentId,owner,input.clientRequestId)
+      if(replay){
+        if(replay.occurrenceId!==occurrenceId||replay.revision!==input.expectedRevision+1||replay.kind!==input.kind||
+          (input.kind==='TRANSFER'&&replay.plannedDate!==input.plannedDate))throw new AssignmentError('OCCURRENCE_DECISION_CONFLICT')
+        return {created:false,decision:decisionDto(replay),series:summary}
+      }
+      if(!occurrence.canCancel||occurrence.decisionRevision!==input.expectedRevision)throw new AssignmentError('OCCURRENCE_DECISION_CONFLICT')
+      let plannedDate:string|null=null,opensOn:string|null=null,boundaryOccurrenceId:string|null=null,deadlineDate:string|null=null
+      if(input.kind==='TRANSFER'){
+        const window=occurrence.transferWindow,next=summary.items.find(item=>item.id===summary.nextOccurrenceId)
+        if(!window||!next||input.plannedDate<window.earliestDate||input.plannedDate>window.latestDate)
+          throw new AssignmentError('OCCURRENCE_TRANSFER_INVALID')
+        try{const dates=openingWindow(input.plannedDate,row.earlyOpeningDays);plannedDate=dates.plannedDate;opensOn=dates.opensOn}
+        catch{throw new AssignmentError('OCCURRENCE_TRANSFER_INVALID')}
+        boundaryOccurrenceId=next.id;deadlineDate=next.nominalPlannedDate
+      }
+      const decision=await queries.insertDecision({id:randomUUID(),assignmentId,occurrenceId,owner,input,
+        previousPlannedDate:occurrence.plannedDate,previousOpensOn:occurrence.opensOn,plannedDate,opensOn,boundaryOccurrenceId,deadlineDate})
+      const refreshed=await queries.findOwnedAssignment(owner,cardId,assignmentId)
+      if(!decision||!refreshed)throw new Error('Decision write unavailable')
+      return {created:true,decision:decisionDto(decision),series:state(refreshed)}
+    },
     async listPsychOccurrences(owner:string,cardId:string,assignmentId:string){
       await requireOwnedLinkedCard(owner,cardId)
       const row=await queries.findOwnedAssignment(owner,cardId,assignmentId)
@@ -98,7 +128,7 @@ export function assignmentService(db:PoolClient){
       const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
       const row=await queries.findMembershipAssignment(cardId,membershipId,clientId,assignmentId)
       if(!row||row.mode==='single'||row.kind!=='BUILT_IN')throw new AssignmentError('NOT_FOUND')
-      return state(row)
+      return clientSeries(state(row))
     },
     async getOccurrenceContent(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,occurrenceId:string){
       const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
@@ -106,12 +136,13 @@ export function assignmentService(db:PoolClient){
       if(!row||row.mode==='single'||row.kind!=='BUILT_IN'||!row.versionId)throw new AssignmentError('NOT_FOUND')
       const occurrence=state(row).items.find(item=>item.id===occurrenceId)
       if(!occurrence)throw new AssignmentError('NOT_FOUND')
+      if(occurrence.status==='PAUSED')throw new AssignmentError('OCCURRENCE_PAUSED')
       if(occurrence.status==='NOT_YET_OPEN')throw new AssignmentError('ASSIGNMENT_NOT_OPEN')
       if(occurrence.status!=='AVAILABLE'&&occurrence.status!=='AVAILABLE_EARLY')throw new AssignmentError('OCCURRENCE_NOT_CURRENT')
       const version=await queries.findPublishedContent(row.versionId)
       const parsed=draftContentSchema.safeParse(version),content=parsed.success?publicationContent(parsed.data):null
       if(!content)throw new AssignmentError('NOT_FOUND')
-      return {...occurrence,content:{kind:'BUILT_IN' as const,title:content.title,instructions:content.instructions,questions:content.questions}}
+      return {...clientOccurrence(occurrence),content:{kind:'BUILT_IN' as const,title:content.title,instructions:content.instructions,questions:content.questions}}
     },
     async getClient(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string){
       const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
@@ -135,5 +166,11 @@ export function assignmentService(db:PoolClient){
 }
 export type AssignmentService=ReturnType<typeof assignmentService>
 export function withAssignmentTransaction<T>(pool:Pool,work:(service:AssignmentService)=>Promise<T>):Promise<T>{
-  return runAssignmentTransaction(pool,db=>work(assignmentService(db)))
+  return runAssignmentTransaction(pool,db=>work(assignmentService(db))).catch(error=>{
+    if(error&&typeof error==='object'&&'code' in error&&error.code==='23514'&&'message' in error){
+      if(error.message==='Unsafe transfer window')throw new AssignmentError('OCCURRENCE_TRANSFER_INVALID')
+      if(error.message==='Occurrence decision revision conflict'||error.message==='Occurrence is not an unresolved miss'||error.message==='Completed occurrence cannot be resolved')throw new AssignmentError('OCCURRENCE_DECISION_CONFLICT')
+    }
+    throw error
+  })
 }

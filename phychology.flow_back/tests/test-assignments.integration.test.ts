@@ -17,7 +17,7 @@ import type {AssignmentTransactionRunner} from '../src/modules/test-assignments/
 import {addCalendarDays} from '../src/modules/therapy-domain/series-schedule.js'
 
 const origin=process.env.APP_ORIGIN??'',root='/api/v1/psychologist/client-cards',clientRoot='/api/v1/client/memberships'
-const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_occurrences']
+const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_occurrences','client_test_occurrence_decisions']
 let db:PoolClient,server:Server,url:string,owner:ProtocolActor,other:ProtocolActor,admin:TestTemplateActor,ownerToken:string,otherToken:string
 let ownVersion:{versionId:string;templateId:string;versionNumber:number;title:string},foreignVersion:typeof ownVersion,globalVersion:typeof ownVersion
 let linked:{cardId:string;membershipId:string;clientId:string;cookie:string},second:typeof linked,foreignLinked:typeof linked,unlinked:string
@@ -197,7 +197,7 @@ test('real concurrent request replay serializes on linked card without duplicate
     const migrationPath='../migrations/1797682128553_create-client-test-assignments.mjs'
     const migration=await import(migrationPath) as {up(pgm:{sql(s:string):void}):void}
     let sql='';migration.up({sql(s){sql=s}});assert.ok(sql);await a.query(sql)
-    for(const path of ['../migrations/1797682128554_create-client-test-attempts.mjs','../migrations/1797682128555_create-client-test-occurrences.mjs']){
+    for(const path of ['../migrations/1797682128554_create-client-test-attempts.mjs','../migrations/1797682128555_create-client-test-occurrences.mjs','../migrations/1797682128556_create-client-test-occurrence-decisions.mjs']){
       const next=await import(path) as {up(pgm:{sql(s:string):void}):void}
       sql='';next.up({sql(s){sql=s}});assert.ok(sql);await a.query(sql)
     }
@@ -234,7 +234,7 @@ test('real concurrent request replay serializes on linked card without duplicate
     if(created){
       assert.match(name,/^assignment_race_[a-f0-9]{32}$/)
       const tables=(await a.query('SELECT tablename FROM pg_tables WHERE schemaname=$1',[name])).rows.map(r=>r.tablename)
-      assert.ok(tables.every(t=>['users','protocol_stages','client_cards','client_invitations','client_memberships','test_templates','test_template_versions','client_test_assignments','client_test_occurrences','client_test_attempts'].includes(t)))
+      assert.ok(tables.every(t=>['users','protocol_stages','client_cards','client_invitations','client_memberships','test_templates','test_template_versions','client_test_assignments','client_test_occurrences','client_test_attempts','client_test_occurrence_decisions'].includes(t)))
       await a.query('DROP SCHEMA "'+name+'" CASCADE')
       assert.equal((await a.query('SELECT to_regnamespace($1) schema',[name])).rows[0].schema,null)
     }

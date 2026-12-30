@@ -1,5 +1,6 @@
 import type {Pool,PoolClient} from 'pg'
-import type {AssignmentInput,AssignmentPage} from './assignment.schemas.js'
+import type {AssignmentInput,AssignmentPage,OccurrenceDecisionInput} from './assignment.schemas.js'
+import type {DecisionRow} from '../therapy-domain/series-state.js'
 import type {SeriesRowFields} from '../therapy-domain/series-row.js'
 import {seriesColumns} from './occurrence.repository.js'
 
@@ -21,6 +22,13 @@ const projection=`
     a.result_visibility AS "resultVisibility",a.external_title AS "externalTitle",a.external_url AS "externalUrl",a.external_source_note AS "externalSourceNote", ${seriesColumns}
   FROM client_test_assignments a LEFT JOIN test_template_versions v ON v.id=a.test_version_id
 `
+type DecisionPersistenceRow=DecisionRow&{occurrenceId:string}
+type DecisionInsert={id:string;assignmentId:string;occurrenceId:string;owner:string;input:OccurrenceDecisionInput;
+  previousPlannedDate:string;previousOpensOn:string;plannedDate:string|null;opensOn:string|null;boundaryOccurrenceId:string|null;deadlineDate:string|null}
+const decisionColumns=`id,occurrence_id AS "occurrenceId",revision,kind,
+  to_char(previous_planned_date,'YYYY-MM-DD') AS "previousPlannedDate",to_char(previous_opens_on,'YYYY-MM-DD') AS "previousOpensOn",
+  to_char(planned_date,'YYYY-MM-DD') AS "plannedDate",to_char(opens_on,'YYYY-MM-DD') AS "opensOn",created_at::text AS "createdAt",
+  to_char(deadline_date,'YYYY-MM-DD') AS "deadlineDate",boundary_occurrence_id AS "boundaryOccurrenceId"`
 const membershipScope=`EXISTS (SELECT 1 FROM client_memberships m JOIN client_invitations i ON i.id=m.invitation_id AND i.card_id=m.card_id
   WHERE m.id=$2 AND m.client_id=$3 AND m.card_id=a.card_id AND i.consumed_at IS NOT NULL AND i.revoked_at IS NULL)`
 /** Parameterized SQL only. Caller owns one READ COMMITTED transaction. Shared DB role is not RLS. */
@@ -74,6 +82,22 @@ export function assignmentQueries(db:PoolClient){
     },
     listMembership(cardId:string,membershipId:string,clientId:string,page:AssignmentPage){
       return pageOf('WHERE a.card_id=$1 AND '+membershipScope,[cardId,membershipId,clientId],page)
+    },
+    async lockOwnedAssignment(owner:string,cardId:string,assignmentId:string){
+      return Boolean((await db.query(`SELECT a.id FROM client_test_assignments a
+        JOIN client_memberships m ON m.card_id=a.card_id JOIN client_invitations i ON i.id=m.invitation_id AND i.card_id=m.card_id
+        WHERE a.id=$1 AND a.card_id=$2 AND a.owner_psychologist_id=$3 AND i.consumed_at IS NOT NULL AND i.revoked_at IS NULL
+        FOR UPDATE OF a`,[assignmentId,cardId,owner])).rowCount)
+    },
+    async findDecisionByRequest(assignmentId:string,owner:string,requestId:string){
+      return (await db.query<DecisionPersistenceRow>('SELECT '+decisionColumns+' FROM client_test_occurrence_decisions WHERE assignment_id=$1 AND owner_psychologist_id=$2 AND client_request_id=$3',[assignmentId,owner,requestId])).rows[0]
+    },
+    async insertDecision(value:DecisionInsert){
+      return (await db.query<DecisionPersistenceRow>(`INSERT INTO client_test_occurrence_decisions
+        (id,assignment_id,occurrence_id,owner_psychologist_id,client_request_id,revision,kind,previous_planned_date,previous_opens_on,planned_date,opens_on,boundary_occurrence_id,deadline_date)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8::date,$9::date,$10::date,$11::date,$12,$13::date) RETURNING ${decisionColumns}`,
+        [value.id,value.assignmentId,value.occurrenceId,value.owner,value.input.clientRequestId,value.input.expectedRevision+1,value.input.kind,
+          value.previousPlannedDate,value.previousOpensOn,value.plannedDate,value.opensOn,value.boundaryOccurrenceId,value.deadlineDate])).rows[0]
     },
     async findOwnedAssignment(owner:string,cardId:string,assignmentId:string){
       return (await db.query<AssignmentRow>(projection+' WHERE a.card_id=$1 AND a.owner_psychologist_id=$2 AND a.id=$3',[cardId,owner,assignmentId])).rows[0]

@@ -9,14 +9,14 @@ const timeZone=z.string().max(128).refine(s=>normalizeZone(s)!==null).transform(
 const scheduleCommon={firstDate:civil,timeZone,earlyOpeningDays:z.int().min(0).max(30)}
 const singleSchedule=z.strictObject({...scheduleCommon,mode:z.literal('single'),total:z.literal(1)})
 const recurringCommon={...scheduleCommon,total:z.int().min(2).max(60),intervalDays:z.int().min(1).max(365)}
-const calendarSchedule=z.strictObject({...recurringCommon,mode:z.literal('calendar'),missedPolicy:z.literal('continue')})
+const calendarSchedule=z.strictObject({...recurringCommon,mode:z.literal('calendar'),missedPolicy:z.enum(['continue','pause'])})
 const completionSchedule=z.strictObject({...recurringCommon,mode:z.literal('afterCompletion')})
 const scheduleInput=z.discriminatedUnion('mode',[singleSchedule,calendarSchedule,completionSchedule])
 const singleScheduleSchema=singleSchedule.extend({opensOn:civil,availability:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE'])})
  .refine(s=>Date.parse(s.firstDate+'T00:00:00Z')-Date.parse(s.opensOn+'T00:00:00Z')===s.earlyOpeningDays*86400000)
-const recurringProjection={opensOn:civil,availability:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE','COMPLETED','ENDED_WITH_MISSES']),completed:z.int().min(0).max(60),nextOccurrenceId:uuid.nullable(),nextPlannedDate:civil.nullable(),nextOpensOn:civil.nullable()}
+const recurringProjection={opensOn:civil,availability:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE','PAUSED','COMPLETED','ENDED_WITH_MISSES']),completed:z.int().min(0).max(60),cancelled:z.int().min(0).max(60),nextOccurrenceId:uuid.nullable(),nextPlannedDate:civil.nullable(),nextOpensOn:civil.nullable()}
 const validSeries=(s:z.infer<typeof calendarSchedule>&z.infer<z.ZodObject<typeof recurringProjection>>|z.infer<typeof completionSchedule>&z.infer<z.ZodObject<typeof recurringProjection>>)=>{
- if(s.completed>s.total||Date.parse(s.firstDate+'T00:00:00Z')-Date.parse(s.opensOn+'T00:00:00Z')!==s.earlyOpeningDays*86400000)return false
+ if(s.completed+s.cancelled>s.total||Date.parse(s.firstDate+'T00:00:00Z')-Date.parse(s.opensOn+'T00:00:00Z')!==s.earlyOpeningDays*86400000)return false
  const terminal=s.availability==='COMPLETED'||s.availability==='ENDED_WITH_MISSES'
  if(terminal)return s.nextOccurrenceId===null&&s.nextPlannedDate===null&&s.nextOpensOn===null&&(s.availability==='COMPLETED'?s.completed===s.total:s.completed<s.total&&s.mode==='calendar')
  return s.completed<s.total&&s.nextOccurrenceId!==null&&s.nextPlannedDate!==null&&s.nextOpensOn!==null&&Date.parse(s.nextPlannedDate+'T00:00:00Z')-Date.parse(s.nextOpensOn+'T00:00:00Z')===s.earlyOpeningDays*86400000

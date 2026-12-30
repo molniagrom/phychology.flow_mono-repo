@@ -25,7 +25,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  const [kind,setKind]=useState<''|'BUILT_IN'|'EXTERNAL'>(''),[sourcePage,setSourcePage]=useState(1),[versionId,setVersionId]=useState(''),[visibility,setVisibility]=useState<''|'FULL'|'AFTER_REVIEW'>('')
  const [title,setTitle]=useState(''),[url,setUrl]=useState(''),[sourceNote,setSourceNote]=useState('')
  const [firstDate,setFirstDate]=useState(''),[zone,setZone]=useState(''),[early,setEarly]=useState('0')
- const [total,setTotal]=useState('1'),[mode,setMode]=useState<''|'calendar'|'afterCompletion'>(''),[interval,setInterval]=useState('')
+ const [total,setTotal]=useState('1'),[mode,setMode]=useState<''|'calendar'|'afterCompletion'>(''),[interval,setInterval]=useState(''),[missedPolicy,setMissedPolicy]=useState<''|'continue'|'pause'>('')
  const [requestId,setRequestId]=useState(()=>crypto.randomUUID())
  const mounted=useRef(false),live=useRef(false),lock=useRef(false),handled=useRef(false),generation=useRef(0),write=useRef<AbortController|null>(null),documentEpoch=useRef(0)
  const query=useQuery({...assignmentsOptions(actorId,cardId,page),enabled:verified&&documentReady})
@@ -72,7 +72,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  },[boundary,accessBoundary])
  function canAct(){return mounted.current&&live.current&&client.getQueryState(SESSION_KEY)?.fetchStatus==='idle'&&client.getQueryData<SessionUser|null>(SESSION_KEY)?.id===actorId&&client.isMutating({mutationKey:PSYCHOLOGIST_LOGOUT_KEY,exact:true})===0}
  function reset(){
-  setKind('');setSourcePage(1);setVersionId('');setVisibility('');setTitle('');setUrl('');setSourceNote('');setFirstDate('');setZone('');setEarly('0');setTotal('1');setMode('');setInterval('');setRequestId(crypto.randomUUID());setAttempt(null);setOutcome(null);setChecked(false)
+  setKind('');setSourcePage(1);setVersionId('');setVisibility('');setTitle('');setUrl('');setSourceNote('');setFirstDate('');setZone('');setEarly('0');setTotal('1');setMode('');setInterval('');setMissedPolicy('');setRequestId(crypto.randomUUID());setAttempt(null);setOutcome(null);setChecked(false)
  }
  function openEditor(){setSubmittedSelection(null);reset();setNotice(false);setEditor(true)}
  function cancelEditor(){reset();setEditor(false)}
@@ -82,7 +82,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
   if(lock.current||!canAct()||uncertain&&(!checked||!attempt))return
   if(!uncertain&&kind==='BUILT_IN'&&(!catalog||catalog.kind!=='BUILT_IN'||!catalog.items.some(x=>x.versionId===versionId))){setOutcome('invalid');return}
   const scheduleBase={firstDate,timeZone:zone,earlyOpeningDays:early===''?-1:Number(early),total:kind==='EXTERNAL'?1:(total===''?0:Number(total))}
-  const schedule=scheduleBase.total===1?{...scheduleBase,mode:'single'}:mode==='calendar'?{...scheduleBase,mode,intervalDays:interval===''?0:Number(interval),missedPolicy:'continue'}:{...scheduleBase,mode,intervalDays:interval===''?0:Number(interval)}
+  const schedule=scheduleBase.total===1?{...scheduleBase,mode:'single'}:mode==='calendar'?{...scheduleBase,mode,intervalDays:interval===''?0:Number(interval),missedPolicy}:{...scheduleBase,mode,intervalDays:interval===''?0:Number(interval)}
   const candidate=uncertain&&attempt?attempt:{clientRequestId:requestId,schedule,source:kind==='BUILT_IN'?{kind,versionId,resultVisibility:visibility}:kind==='EXTERNAL'?{kind,title,url,sourceNote}:null}
   const parsed=assignmentInputSchema.safeParse(candidate)
   if(!parsed.success){setOutcome('invalid');return}
@@ -114,9 +114,10 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  }
  const detected=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone}catch{return 'UTC'}})()
  const availableZones=[...new Set(['UTC',detected,'Europe/Chisinau','Europe/Bucharest','Europe/Warsaw','Europe/Berlin','Europe/London','America/New_York','Asia/Almaty'])]
- function changeKind(value:string){setKind(value==='BUILT_IN'||value==='EXTERNAL'?value:'');if(value!=='BUILT_IN'){setTotal('1');setMode('');setInterval('')}setVersionId('');setVisibility('');setSourcePage(1)}
- function changeTotal(value:string){setTotal(value);if(Number(value)<=1){setMode('');setInterval('')}}
- function changeMode(value:string){setMode(value==='calendar'||value==='afterCompletion'?value:'')}
+ function changeKind(value:string){setKind(value==='BUILT_IN'||value==='EXTERNAL'?value:'');if(value!=='BUILT_IN'){setTotal('1');setMode('');setInterval('');setMissedPolicy('')}setVersionId('');setVisibility('');setSourcePage(1)}
+ function changeTotal(value:string){setTotal(value);if(Number(value)<=1){setMode('');setInterval('');setMissedPolicy('')}}
+ function changeMode(value:string){setMode(value==='calendar'||value==='afterCompletion'?value:'');if(value!=='calendar')setMissedPolicy('')}
+ function changeMissedPolicy(value:string){setMissedPolicy(value==='continue'||value==='pause'?value:'')}
  function changeVisibility(value:string){setVisibility(value==='FULL'?'FULL':value==='AFTER_REVIEW'?'AFTER_REVIEW':'')}
  function fillSavedLink(id:string){if(catalog?.kind==='EXTERNAL'){const item=catalog.items.find(x=>x.id===id);if(item){setTitle(item.title);setUrl(item.url);setSourceNote(item.sourceNote)}}}
  function openSubmitted(id:string){if(canAct()&&data?.items.some(item=>item.id===id&&item.source.kind==='BUILT_IN')&&!busy&&!editor)setSubmittedSelection(id)}
@@ -125,9 +126,9 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  return {
   visible:verified&&documentReady&&!boundary,ready,data,catalog,page,setPage,sourcePage,
   editor,busy,notice,outcome,uncertain,hasAttempt:!!attempt,checked,fieldsDisabled,
-  kind,versionId,visibility,title,url,sourceNote,firstDate,zone,early,total,mode,interval,availableZones,
+  kind,versionId,visibility,title,url,sourceNote,firstDate,zone,early,total,mode,interval,missedPolicy,availableZones,
   openEditor,cancelEditor,submit,check,submittedSelection,openSubmitted,closeSubmitted,changeKind,changeVisibility,fillSavedLink,changeSourcePage,
-  setVersionId,setTitle,setUrl,setSourceNote,setFirstDate,setZone,setEarly,changeTotal,changeMode,setInterval,
+  setVersionId,setTitle,setUrl,setSourceNote,setFirstDate,setZone,setEarly,changeTotal,changeMode,changeMissedPolicy,setInterval,
   listLoading:query.isFetching,listFailed:query.isError&&!query.isFetching,reloadList:query.refetch,
   sourceLoading:sources.isFetching,sourceFailed:sources.isError,reloadSources:sources.refetch,
  }

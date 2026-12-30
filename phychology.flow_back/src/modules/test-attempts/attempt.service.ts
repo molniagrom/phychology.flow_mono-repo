@@ -8,7 +8,7 @@ import {storedSchedule} from '../therapy-domain/series-row.js'
 import {seriesState,type OccurrenceDto} from '../therapy-domain/series-state.js'
 import {regularOccurrenceWindow} from '../therapy-domain/series-schedule.js'
 
-type ErrorCode='NOT_FOUND'|'UNAUTHENTICATED'|'SESSION_CHANGED'|'ASSIGNMENT_NOT_OPEN'|'VALIDATION_ERROR'|'ATTEMPT_CONFLICT'|'ATTEMPT_INCOMPLETE'|'OCCURRENCE_NOT_CURRENT'
+type ErrorCode='NOT_FOUND'|'UNAUTHENTICATED'|'SESSION_CHANGED'|'ASSIGNMENT_NOT_OPEN'|'VALIDATION_ERROR'|'ATTEMPT_CONFLICT'|'ATTEMPT_INCOMPLETE'|'OCCURRENCE_NOT_CURRENT'|'OCCURRENCE_PAUSED'
 export class AttemptError extends Error{
   constructor(public readonly code:ErrorCode,public readonly fields?:Record<string,string>){super(code)}
 }
@@ -75,6 +75,7 @@ export function attemptService(db:PoolClient){
     return occurrence
   }
   function requireCurrent(occurrence:OccurrenceDto){
+    if(occurrence.status==='PAUSED')throw new AttemptError('OCCURRENCE_PAUSED')
     if(occurrence.status==='NOT_YET_OPEN')throw new AttemptError('ASSIGNMENT_NOT_OPEN')
     if(occurrence.status!=='AVAILABLE'&&occurrence.status!=='AVAILABLE_EARLY')throw new AttemptError('OCCURRENCE_NOT_CURRENT')
   }

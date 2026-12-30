@@ -1,5 +1,5 @@
 import {z} from 'zod'
-import {regularOccurrenceWindow} from '../therapy-domain/series-schedule.js'
+import {regularOccurrenceWindow,openingWindow} from '../therapy-domain/series-schedule.js'
 import {externalHttpsUrl} from '../test-templates/test-template.schemas.js'
 
 export const assignmentId=z.uuid().transform(id=>id.toLowerCase())
@@ -16,7 +16,7 @@ const commonSchedule={
 const recurring={...commonSchedule,total:z.number().int().min(2).max(60),intervalDays:z.number().int().min(1).max(365)}
 const schedule=z.discriminatedUnion('mode',[
   z.strictObject({...commonSchedule,mode:z.literal('single'),total:z.literal(1)}),
-  z.strictObject({...recurring,mode:z.literal('calendar'),missedPolicy:z.literal('continue')}),
+  z.strictObject({...recurring,mode:z.literal('calendar'),missedPolicy:z.enum(['continue','pause'])}),
   z.strictObject({...recurring,mode:z.literal('afterCompletion')}),
 ]).refine(value=>{try{
   regularOccurrenceWindow(value,1)
@@ -34,3 +34,9 @@ const source=z.discriminatedUnion('kind',[
 export const assignmentCreate=z.strictObject({clientRequestId:assignmentId,schedule,source}).refine(value=>value.source.kind==='BUILT_IN'||value.schedule.mode==='single')
 export type AssignmentInput=z.output<typeof assignmentCreate>
 export type AssignmentPage=z.output<typeof assignmentPage>
+const decisionBase={expectedRevision:z.number().int().min(0).max(2147483646),clientRequestId:assignmentId}
+export const occurrenceDecision=z.discriminatedUnion('kind',[
+  z.strictObject({...decisionBase,kind:z.literal('CANCEL')}),
+  z.strictObject({...decisionBase,kind:z.literal('TRANSFER'),plannedDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(date=>{try{openingWindow(date,0);return true}catch{return false}})}),
+])
+export type OccurrenceDecisionInput=z.output<typeof occurrenceDecision>

@@ -25,8 +25,16 @@ const attemptProjection=`
 export function attemptQueries(db:PoolClient){
   return {
     async findClientAssignment(clientId:string,membershipId:string,assignmentId:string,lock:boolean){
-      return (await db.query<AssignmentAttemptContext>(assignmentProjection+` WHERE a.id=$1 AND m.id=$2 AND m.client_id=$3
-        AND i.consumed_at IS NOT NULL AND i.revoked_at IS NULL${lock?' FOR UPDATE OF a':''}`,[assignmentId,membershipId,clientId])).rows[0]
+      const scope=` WHERE a.id=$1 AND m.id=$2 AND m.client_id=$3 AND i.consumed_at IS NOT NULL AND i.revoked_at IS NULL`
+      const params=[assignmentId,membershipId,clientId]
+      if(lock){
+        // Obtain the exact scoped assignment row lock first; then calculate
+        // today and decisions under a fresh READ COMMITTED statement snapshot.
+        const locked=await db.query(`SELECT a.id FROM client_test_assignments a JOIN client_memberships m ON m.card_id=a.card_id
+          JOIN client_invitations i ON i.id=m.invitation_id AND i.card_id=m.card_id`+scope+' FOR UPDATE OF a',params)
+        if(!locked.rowCount)return undefined
+      }
+      return (await db.query<AssignmentAttemptContext>(assignmentProjection+scope,params)).rows[0]
     },
     async findPsychAssignment(owner:string,cardId:string,assignmentId:string){
       return (await db.query<AssignmentAttemptContext>(assignmentProjection+` WHERE a.id=$1 AND a.card_id=$2 AND a.owner_psychologist_id=$3

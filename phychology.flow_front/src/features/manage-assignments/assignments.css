@@ -402,3 +402,60 @@
 .assignments-workspace .assignments-progress progress::-moz-progress-bar {
   background: var(--accent-ink);
 }
+
+/* Explicit review of a missed occurrence, scoped to the assignment workspace. */
+.assignments-workspace :is(.assignments-transfer, .assignments-transfer-form, .assignments-transfer-confirm) {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.assignments-workspace .assignments-transfer {
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+}
+
+.assignments-workspace :is(.assignments-transfer-confirm, .assignments-paused) {
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-inline-start: 4px solid var(--accent-ink);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.assignments-workspace .assignments-original-date {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 520px) {
+  .assignments-workspace :is(.assignments-transfer, .assignments-transfer-confirm, .assignments-paused) {
+    padding: var(--space-2);
+  }
+}
+.assignments-workspace details.assignments-receipt > summary {
+  min-block-size: 44px;
+  padding-block: var(--space-2);
+  font-weight: 600;
+}
+
+.assignments-workspace details.assignments-receipt > ol {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-6);
+  font-size: max(var(--label), .875rem);
+}
+
+.assignments-workspace .assignments-transfer-unavailable {
+  color: var(--muted);
+  font-size: max(var(--label), .875rem);
+}
+
+.assignments-workspace .assignments-canceled {
+  border-style: dashed;
+}
