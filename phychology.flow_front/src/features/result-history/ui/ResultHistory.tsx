@@ -5,23 +5,27 @@ import {useResultHistory} from '../model/useResultHistory'
 import {resultHistoryCopy} from '../model/copy'
 import {ResultTrend} from './ResultTrend'
 import {ManualHistoryEditor,HistoricalRelease,manualResultsCopy} from '@/features/manual-results'
+import {ImportResults} from '@/features/import-results/ui/ImportResults'
+import {importCopy} from '@/features/import-results/model/copy'
 import './resultHistory.css'
-export function ResultHistory({scope,language,verified,close,accessBoundary}:{scope:ResultHistoryScope;language:Language;verified:boolean;close:()=>void;accessBoundary:()=>void}){
+export function ResultHistory({scope,language,verified,close,accessBoundary,cardContext}:{scope:ResultHistoryScope;cardContext?:string;language:Language;verified:boolean;close:()=>void;accessBoundary:()=>void}){
  const copy=resultHistoryCopy[language],heading=useRef<HTMLHeadingElement>(null)
- const {state,page,change,retry}=useResultHistory(scope,verified,accessBoundary)
- const [selection,setSelection]=useState<TrendSelection|null>(null),[manualOpen,setManualOpen]=useState(false)
+ const pickerLease=useRef(false)
+ const {state,page,change,retry,suspend}=useResultHistory(scope,verified,accessBoundary,pickerLease)
+ const [selection,setSelection]=useState<TrendSelection|null>(null),[manualOpen,setManualOpen]=useState(false),[importOpen,setImportOpen]=useState(false)
  useLayoutEffect(()=>{heading.current?.focus()},[])
  const data=state.kind==='ready'?state.data:null
  const last=data?historyLastPage(data.total,data.limit):1
  return <section className="result-history">
-  <div className="result-history-heading"><h2 tabIndex={-1} ref={heading}>{copy.title}</h2><button type="button" className="button button-outline" disabled={manualOpen} onClick={close}>{copy.close}</button></div>
+  <div className="result-history-heading"><h2 tabIndex={-1} ref={heading}>{copy.title}</h2><button type="button" className="button button-outline" disabled={manualOpen||importOpen} onClick={close}>{copy.close}</button></div>
   <p className="result-history-warning">{copy.warning}</p>
   {state.kind==='loading'&&<p className="result-history-status" role="status">{copy.loading}</p>}
   {state.kind==='retired'&&<p className="result-history-status" role="status">{copy.retired}</p>}
   {state.kind==='error'&&<p className="result-history-status" role="alert">{copy.error} <button type="button" className="button button-outline" onClick={()=>{setSelection(null);retry()}}>{copy.retry}</button></p>}
   {verified&&manualOpen&&scope.role==='PSYCHOLOGIST'&&state.kind!=='retired'&&<ManualHistoryEditor scope={scope} language={language} close={()=>{setManualOpen(false);retry();heading.current?.focus()}} onSaved={keep=>{if(!keep)setManualOpen(false);retry();if(!keep)heading.current?.focus()}} accessBoundary={accessBoundary}/>}
-  {data&&!manualOpen&&<>
-   {scope.role==='PSYCHOLOGIST'&&<button type="button" className="button button-outline" onClick={()=>{setSelection(null);setManualOpen(true)}}>{manualResultsCopy[language].open}</button>}
+  {verified&&importOpen&&scope.role==='PSYCHOLOGIST'&&state.kind!=='retired'&&<ImportResults key={scope.actorId+':'+scope.cardId} scope={scope} pickerLease={pickerLease} context={cardContext??scope.cardId} language={language} close={()=>{pickerLease.current=false;setImportOpen(false);retry();heading.current?.focus()}} accessBoundary={accessBoundary}/>}
+  {data&&!manualOpen&&!importOpen&&<>
+   {scope.role==='PSYCHOLOGIST'&&<><button type="button" className="button button-outline" onClick={()=>{setSelection(null);setManualOpen(true)}}>{manualResultsCopy[language].open}</button><button type="button" className="button button-outline" onClick={()=>{setSelection(null);suspend();setImportOpen(true)}}>{importCopy[language].open}</button></>}
    <p className="result-history-status">{copy.total}: {data.total}</p>
    {!data.items.length?<p className="result-history-status">{copy.empty}</p>:<>
     <p className="result-history-scroll-hint">{copy.scroll}</p>

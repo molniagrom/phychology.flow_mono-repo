@@ -1033,3 +1033,46 @@ test('configured external method versions, manual result completion and correcti
     await db.query('ROLLBACK TO SAVEPOINT external_immutable')
   }
 })
+
+test('Excel scoped template, file preview and edited mixed rows are read-only with stable duplicate warnings',async()=>{
+  await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()))
+  await startServer()
+  const path='/api/v1/psychologist/client-cards/'+linked.cardId+'/results/import'
+  const card=(await db.query('SELECT protocol_version_id,stage_id FROM client_cards WHERE id=$1',[linked.cardId])).rows[0]
+  const methods=(await db.query(`SELECT v.id,v.fields FROM external_method_versions v JOIN external_methods m ON m.id=v.method_id
+    WHERE m.owner_psychologist_id=$1 ORDER BY v.version_number`,[owner.id])).rows
+  assert.ok(methods.length)
+  const current=methods[0],otherMethod=(await db.query(`SELECT v.id FROM external_method_versions v JOIN external_methods m ON m.id=v.method_id WHERE m.owner_psychologist_id=$1`,[other.id])).rows[0]
+  const builtIn=(await db.query('SELECT test_version_id,protocol_version_id,stage_id,actual_date::text date FROM client_historical_results WHERE card_id=$1 LIMIT 1',[linked.cardId])).rows[0]
+  const before=(await db.query(`SELECT (SELECT count(*) FROM client_test_assignments) assignments,(SELECT count(*) FROM client_test_attempts) attempts,
+    (SELECT count(*) FROM client_historical_results) history,(SELECT count(*) FROM client_external_historical_results) external_history,
+    (SELECT count(*) FROM client_external_results) external_results`)).rows
+  const template=await req(path+'/template',undefined,psych());assert.equal(template.status,200)
+  assert.match(template.headers.get('content-type')!,/spreadsheetml/)
+  assert.equal(template.headers.get('cache-control'),'no-store')
+  const bytes=Buffer.from(await template.arrayBuffer())
+  const upload=await fetch(url+path+'/preview-file',{method:'POST',headers:{Origin:origin,'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',...psych()},body:bytes})
+  ids.add(upload.headers.get('X-Request-Id')!);assert.equal(upload.status,200);assert.deepEqual(await upload.json(),{rows:[],readyCount:0,errorCount:0,warningCount:0})
+  await denied(await req(path+'/template',undefined,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(path+'/template',undefined,client()),401,'UNAUTHENTICATED')
+  const base={source:'EXTERNAL',versionId:current.id,protocolVersionId:card.protocol_version_id,stageId:card.stage_id,date:'2020-01-02',timeZone:'UTC',visibility:'OWNER_ONLY',scores:['0',null]}
+  const built={source:'BUILT_IN',versionId:builtIn.test_version_id,protocolVersionId:builtIn.protocol_version_id,stageId:builtIn.stage_id,date:builtIn.date,timeZone:'UTC',visibility:'CLIENT_VISIBLE',scores:['0',null,'-1.50']}
+  const input={rows:[{...base,rowNumber:2},{...base,rowNumber:3},{...base,rowNumber:4,versionId:otherMethod.id},{...base,rowNumber:5,scores:['10000000']},{...base,rowNumber:6,date:'2020-02-30'},{...built,rowNumber:7}]}
+  const preview=await req(path+'/preview',input,psych());assert.equal(preview.status,200)
+  const body=await preview.json();assert.equal(body.readyCount,3);assert.equal(body.errorCount,3)
+  assert.deepEqual(body.rows[0].normalized.values,[{fieldId:current.fields[0].id,value:'0.00'},{fieldId:current.fields[1].id,value:null}])
+  assert.ok(body.rows[0].warnings.some((w:{scope:string})=>w.scope==='WORKBOOK'));assert.ok(body.rows[0].warnings.some((w:{scope:string})=>w.scope==='HISTORY'))
+  assert.deepEqual(body.rows[2].errors,[{field:'versionId',code:'NOT_FOUND'}])
+  assert.ok(body.rows[3].errors.some((e:{code:string})=>e.code==='OUT_OF_RANGE'))
+  assert.equal(body.rows[4].normalized,null)
+  assert.equal(body.rows[5].normalized.source,'BUILT_IN')
+  assert.deepEqual(body.rows[0].input.scores,['0',null,null,null,null,null,null,null,null,null])
+  await denied(await req(path+'/preview',{rows:[{...base,rowNumber:2},{...base,rowNumber:2}]},psych()),422,'VALIDATION_ERROR')
+  await denied(await req(path+'/preview',input,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(path+'/preview',input,client()),401,'UNAUTHENTICATED')
+  const bad=await fetch(url+path+'/preview-file',{method:'POST',headers:{Origin:origin,'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',...psych()},body:Buffer.from('not a ZIP')})
+  ids.add(bad.headers.get('X-Request-Id')!);await denied(bad,422,'INVALID_WORKBOOK')
+  assert.deepEqual((await db.query(`SELECT (SELECT count(*) FROM client_test_assignments) assignments,(SELECT count(*) FROM client_test_attempts) attempts,
+    (SELECT count(*) FROM client_historical_results) history,(SELECT count(*) FROM client_external_historical_results) external_history,
+    (SELECT count(*) FROM client_external_results) external_results`)).rows,before)
+})

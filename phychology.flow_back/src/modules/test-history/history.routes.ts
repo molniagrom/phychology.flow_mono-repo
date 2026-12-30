@@ -1,6 +1,8 @@
 import cookieParser from 'cookie-parser'
 import express,{Router,type RequestHandler} from 'express'
 import {rateLimit} from 'express-rate-limit'
+import {importPreview} from './import.schemas.js'
+import {createWorkbook,parseWorkbook,xlsxMime,maxXlsxBytes,WorkbookError} from './import.workbook.js'
 import {externalHistoricalCreate} from './external-history.schemas.js'
 import {historicalCreate,historicalRelease} from './manual-history.schemas.js'
 import {ManualHistoryError} from './manual-history.service.js'
@@ -128,6 +130,36 @@ export function createPsychHistoryRouter(run:HistoryTransactionRunner=actual){
     if(req.originalUrl.includes('?'))throw invalid()
     parse(historicalRelease,req.body)
     res.json(await operation(run,service=>service.releaseExternalHistory(req.cookies?.pf_session,owner,cardId,id)))
+  })
+  const importScope:RequestHandler=async(req,res,next)=>{
+    const owner=actorOf(req,res),cardId=parse(assignmentId,req.params.cardId)
+    if(req.originalUrl.includes('?'))throw invalid()
+    await operation(run,service=>service.importAuthorize(req.cookies?.pf_session,owner,cardId))
+    next()
+  }
+  router.get<{cardId:string}>('/import/template',writeLimit,importScope,async(req,res)=>{
+    const owner=actorOf(req,res),cardId=parse(assignmentId,req.params.cardId)
+    const reference=await operation(run,service=>service.importTemplate(req.cookies?.pf_session,owner,cardId))
+    const file=await createWorkbook(reference)
+    res.setHeader('Content-Disposition','attachment; filename="historical-results.xlsx"')
+    res.setHeader('X-Content-Type-Options','nosniff')
+    res.type(xlsxMime).send(file)
+  })
+  const requireXlsx:RequestHandler=(req,_res,next)=>{
+    if(!req.is(xlsxMime)||!['identity',''].includes((req.get('Content-Encoding')??'').toLowerCase())){
+      next(new AuthError(415,'UNSUPPORTED_MEDIA_TYPE','Expected uncompressed XLSX'));return
+    }next()
+  }
+  router.post<{cardId:string}>('/import/preview-file',writeLimit,importScope,requireXlsx,express.raw({type:xlsxMime,limit:maxXlsxBytes,inflate:false}),async(req,res)=>{
+    const owner=actorOf(req,res),cardId=parse(assignmentId,req.params.cardId)
+    if(!Buffer.isBuffer(req.body))throw invalid()
+    let rows
+    try{rows=await parseWorkbook(req.body)}catch(error){if(error instanceof WorkbookError)throw new AuthError(422,'INVALID_WORKBOOK','Unsupported workbook structure');throw error}
+    res.json(await operation(run,service=>service.importPreview(req.cookies?.pf_session,owner,cardId,rows)))
+  })
+  router.post<{cardId:string}>('/import/preview',writeLimit,importScope,requireJson,express.json({limit:'128kb',inflate:false}),async(req,res)=>{
+    const owner=actorOf(req,res),cardId=parse(assignmentId,req.params.cardId),body=parse(importPreview,req.body)
+    res.json(await operation(run,service=>service.importPreview(req.cookies?.pf_session,owner,cardId,body.rows)))
   })
   return router
 }

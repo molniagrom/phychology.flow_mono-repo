@@ -10,13 +10,15 @@ import {manualHistoryService} from './manual-history.service.js'
 import type {HistoricalCreate} from './manual-history.schemas.js'
 import {externalHistoryService} from './external-history.service.js'
 import type {ExternalHistoricalCreate} from './external-history.schemas.js'
+import {importService} from './import.service.js'
+import type {ImportRow} from './import.schemas.js'
 import {historyQueries,type TrendSelection} from './history.repository.js'
 
 export class HistoryError extends Error{
   constructor(public readonly code:'NOT_FOUND'|'UNAUTHENTICATED'|'SESSION_CHANGED'){super(code)}
 }
 export function historyService(db:PoolClient){
-  const queries=historyQueries(db),identity=clientIdentityRepository(db),results=resultQueries(db),manual=manualHistoryService(db),external=externalHistoryService(db)
+  const queries=historyQueries(db),identity=clientIdentityRepository(db),results=resultQueries(db),manual=manualHistoryService(db),external=externalHistoryService(db),imports=importService(db)
   function externalScales(fieldsRaw:unknown,valuesRaw:unknown){
     const parsed=methodFields.safeParse(fieldsRaw)
     if(!parsed.success)throw new HistoryError('NOT_FOUND')
@@ -82,6 +84,9 @@ export function historyService(db:PoolClient){
     async manualFields(token:unknown,owner:string,cardId:string,versionId:string){await psychScope(token,owner,cardId);return manual.fields(owner,cardId,versionId)},
     async createManual(token:unknown,owner:string,cardId:string,input:HistoricalCreate){await psychScope(token,owner,cardId);return manual.create(owner,cardId,input)},
     async releaseManual(token:unknown,owner:string,cardId:string,id:string){await psychScope(token,owner,cardId);return manual.release(owner,cardId,id)},
+    async importAuthorize(token:unknown,owner:string,cardId:string){await psychScope(token,owner,cardId);return imports.authorize(owner,cardId)},
+    async importTemplate(token:unknown,owner:string,cardId:string){await psychScope(token,owner,cardId);return imports.template(owner,cardId)},
+    async importPreview(token:unknown,owner:string,cardId:string,rows:ImportRow[]){await psychScope(token,owner,cardId);return imports.preview(owner,cardId,rows)},
     async externalVersions(token:unknown,owner:string,cardId:string,page:AssignmentPage){await psychScope(token,owner,cardId);return external.versions(owner,cardId,page)},
     async createExternalHistory(token:unknown,owner:string,cardId:string,input:ExternalHistoricalCreate){await psychScope(token,owner,cardId);return external.create(owner,cardId,input)},
     async releaseExternalHistory(token:unknown,owner:string,cardId:string,id:string){await psychScope(token,owner,cardId);return external.release(owner,cardId,id)}

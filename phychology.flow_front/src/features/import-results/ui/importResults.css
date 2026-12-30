@@ -1,0 +1,242 @@
+/* One-card Excel preview; native disclosure keeps row controls usable on small screens. */
+.result-history .import-results {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.result-history .import-results [hidden] {
+  display: none !important;
+}
+
+.result-history .import-results > p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.result-history .import-results-heading,
+.result-history .import-results-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.result-history .import-results-heading {
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.result-history .import-results-heading h3 {
+  min-inline-size: 0;
+  margin: 0;
+  font-size: clamp(1.125rem, 2vw, 1.25rem);
+  line-height: 1.35;
+}
+
+.result-history .import-results :is(.import-results-summary, .import-results-fields, .import-results-values, .import-results-rows) {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.result-history .import-results-summary {
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.result-history .import-results-summary > p {
+  margin: 0;
+}
+
+.result-history .import-results-row {
+  min-inline-size: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+
+.result-history .import-results-row summary {
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.result-history .import-results-row[open] > summary {
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  border-block-end: 1px solid var(--line);
+  background: var(--wash);
+}
+
+.result-history .import-results-row > :not(summary) {
+  margin: 0;
+  padding: var(--space-3);
+}
+
+.result-history .import-results-issues {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.result-history .import-results-issues:empty {
+  display: none;
+}
+
+.result-history .import-results-field {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.result-history .import-results :is(select, input:not([type="checkbox"])) {
+  width: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: max(1rem, 1em);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.result-history .import-results input[type="file"] {
+  padding: var(--space-1);
+  overflow: hidden;
+}
+
+.result-history .import-results input[type="file"]::file-selector-button {
+  max-inline-size: 100%;
+  min-block-size: 36px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.result-history .import-results input[inputmode="decimal"] {
+  font-variant-numeric: tabular-nums;
+}
+
+.result-history .import-results-values fieldset {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+}
+
+.result-history .import-results-values legend {
+  max-inline-size: 100%;
+  padding-inline: var(--space-1);
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.result-history .import-results-values fieldset p {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.result-history .import-results :is(.import-results-filter, .import-results-values fieldset > label:not(.import-results-field)) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: 44px;
+  color: var(--ink);
+  line-height: 1.4;
+}
+
+.result-history .import-results input[type="checkbox"] {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent-ink);
+}
+
+.result-history .import-results :is(.import-results-warning, .import-results-error, .import-results-status) {
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-inline-start: 3px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.result-history .import-results .import-results-warning {
+  border-inline-start-color: var(--accent-ink);
+}
+
+.result-history .import-results .import-results-error {
+  border-inline-start-color: var(--error);
+  color: var(--error);
+}
+
+.result-history .import-results button {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.result-history .import-results :is(button, summary, input, select):focus-visible {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .result-history .import-results-row summary:hover {
+    background: var(--wash);
+  }
+}
+
+@media (min-width: 760px) {
+  .result-history .import-results-values {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .result-history :is(.import-results, .import-results-summary, .import-results-row > :not(summary), .import-results-values fieldset) {
+    padding: var(--space-2);
+  }
+}
