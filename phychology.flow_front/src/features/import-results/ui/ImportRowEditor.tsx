@@ -6,7 +6,7 @@ import type {HistoricalVersion} from '@/entities/manual-results'
 function VersionOptions({current,items,selected,copy}:{current:string;items?:HistoricalVersion[];selected?:HistoricalVersion|null;copy:ImportCopy}){
  const options=[...(items??[])]
  if(selected&&!options.some(x=>x.versionId===selected.versionId))options.unshift(selected)
- return <><option value="">{copy.choose}</option>{current&&!options.some(x=>x.versionId===current)&&<option value={current}>{copy.unknown}: {current}</option>}{options.map(v=><option key={v.versionId} value={v.versionId}>{v.title} · v{v.versionNumber}</option>)}</>
+ return <><option value="">{copy.choose}</option>{current&&!options.some(x=>x.versionId===current)&&<option value={current}>{copy.unknown}: {current}</option>}{options.map(v=><option key={v.versionId} value={v.versionId}>v{v.versionNumber} · {v.title}</option>)}</>
 }
 function Pagination({page,total,change,copy,disabled}:{page:number;total?:number;change:(page:number)=>void;copy:ImportCopy;disabled:boolean}){
  return <div className="import-results-actions"><button type="button" className="button button-outline" disabled={disabled||page<=1} onClick={()=>change(page-1)}>{copy.prev}</button><span>{copy.page} {page}</span><button type="button" className="button button-outline" disabled={disabled||total===undefined||page>=Math.ceil(total/20)} onClick={()=>change(page+1)}>{copy.next}</button></div>

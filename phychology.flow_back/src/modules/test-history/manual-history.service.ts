@@ -15,7 +15,7 @@ export class ManualHistoryError extends Error{
 function dto(row:HistoricalRow){
   const parsed=resultSnapshot.safeParse(row.snapshot)
   if(!parsed.success)throw new ManualHistoryError('NOT_FOUND')
-  return {source:'MANUAL_HISTORY' as const,recordId:row.id,date:row.date,enteredAt:row.enteredAt.toISOString(),
+  return {source:'MANUAL_HISTORY' as const,entrySource:'MANUAL' as const,recordId:row.id,date:row.date,enteredAt:row.enteredAt.toISOString(),
     protocol:row.protocol,stage:row.stage,test:row.test,result:{status:'SCORED' as const,scales:parsed.data.scales,visibility:row.visibility,released:row.released}}
 }
 export function manualHistoryService(db:PoolClient){

@@ -1,4 +1,5 @@
 import type {PoolClient} from 'pg'
+import {createHash,randomUUID} from 'node:crypto'
 import {assignmentId} from '../test-assignments/assignment.schemas.js'
 import {manualHistoryQueries} from './manual-history.repository.js'
 import {ManualHistoryError,manualHistoryService} from './manual-history.service.js'
@@ -7,11 +8,24 @@ import {externalQueries} from '../external-results/external.repository.js'
 import {methodFields} from '../external-results/external.schemas.js'
 import {civilDate,canonicalZone} from './manual-history.schemas.js'
 import {importQueries,type DuplicateKey} from './import.repository.js'
-import type {ImportRow} from './import.schemas.js'
+import type {ImportRow,ImportConfirm} from './import.schemas.js'
+import {importConfirmQueries,type ImportedRecord} from './import-confirm.repository.js'
 type ErrorCode='INVALID_VALUE'|'NOT_FOUND'|'OUT_OF_RANGE'|'EXTRA_SCORE'
 type Field={fieldId:string;label:string;min:string;max:string}
 type Warning={code:'POSSIBLE_DUPLICATE';scope:'WORKBOOK'|'HISTORY'}
 type Normalized=DuplicateKey&{timeZone:string;visibility:'OWNER_ONLY'|'CLIENT_VISIBLE';values:{fieldId:string;value:string|null}[]}
+export class ImportConfirmError extends Error{
+  constructor(public readonly code:'IMPORT_BATCH_CONFLICT'|'IMPORT_PREVIEW_CHANGED'|'IMPORT_DUPLICATE_ACK_REQUIRED'){super(code)}
+}
+function digest(purpose:string,owner:string,cardId:string,payload:unknown){
+  return createHash('sha256').update(JSON.stringify([purpose,owner,cardId,payload])).digest('hex')
+}
+function canonicalRows(rows:ImportRow[]){
+  return [...rows].sort((a,b)=>a.rowNumber-b.rowNumber).map(r=>({
+    rowNumber:r.rowNumber,source:r.source,versionId:r.versionId,protocolVersionId:r.protocolVersionId,stageId:r.stageId,date:r.date,
+    timeZone:r.timeZone,visibility:r.visibility,scores:Array.from({length:10},(_,i)=>r.scores[i]??null)
+  }))
+}
 type PreviewRow={rowNumber:number;input:Omit<ImportRow,'rowNumber'>;normalized:Normalized|null;errors:{field:string;code:ErrorCode}[];warnings:Warning[]}
 function decimal(raw:string):string|null{
   // Decimal cells support integers or <=2 fractional digits; never round or exponentiate.
@@ -22,7 +36,7 @@ function decimal(raw:string):string|null{
 }
 const cents=(value:string)=>BigInt(value.replace('.',''))
 export function importService(db:PoolClient){
-  const common=manualHistoryQueries(db),queries=importQueries(db),manual=manualHistoryService(db),external=externalHistoryService(db),methods=externalQueries(db)
+  const common=manualHistoryQueries(db),queries=importQueries(db),manual=manualHistoryService(db),external=externalHistoryService(db),methods=externalQueries(db),batches=importConfirmQueries(db)
   async function card(owner:string,cardId:string){
     if(!await common.ownedCard(owner,cardId,false))throw new ManualHistoryError('NOT_FOUND')
   }
@@ -34,7 +48,7 @@ export function importService(db:PoolClient){
     const method=await methods.method(owner,versionId),parsed=methodFields.safeParse(method?.fields)
     return parsed.success?parsed.data.map(field=>({fieldId:field.id,label:field.label,min:field.min,max:field.max})):null
   }
-  return {
+  const api={
     async authorize(owner:string,cardId:string){await card(owner,cardId)},
     async template(owner:string,cardId:string){
       await card(owner,cardId)
@@ -60,7 +74,7 @@ export function importService(db:PoolClient){
       await card(owner,cardId)
       const result:PreviewRow[]=[]
       const definitions=new Map<string,Field[]|null>(),days=new Map<string,string|undefined>()
-      for(const {rowNumber,...rawInput} of rows){
+      for(const {rowNumber,...rawInput} of canonicalRows(rows)){
         const input={...rawInput,scores:Array.from({length:10},(_,i)=>rawInput.scores[i]??null)}
         const errors:PreviewRow['errors']=[],warnings:Warning[]=[]
         const error=(field:string,code:ErrorCode)=>errors.push({field,code})
@@ -112,7 +126,39 @@ export function importService(db:PoolClient){
         if(!duplicate.has(k))duplicate.set(k,await queries.duplicate(owner,cardId,row.normalized))
         if(duplicate.get(k))row.warnings.push({code:'POSSIBLE_DUPLICATE',scope:'HISTORY'})
       }
-      return {rows:result,readyCount:result.filter(row=>row.normalized!==null).length,errorCount:result.filter(row=>row.normalized===null).length,warningCount:result.filter(row=>row.warnings.length>0).length}
+      const readyCount=result.filter(row=>row.normalized!==null).length,errorCount=result.length-readyCount
+      const previewHash=readyCount>0&&errorCount===0?digest('history-import-preview-v1',owner,cardId,result.map(row=>({rowNumber:row.rowNumber,normalized:row.normalized,warnings:row.warnings,errors:row.errors}))):null
+      return {rows:result,readyCount,errorCount,warningCount:result.filter(row=>row.warnings.length>0).length,previewHash}
+    },
+    async confirm(owner:string,cardId:string,input:ImportConfirm){
+      if(!await common.ownedCard(owner,cardId,true))throw new ManualHistoryError('NOT_FOUND')
+      const requestDigest=digest('history-import-request-v1',owner,cardId,{rows:canonicalRows(input.rows),expectedPreviewHash:input.expectedPreviewHash,acknowledgeDuplicates:input.acknowledgeDuplicates})
+      // Look up the frozen receipt first. Its own rows now produce history warnings;
+      // a valid replay must not be mistaken for a changed preview.
+      const existing=await batches.existing(owner,cardId,input.batchRequestId)
+      if(existing){
+        if(existing.requestDigest!==requestDigest)throw new ImportConfirmError('IMPORT_BATCH_CONFLICT')
+        if(existing.records.length!==existing.insertedCount)throw new Error('Import receipt incomplete')
+        return {created:false,receipt:{batchId:existing.batchId,insertedCount:existing.insertedCount,records:existing.records}}
+      }
+      const preview=await api.preview(owner,cardId,input.rows)
+      if(preview.errorCount||!preview.previewHash)throw new ManualHistoryError('VALIDATION_ERROR')
+      if(preview.previewHash!==input.expectedPreviewHash)throw new ImportConfirmError('IMPORT_PREVIEW_CHANGED')
+      if(preview.warningCount&&!input.acknowledgeDuplicates)throw new ImportConfirmError('IMPORT_DUPLICATE_ACK_REQUIRED')
+      const batchId=randomUUID(),records:ImportedRecord[]=[]
+      await batches.batch(batchId,owner,cardId,input.batchRequestId,requestDigest,preview.readyCount)
+      for(const row of preview.rows){
+        const n=row.normalized
+        if(!n)throw new Error('Validated import row unavailable')
+        const commonInput={clientRequestId:randomUUID(),protocolVersionId:n.protocolVersionId,stageId:n.stageId,date:n.date,timeZone:n.timeZone,visibility:n.visibility}
+        const result=n.source==='BUILT_IN'?await manual.create(owner,cardId,{...commonInput,testVersionId:n.versionId,scales:n.values.map(v=>({scaleId:v.fieldId,value:v.value}))}):
+          await external.create(owner,cardId,{...commonInput,methodVersionId:n.versionId,values:n.values})
+        if(!result.created)throw new Error('Import row identity collision')
+        const record={rowNumber:row.rowNumber,source:result.record.source,recordId:result.record.recordId}
+        await batches.item(batchId,record);records.push(record)
+      }
+      return {created:true,receipt:{batchId,insertedCount:records.length,records}}
     }
   }
+  return api
 }

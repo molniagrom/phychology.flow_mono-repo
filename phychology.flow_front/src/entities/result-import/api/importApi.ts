@@ -1,7 +1,7 @@
 import {z} from 'zod'
 import {ApiError,ProtocolError,request} from '../../../shared/api/http.ts'
 import {decode} from '../../../shared/api/validation.ts'
-import {importEditSchema,importPreviewSchema,validExcelFile,XLSX_MAX_BYTES,XLSX_MIME,type ImportScope,type ImportEditRow} from '../model/schemas.ts'
+import {importEditSchema,importPreviewSchema,importConfirmSchema,importReceiptSchema,type ImportConfirm,validExcelFile,XLSX_MAX_BYTES,XLSX_MIME,type ImportScope,type ImportEditRow} from '../model/schemas.ts'
 const id=z.uuid()
 const baseUrl=(import.meta.env?.VITE_API_BASE_URL||'/api/v1').replace(/\/$/,'')
 const path=(scope:ImportScope)=>'/psychologist/client-cards/'+id.parse(scope.cardId)+'/results/import'
@@ -33,4 +33,10 @@ export async function previewImportEdits(scope:ImportScope,rows:ImportEditRow[],
  // The server must preserve the original row identity and full editable row population.
  if(result.rows.length!==body.rows.length||result.rows.some((r,i)=>r.rowNumber!==body.rows[i].rowNumber||Object.entries(r.input).some(([key,value])=>JSON.stringify(value)!==JSON.stringify(body.rows[i][key as keyof ImportEditRow]))))throw new ProtocolError()
  return result
+}
+export async function confirmImport(scope:ImportScope,input:ImportConfirm,signal?:AbortSignal){
+ const body=importConfirmSchema.parse(input)
+ const receipt=decode(importReceiptSchema,await request(path(scope)+'/confirm',{...options(scope,signal),method:'POST',body:JSON.stringify(body)}))
+ if(receipt.insertedCount!==body.rows.length||receipt.records.some(r=>!body.rows.some(row=>row.rowNumber===r.rowNumber&&((row.source==='BUILT_IN'&&r.source==='MANUAL_HISTORY')||(row.source==='EXTERNAL'&&r.source==='EXTERNAL_HISTORY')))))throw new ProtocolError()
+ return receipt
 }

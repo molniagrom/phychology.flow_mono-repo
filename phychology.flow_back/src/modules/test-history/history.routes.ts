@@ -1,7 +1,8 @@
 import cookieParser from 'cookie-parser'
 import express,{Router,type RequestHandler} from 'express'
 import {rateLimit} from 'express-rate-limit'
-import {importPreview} from './import.schemas.js'
+import {importPreview,importConfirm} from './import.schemas.js'
+import {ImportConfirmError} from './import.service.js'
 import {createWorkbook,parseWorkbook,xlsxMime,maxXlsxBytes,WorkbookError} from './import.workbook.js'
 import {externalHistoricalCreate} from './external-history.schemas.js'
 import {historicalCreate,historicalRelease} from './manual-history.schemas.js'
@@ -44,6 +45,7 @@ function trendQuery(url:string){
 }
 async function operation<T>(run:HistoryTransactionRunner,work:(service:HistoryService)=>Promise<T>):Promise<T>{
   try{return await run(work)}catch(error){
+    if(error instanceof ImportConfirmError)throw new AuthError(409,error.code,'Import confirmation conflict')
     if(error instanceof ManualHistoryError){
       if(error.code==='VALIDATION_ERROR')throw invalid()
       if(error.code==='HISTORY_CONFLICT')throw new AuthError(409,'HISTORY_CONFLICT','Historical request already used')
@@ -160,6 +162,11 @@ export function createPsychHistoryRouter(run:HistoryTransactionRunner=actual){
   router.post<{cardId:string}>('/import/preview',writeLimit,importScope,requireJson,express.json({limit:'128kb',inflate:false}),async(req,res)=>{
     const owner=actorOf(req,res),cardId=parse(assignmentId,req.params.cardId),body=parse(importPreview,req.body)
     res.json(await operation(run,service=>service.importPreview(req.cookies?.pf_session,owner,cardId,body.rows)))
+  })
+  router.post<{cardId:string}>('/import/confirm',writeLimit,importScope,requireJson,express.json({limit:'128kb',inflate:false}),async(req,res)=>{
+    const owner=actorOf(req,res),cardId=parse(assignmentId,req.params.cardId),body=parse(importConfirm,req.body)
+    const result=await operation(run,service=>service.importConfirm(req.cookies?.pf_session,owner,cardId,body))
+    res.status(result.created?201:200).json(result.receipt)
   })
   return router
 }

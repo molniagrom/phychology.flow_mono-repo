@@ -5,11 +5,11 @@ const id=z.uuid(),title=z.string().min(1).max(200)
 export const historyTestSchema=z.strictObject({versionId:id,templateId:id,versionNumber:z.int().positive(),title})
 const shared={recordId:id,date:z.iso.date(),protocol:z.strictObject({versionId:id,title}),stage:z.strictObject({id,title}),test:historyTestSchema}
 const builtIn={...shared,source:z.literal('BUILT_IN'),attemptId:id,assignmentId:id,occurrenceId:id,slotNo:z.int().min(1).max(60),mode:z.enum(['single','calendar','afterCompletion']),submittedAt:z.iso.datetime()}
-const manual={...shared,source:z.literal('MANUAL_HISTORY'),enteredAt:z.iso.datetime()}
+const manual={...shared,source:z.literal('MANUAL_HISTORY'),entrySource:z.enum(['MANUAL','EXCEL_IMPORT']),enteredAt:z.iso.datetime()}
 const externalScaleBase={scaleId:id,label:title,aggregation:z.literal('MANUAL')}
 const externalScale=z.discriminatedUnion('status',[z.strictObject({...externalScaleBase,status:z.literal('COMPLETE'),value:externalDecimal}),z.strictObject({...externalScaleBase,status:z.literal('INCOMPLETE'),value:z.null()})])
 const externalResult=z.strictObject({status:z.literal('SCORED'),scales:z.array(externalScale).min(1).max(10).refine(s=>new Set(s.map(x=>x.scaleId)).size===s.length)})
-const externalHistorical={...shared,source:z.literal('EXTERNAL_HISTORY'),enteredAt:z.iso.datetime(),authorRole:z.literal('PSYCHOLOGIST')}
+const externalHistorical={...shared,source:z.literal('EXTERNAL_HISTORY'),entrySource:z.enum(['MANUAL','EXCEL_IMPORT']),enteredAt:z.iso.datetime(),authorRole:z.literal('PSYCHOLOGIST')}
 export const ownerExternalHistoricalRowSchema=z.strictObject({...externalHistorical,result:externalResult.extend({visibility:z.enum(['OWNER_ONLY','CLIENT_VISIBLE']),released:z.boolean()}).refine(r=>r.visibility==='OWNER_ONLY'||!r.released)})
 export const clientExternalHistoricalRowSchema=z.strictObject({...externalHistorical,result:externalResult})
 export const externalHistoryRowSchema=z.strictObject({...shared,source:z.literal('EXTERNAL_ASSIGNMENT'),assignmentId:id,occurrenceId:id,slotNo:z.literal(1),mode:z.literal('single'),enteredAt:z.iso.datetime(),authorRole:z.enum(['CLIENT','PSYCHOLOGIST']),revision:z.int().positive(),result:z.strictObject({status:z.literal('SCORED'),scales:z.array(externalScale).min(1).max(10).refine(s=>new Set(s.map(x=>x.scaleId)).size===s.length)})})

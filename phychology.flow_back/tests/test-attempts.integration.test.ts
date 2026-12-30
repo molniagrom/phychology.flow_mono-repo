@@ -25,7 +25,7 @@ import type {AssignmentTransactionRunner} from '../src/modules/test-assignments/
 import {addCalendarDays} from '../src/modules/therapy-domain/series-schedule.js'
 
 const origin=process.env.APP_ORIGIN??'',root='/api/v1/psychologist/client-cards',clientRoot='/api/v1/client/memberships'
-const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_external_historical_results','client_external_historical_result_releases']
+const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_external_historical_results','client_external_historical_result_releases','client_history_import_batches','client_history_import_items']
 let db:PoolClient,server:Server,url:string,owner:ProtocolActor,other:ProtocolActor,admin:TestTemplateActor,ownerToken:string,otherToken:string
 let ownVersion:{versionId:string;templateId:string;versionNumber:number;title:string},foreignVersion:typeof ownVersion,globalVersion:typeof ownVersion
 let linked:{cardId:string;membershipId:string;clientId:string;cookie:string},second:typeof linked,foreignLinked:typeof linked,unlinked:string
@@ -1052,7 +1052,7 @@ test('Excel scoped template, file preview and edited mixed rows are read-only wi
   assert.equal(template.headers.get('cache-control'),'no-store')
   const bytes=Buffer.from(await template.arrayBuffer())
   const upload=await fetch(url+path+'/preview-file',{method:'POST',headers:{Origin:origin,'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',...psych()},body:bytes})
-  ids.add(upload.headers.get('X-Request-Id')!);assert.equal(upload.status,200);assert.deepEqual(await upload.json(),{rows:[],readyCount:0,errorCount:0,warningCount:0})
+  ids.add(upload.headers.get('X-Request-Id')!);assert.equal(upload.status,200);assert.deepEqual(await upload.json(),{rows:[],readyCount:0,errorCount:0,warningCount:0,previewHash:null})
   await denied(await req(path+'/template',undefined,psych(other,otherToken)),404,'NOT_FOUND')
   await denied(await req(path+'/template',undefined,client()),401,'UNAUTHENTICATED')
   const base={source:'EXTERNAL',versionId:current.id,protocolVersionId:card.protocol_version_id,stageId:card.stage_id,date:'2020-01-02',timeZone:'UTC',visibility:'OWNER_ONLY',scores:['0',null]}
@@ -1075,4 +1075,71 @@ test('Excel scoped template, file preview and edited mixed rows are read-only wi
   assert.deepEqual((await db.query(`SELECT (SELECT count(*) FROM client_test_assignments) assignments,(SELECT count(*) FROM client_test_attempts) attempts,
     (SELECT count(*) FROM client_historical_results) history,(SELECT count(*) FROM client_external_historical_results) external_history,
     (SELECT count(*) FROM client_external_results) external_results`)).rows,before)
+})
+
+test('Excel confirm atomically creates mixed historical records, freezes replay, rejects stale and unacknowledged duplicates',async()=>{
+  await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));await startServer()
+  const path='/api/v1/psychologist/client-cards/'+linked.cardId+'/results/import'
+  const historyPath='/api/v1/psychologist/client-cards/'+linked.cardId+'/results'
+  const clientHistory=clientRoot+'/'+linked.membershipId+'/results'
+  const card=(await db.query('SELECT protocol_version_id,stage_id FROM client_cards WHERE id=$1',[linked.cardId])).rows[0]
+  const method=(await db.query(`SELECT v.id,v.fields FROM external_method_versions v JOIN external_methods m ON m.id=v.method_id
+    WHERE m.owner_psychologist_id=$1 ORDER BY v.version_number LIMIT 1`,[owner.id])).rows[0]
+  const builtin=(await db.query('SELECT test_version_id,protocol_version_id,stage_id FROM client_historical_results WHERE card_id=$1 LIMIT 1',[linked.cardId])).rows[0]
+  const externalRow={rowNumber:3,source:'EXTERNAL',versionId:method.id,protocolVersionId:card.protocol_version_id,stageId:card.stage_id,date:'2010-01-02',timeZone:'UTC',visibility:'OWNER_ONLY',scores:['0',null]}
+  const builtinRow={rowNumber:2,source:'BUILT_IN',versionId:builtin.test_version_id,protocolVersionId:builtin.protocol_version_id,stageId:builtin.stage_id,date:'2010-01-01',timeZone:'UTC',visibility:'CLIENT_VISIBLE',scores:['0',null,'-1.50']}
+  const rows=[externalRow,builtinRow]
+  const preview=async(rows:unknown[])=>{const r=await req(path+'/preview',{rows},psych());assert.equal(r.status,200);return r.json()}
+  const before=async()=> (await db.query(`SELECT (SELECT count(*)::int FROM client_test_assignments) assignments,(SELECT count(*)::int FROM client_test_attempts) attempts,
+    (SELECT count(*)::int FROM client_test_occurrences) occurrences,(SELECT count(*)::int FROM client_historical_results) builtin,
+    (SELECT count(*)::int FROM client_external_historical_results) external,(SELECT count(*)::int FROM client_history_import_batches) batches,
+    (SELECT count(*)::int FROM client_history_import_items) items`)).rows[0]
+  const prior=await before()
+  const initial=await preview(rows);assert.equal(initial.readyCount,2);assert.equal(initial.warningCount,0);assert.match(initial.previewHash,/^[0-9a-f]{64}$/)
+  assert.equal((await preview([...rows].reverse())).previewHash,initial.previewHash)
+  assert.equal((await preview([{...builtinRow,date:'2020-99-01'}])).previewHash,null)
+  const input={batchRequestId:randomUUID(),expectedPreviewHash:initial.previewHash,acknowledgeDuplicates:false,rows}
+  await denied(await req(path+'/confirm',input,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(path+'/confirm',input,client()),401,'UNAUTHENTICATED')
+  await denied(await req(path+'/confirm',{...input,rows:[{...builtinRow,date:'2020-99-01'}]},psych()),422,'VALIDATION_ERROR')
+  await denied(await req(path+'/confirm',{...input,expectedPreviewHash:'0'.repeat(64)},psych()),409,'IMPORT_PREVIEW_CHANGED')
+  assert.deepEqual(await before(),prior)
+  const confirmed=await req(path+'/confirm',input,psych());assert.equal(confirmed.status,201);const receipt=await confirmed.json()
+  assert.equal(receipt.insertedCount,2);assert.deepEqual(receipt.records.map((r:{rowNumber:number;source:string})=>[r.rowNumber,r.source]),[[2,'MANUAL_HISTORY'],[3,'EXTERNAL_HISTORY']])
+  await db.query('SET CONSTRAINTS history_import_batch_count,history_import_item_count IMMEDIATE')
+  await db.query('SET CONSTRAINTS history_import_batch_count,history_import_item_count DEFERRED')
+  const after=await before();assert.deepEqual(after,{...prior,builtin:prior.builtin+1,external:prior.external+1,batches:prior.batches+1,items:prior.items+2})
+  const retry=await req(path+'/confirm',{...input,rows:[...rows].reverse()},psych());assert.equal(retry.status,200);assert.deepEqual(await retry.json(),receipt)
+  await denied(await req(path+'/confirm',{...input,acknowledgeDuplicates:true},psych()),409,'IMPORT_BATCH_CONFLICT')
+  await denied(await req(path+'/confirm',{...input,batchRequestId:randomUUID()},psych()),409,'IMPORT_PREVIEW_CHANGED')
+  const duplicate=await preview(rows);assert.equal(duplicate.warningCount,2)
+  const duplicateInput={...input,batchRequestId:randomUUID(),expectedPreviewHash:duplicate.previewHash}
+  await denied(await req(path+'/confirm',duplicateInput,psych()),409,'IMPORT_DUPLICATE_ACK_REQUIRED')
+  const history=await (await req(historyPath+'?limit=50',undefined,psych())).json(),ownerRows=history.items.filter((r:{recordId:string})=>receipt.records.some((item:{recordId:string})=>item.recordId===r.recordId))
+  assert.equal(ownerRows.length,2);assert.ok(ownerRows.every((r:{entrySource:string})=>r.entrySource==='EXCEL_IMPORT'))
+  const visible=await (await req(clientHistory+'?limit=50',undefined,client())).json()
+  assert.equal(visible.items.find((r:{recordId:string})=>r.recordId===receipt.records[0].recordId).entrySource,'EXCEL_IMPORT')
+  assert.ok(!visible.items.some((r:{recordId:string})=>r.recordId===receipt.records[1].recordId))
+  const graph=await (await req(clientHistory+'/trend?methodKind=EXTERNAL&versionId='+method.id+'&scaleId='+method.fields[0].id,undefined,client())).json()
+  assert.ok(!graph.items.some((r:{recordId:string})=>r.recordId===receipt.records[1].recordId))
+  assert.deepEqual(await before(),after)
+  // Force a failure on the second row AFTER the first insert to prove the request savepoint
+  // rolls back both the first historical row and receipt. Test-only function/trigger rolls back.
+  const badRows=[{...builtinRow,date:'2011-01-01'},{...externalRow,date:'2011-01-02'}]
+  const badPreview=await preview(badRows)
+  await db.query(`CREATE FUNCTION reject_synthetic_import_row() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+    IF NEW.actual_date=DATE '2011-01-02' THEN RAISE EXCEPTION 'Synthetic rollback check' USING ERRCODE='23514'; END IF;RETURN NEW;END;$$;
+    CREATE TRIGGER reject_synthetic_import_row BEFORE INSERT ON client_external_historical_results FOR EACH ROW EXECUTE FUNCTION reject_synthetic_import_row()`)
+  const rejected=await req(path+'/confirm',{...input,batchRequestId:randomUUID(),rows:badRows,expectedPreviewHash:badPreview.previewHash},psych())
+  assert.equal(rejected.status,500);assert.deepEqual(await before(),after)
+  await db.query('DROP TRIGGER reject_synthetic_import_row ON client_external_historical_results;DROP FUNCTION reject_synthetic_import_row()')
+  const acknowledged=await req(path+'/confirm',{...duplicateInput,acknowledgeDuplicates:true},psych())
+  assert.equal(acknowledged.status,201);assert.equal((await acknowledged.json()).insertedCount,2)
+  assert.deepEqual(await before(),{...after,builtin:after.builtin+1,external:after.external+1,batches:after.batches+1,items:after.items+2})
+  for(const table of ['client_history_import_batches','client_history_import_items']){
+    await db.query('SAVEPOINT import_immutable')
+    const col=table==='client_history_import_batches'?'id':'batch_id'
+    await assert.rejects(db.query('UPDATE '+table+' SET '+col+'='+col+' WHERE '+col+'=$1',[receipt.batchId]),{code:'23514'})
+    await db.query('ROLLBACK TO SAVEPOINT import_immutable')
+  }
 })

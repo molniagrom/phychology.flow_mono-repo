@@ -15,7 +15,7 @@ export async function getHistoricalFields(scope:OwnerScope,versionId:string,sign
 export async function createHistoricalResult(scope:OwnerScope,input:HistoricalInput,signal?:AbortSignal){
  const body=manualInputSchema.parse(input)
  const result=decode(manualReceiptSchema,await request(path(scope),{...options(scope,signal),method:'POST',body:JSON.stringify(body)})).record
- if(result.test.versionId!==body.testVersionId||result.protocol.versionId!==body.protocolVersionId||result.stage.id!==body.stageId||result.date!==body.date||result.result.visibility!==body.visibility||result.result.scales.length!==body.scales.length||result.result.scales.some(scale=>!body.scales.some(s=>s.scaleId===scale.scaleId&&s.value===scale.value)))throw new ProtocolError()
+ if(result.entrySource!=='MANUAL'||result.test.versionId!==body.testVersionId||result.protocol.versionId!==body.protocolVersionId||result.stage.id!==body.stageId||result.date!==body.date||result.result.visibility!==body.visibility||result.result.scales.length!==body.scales.length||result.result.scales.some(scale=>!body.scales.some(s=>s.scaleId===scale.scaleId&&s.value===scale.value)))throw new ProtocolError()
  return result
 }
 export async function releaseHistoricalResult(scope:OwnerScope,recordId:string,signal?:AbortSignal,source:'MANUAL_HISTORY'|'EXTERNAL_HISTORY'='MANUAL_HISTORY'){
@@ -37,6 +37,6 @@ export async function getExternalHistoricalVersions(scope:OwnerScope,page:number
 export async function createExternalHistoricalResult(scope:OwnerScope,input:ExternalHistoricalInput,signal?:AbortSignal){
  const body=externalHistoricalInputSchema.parse(input)
  const result=decode(externalHistoricalReceiptSchema,await request(externalPath(scope),{...options(scope,signal),method:'POST',body:JSON.stringify(body)})).record
- if(result.test.versionId!==body.methodVersionId||result.protocol.versionId!==body.protocolVersionId||result.stage.id!==body.stageId||result.date!==body.date||result.result.visibility!==body.visibility||result.result.scales.length!==body.values.length||result.result.scales.some(scale=>!body.values.some(v=>v.fieldId===scale.scaleId&&v.value===scale.value)))throw new ProtocolError()
+ if(result.entrySource!=='MANUAL'||result.test.versionId!==body.methodVersionId||result.protocol.versionId!==body.protocolVersionId||result.stage.id!==body.stageId||result.date!==body.date||result.result.visibility!==body.visibility||result.result.scales.length!==body.values.length||result.result.scales.some(scale=>!body.values.some(v=>v.fieldId===scale.scaleId&&v.value===scale.value)))throw new ProtocolError()
  return result
 }

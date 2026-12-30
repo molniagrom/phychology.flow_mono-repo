@@ -12,7 +12,7 @@ const base={clientRequestId:id(),methodVersionId:method.versionId,protocolVersio
 const entries={[method.fields[0].id]:{raw:'0',missing:false},[method.fields[1].id]:{raw:'',missing:true}}
 const payload=externalHistoricalPayload(base,method,entries)!
 const result={status:'SCORED',scales:method.fields.map((f,i)=>({scaleId:f.id,label:f.label,aggregation:'MANUAL',status:i===0?'COMPLETE':'INCOMPLETE',value:i===0?'0.00':null}))}
-const row={source:'EXTERNAL_HISTORY',recordId:id(),date:base.date,enteredAt:'2026-12-30T01:00:00Z',authorRole:'PSYCHOLOGIST',protocol:{versionId:base.protocolVersionId,title:'Prior protocol'},stage:{id:base.stageId,title:'Prior stage'},test:{templateId:methodId,versionId:method.versionId,title:method.title,versionNumber:1},result}
+const row={source:'EXTERNAL_HISTORY',entrySource:'MANUAL',recordId:id(),date:base.date,enteredAt:'2026-12-30T01:00:00Z',authorRole:'PSYCHOLOGIST',protocol:{versionId:base.protocolVersionId,title:'Prior protocol'},stage:{id:base.stageId,title:'Prior stage'},test:{templateId:methodId,versionId:method.versionId,title:method.title,versionNumber:1},result}
 const owner={...row,result:{...result,visibility:'OWNER_ONLY',released:false}}
 const page=(items:unknown[])=>({items,page:1,limit:20,total:items.length})
 const oldFetch=globalThis.fetch
@@ -28,6 +28,8 @@ test('historical external archive retains exact versions and zero/null without v
 test('history role-specific external projection rejects owner metadata and fake assignment fields',()=>{
  assert.equal(ownerHistorySchema.safeParse(page([owner])).success,true)
  assert.equal(clientHistorySchema.safeParse(page([row])).success,true)
+ assert.equal(clientHistorySchema.safeParse(page([{...row,entrySource:'EXCEL_IMPORT'}])).success,true)
+ assert.equal(clientHistorySchema.safeParse(page([{...row,entrySource:undefined}])).success,false)
  assert.equal(clientHistorySchema.safeParse(page([owner])).success,false)
  assert.equal(ownerHistorySchema.safeParse(page([row])).success,false)
  assert.equal(clientHistorySchema.safeParse(page([{...row,assignmentId:id()}])).success,false)

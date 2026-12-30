@@ -22,7 +22,7 @@ export function externalHistoryService(db:PoolClient){
   function dto(row:NonNullable<Awaited<ReturnType<typeof queries.byId>>>,fields:MethodField[]){
     const values=canonicalValues(fields,row.values)
     if(!values)throw new ManualHistoryError('NOT_FOUND')
-    return {source:'EXTERNAL_HISTORY' as const,recordId:row.id,date:row.date,enteredAt:row.enteredAt.toISOString(),authorRole:'PSYCHOLOGIST' as const,
+    return {source:'EXTERNAL_HISTORY' as const,entrySource:'MANUAL' as const,recordId:row.id,date:row.date,enteredAt:row.enteredAt.toISOString(),authorRole:'PSYCHOLOGIST' as const,
       protocol:row.protocol,stage:row.stage,test:row.test,result:{status:'SCORED' as const,
         scales:values.map((item,index)=>({scaleId:item.fieldId,label:fields[index].label,aggregation:'MANUAL' as const,status:item.value===null?'INCOMPLETE' as const:'COMPLETE' as const,value:item.value})),
         visibility:row.visibility,released:row.released}}

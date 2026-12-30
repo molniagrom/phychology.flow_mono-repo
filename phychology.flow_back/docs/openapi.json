@@ -11162,7 +11162,7 @@
         ],
         "operationId": "listPsychResultHistory",
         "summary": "Read T0 history for exact linked owned card",
-        "description": "Submitted built-in and immutable manual-history records: source discriminator, exact pinned version/protocol/stage, actual civil date then event timestamp DESC and recordId DESC. Historical uses enteredAt, not fake submittedAt. Strict visibility before page and count. No raw answers or keys. Final source discriminator tie-break handles cross-source UUID collision. Configured EXTERNAL_ASSIGNMENT results included as one row with original actor role/current revision, no fake attempt. EXTERNAL_HISTORY adds exact owned historical manual records with no assignment; hidden filtered before page/count.",
+        "description": "Submitted built-in and immutable manual-history records: source discriminator, exact pinned version/protocol/stage, actual civil date then event timestamp DESC and recordId DESC. Historical uses enteredAt, not fake submittedAt. Strict visibility before page and count. No raw answers or keys. Final source discriminator tie-break handles cross-source UUID collision. Configured EXTERNAL_ASSIGNMENT results included as one row with original actor role/current revision, no fake attempt. EXTERNAL_HISTORY adds exact owned historical manual records with no assignment; hidden filtered before page/count. Historical rows have entrySource MANUAL or EXCEL_IMPORT; source identity and visibility remain unchanged.",
         "security": [
           {
             "PfSession": []
@@ -11355,7 +11355,7 @@
         ],
         "operationId": "listClientResultHistory",
         "summary": "Read T0 history for exact linked own membership",
-        "description": "Submitted built-in and immutable manual-history records: source discriminator, exact pinned version/protocol/stage, actual civil date then event timestamp DESC and recordId DESC. Historical uses enteredAt, not fake submittedAt. Strict visibility before page and count. No raw answers or keys. Final source discriminator tie-break handles cross-source UUID collision. Configured EXTERNAL_ASSIGNMENT results included as one row with original actor role/current revision, no fake attempt. EXTERNAL_HISTORY adds exact owned historical manual records with no assignment; hidden filtered before page/count.",
+        "description": "Submitted built-in and immutable manual-history records: source discriminator, exact pinned version/protocol/stage, actual civil date then event timestamp DESC and recordId DESC. Historical uses enteredAt, not fake submittedAt. Strict visibility before page and count. No raw answers or keys. Final source discriminator tie-break handles cross-source UUID collision. Configured EXTERNAL_ASSIGNMENT results included as one row with original actor role/current revision, no fake attempt. EXTERNAL_HISTORY adds exact owned historical manual records with no assignment; hidden filtered before page/count. Historical rows have entrySource MANUAL or EXCEL_IMPORT; source identity and visibility remain unchanged.",
         "security": [
           {
             "clientCookie": []
@@ -15824,6 +15824,193 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ImportPreviewInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/results/import/confirm": {
+      "post": {
+        "tags": [
+          "Test Result History"
+        ],
+        "operationId": "confirmHistoricalImportBatch",
+        "summary": "Atomically confirm one reviewed historical import batch",
+        "description": "Exact current owner/card, same card lock and transaction. Nonempty 1..50 rows; revalidate current exact methods/stages/dates/values/duplicate warnings; preview hash must match and warnings explicitly acknowledged. No overwrite, fake attempt or progress; all-or-nothing. Immutable batch/item receipt; exact canonical raw request replay by owner/card/key returns 200 before revalidation even after warnings change; changed same key conflict409. Warning snapshot advisory. JSON <=128KiB, identity encoding, no query, no raw file persistence.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact previously committed batch receipt",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "All rows and receipt created atomically",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SESSION_CHANGED, IMPORT_BATCH_CONFLICT, IMPORT_PREVIEW_CHANGED or IMPORT_DUPLICATE_ACK_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "description": "VALIDATION_ERROR; no batch or rows persisted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportConfirmRequest"
               }
             }
           }
@@ -21322,7 +21509,8 @@
           "protocol",
           "stage",
           "test",
-          "result"
+          "result",
+          "entrySource"
         ],
         "properties": {
           "source": {
@@ -21433,6 +21621,12 @@
                 "type": "boolean"
               }
             }
+          },
+          "entrySource": {
+            "enum": [
+              "MANUAL",
+              "EXCEL_IMPORT"
+            ]
           }
         }
       },
@@ -21572,7 +21766,8 @@
           "protocol",
           "stage",
           "test",
-          "result"
+          "result",
+          "entrySource"
         ],
         "properties": {
           "source": {
@@ -21672,6 +21867,12 @@
                 "maxItems": 10
               }
             }
+          },
+          "entrySource": {
+            "enum": [
+              "MANUAL",
+              "EXCEL_IMPORT"
+            ]
           }
         }
       },
@@ -22607,7 +22808,8 @@
           "stage",
           "test",
           "result",
-          "authorRole"
+          "authorRole",
+          "entrySource"
         ],
         "properties": {
           "source": {
@@ -22721,6 +22923,12 @@
           },
           "authorRole": {
             "const": "PSYCHOLOGIST"
+          },
+          "entrySource": {
+            "enum": [
+              "MANUAL",
+              "EXCEL_IMPORT"
+            ]
           }
         }
       },
@@ -22736,7 +22944,8 @@
           "stage",
           "test",
           "result",
-          "authorRole"
+          "authorRole",
+          "entrySource"
         ],
         "properties": {
           "source": {
@@ -22839,6 +23048,12 @@
           },
           "authorRole": {
             "const": "PSYCHOLOGIST"
+          },
+          "entrySource": {
+            "enum": [
+              "MANUAL",
+              "EXCEL_IMPORT"
+            ]
           }
         }
       },
@@ -23210,7 +23425,8 @@
           "rows",
           "readyCount",
           "errorCount",
-          "warningCount"
+          "warningCount",
+          "previewHash"
         ],
         "properties": {
           "rows": {
@@ -23234,6 +23450,101 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 50
+          },
+          "previewHash": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null if invalid or empty; otherwise purpose-bound digest of current canonical validated rows/warnings, exact actor/card. Optimistic precondition only, not authorization."
+          }
+        }
+      },
+      "ImportConfirmRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "batchRequestId",
+          "expectedPreviewHash",
+          "acknowledgeDuplicates",
+          "rows"
+        ],
+        "properties": {
+          "batchRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedPreviewHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "acknowledgeDuplicates": {
+            "type": "boolean"
+          },
+          "rows": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/ImportEditableRow"
+            },
+            "description": "Unique original worksheet rowNumber, 2..51.",
+            "minItems": 1
+          }
+        }
+      },
+      "ImportReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "batchId",
+          "insertedCount",
+          "records"
+        ],
+        "properties": {
+          "batchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "insertedCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "records": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "rowNumber",
+                "source",
+                "recordId"
+              ],
+              "properties": {
+                "rowNumber": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 51
+                },
+                "source": {
+                  "enum": [
+                    "MANUAL_HISTORY",
+                    "EXTERNAL_HISTORY"
+                  ]
+                },
+                "recordId": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
           }
         }
       }

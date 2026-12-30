@@ -8,7 +8,7 @@ const id=()=>randomUUID(),actorId=id(),cardId=id(),scope={actorId,cardId}
 const testVersionId=id(),scaleId=id(),scale2=id(),protocolVersionId=id(),stageId=id()
 const fields:HistoryFields={test:{versionId:testVersionId,templateId:id(),versionNumber:2,title:'Synthetic'},scales:[{scaleId,aggregation:'SUM',min:'-1.00',max:'2.00'},{scaleId:scale2,aggregation:'PERCENT',min:'0.00',max:'100.00'}]}
 const input:HistoricalInput={clientRequestId:id(),testVersionId,protocolVersionId,stageId,date:'2020-01-02',timeZone:'UTC',visibility:'OWNER_ONLY',scales:[{scaleId,value:'0.00'},{scaleId:scale2,value:null}]}
-const record={source:'MANUAL_HISTORY',recordId:id(),date:input.date,enteredAt:'2026-12-30T01:00:00Z',protocol:{versionId:protocolVersionId,title:'P'},stage:{id:stageId,title:'S'},test:fields.test,result:{status:'SCORED',visibility:'OWNER_ONLY',released:false,scales:[{scaleId,aggregation:'SUM',status:'COMPLETE',value:'0.00'},{scaleId:scale2,aggregation:'PERCENT',status:'INCOMPLETE',value:null}]}}
+const record={source:'MANUAL_HISTORY',entrySource:'MANUAL',recordId:id(),date:input.date,enteredAt:'2026-12-30T01:00:00Z',protocol:{versionId:protocolVersionId,title:'P'},stage:{id:stageId,title:'S'},test:fields.test,result:{status:'SCORED',visibility:'OWNER_ONLY',released:false,scales:[{scaleId,aggregation:'SUM',status:'COMPLETE',value:'0.00'},{scaleId:scale2,aggregation:'PERCENT',status:'INCOMPLETE',value:null}]}}
 const original=globalThis.fetch
 afterEach(()=>{globalThis.fetch=original})
 test('manual entries require explicit omission, zero and negative survive, range checked without rounding',()=>{
@@ -32,6 +32,8 @@ test('owner manual APIs use exact card actor, frozen request, independent releas
 test('manual history and trend never fake attempt identity, client excludes owner visibility',()=>{
  const page={items:[record],page:1,limit:20,total:1}
  assert.equal(ownerHistorySchema.safeParse(page).success,true)
+ assert.equal(ownerHistorySchema.safeParse({...page,items:[{...record,entrySource:'EXCEL_IMPORT'}]}).success,true)
+ assert.equal(ownerHistorySchema.safeParse({...page,items:[{...record,entrySource:undefined}]}).success,false)
  assert.equal(clientHistorySchema.safeParse(page).success,false)
  const {visibility,released,...result}=record.result;void visibility;void released
  assert.equal(clientHistorySchema.safeParse({...page,items:[{...record,result}]}).success,true)

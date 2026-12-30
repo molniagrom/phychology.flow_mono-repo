@@ -11,7 +11,7 @@ import type {HistoricalCreate} from './manual-history.schemas.js'
 import {externalHistoryService} from './external-history.service.js'
 import type {ExternalHistoricalCreate} from './external-history.schemas.js'
 import {importService} from './import.service.js'
-import type {ImportRow} from './import.schemas.js'
+import type {ImportRow,ImportConfirm} from './import.schemas.js'
 import {historyQueries,type TrendSelection} from './history.repository.js'
 
 export class HistoryError extends Error{
@@ -29,11 +29,11 @@ export function historyService(db:PoolClient){
   async function list(scope:Parameters<typeof queries.page>[0],page:AssignmentPage){
     const data=await queries.page(scope,page)
     if(!data.allowed)throw new HistoryError('NOT_FOUND')
-    const items=data.items.map(({kind,visibility,released,snapshot,eventAt,externalFields,authorRole,revision,...row})=>{
+    const items=data.items.map(({kind,visibility,released,snapshot,eventAt,externalFields,authorRole,revision,entrySource,...row})=>{
       const common={source:row.source,recordId:row.recordId,date:row.date,protocol:row.protocol,stage:row.stage,test:row.test}
       if(row.source==='EXTERNAL_ASSIGNMENT')return {...common,source:'EXTERNAL_ASSIGNMENT' as const,assignmentId:row.assignmentId!,occurrenceId:row.occurrenceId!,slotNo:1,mode:'single' as const,enteredAt:new Date(row.enteredAt!).toISOString(),authorRole:authorRole!,revision:revision!,result:{status:'SCORED' as const,scales:externalScales(externalFields,snapshot)}}
-      if(row.source==='EXTERNAL_HISTORY')return {...common,source:'EXTERNAL_HISTORY' as const,enteredAt:new Date(row.enteredAt!).toISOString(),authorRole:'PSYCHOLOGIST' as const,result:{status:'SCORED' as const,scales:externalScales(externalFields,snapshot),...('owner' in scope?{visibility,released}:{})}}
-      const base=row.source==='MANUAL_HISTORY'?{...common,source:'MANUAL_HISTORY' as const,enteredAt:new Date(row.enteredAt!).toISOString()}:
+      if(row.source==='EXTERNAL_HISTORY')return {...common,source:'EXTERNAL_HISTORY' as const,entrySource:entrySource!,enteredAt:new Date(row.enteredAt!).toISOString(),authorRole:'PSYCHOLOGIST' as const,result:{status:'SCORED' as const,scales:externalScales(externalFields,snapshot),...('owner' in scope?{visibility,released}:{})}}
+      const base=row.source==='MANUAL_HISTORY'?{...common,source:'MANUAL_HISTORY' as const,entrySource:entrySource!,enteredAt:new Date(row.enteredAt!).toISOString()}:
         {...common,source:'BUILT_IN' as const,attemptId:row.attemptId!,assignmentId:row.assignmentId!,occurrenceId:row.occurrenceId!,slotNo:row.slotNo!,mode:row.mode!,submittedAt:new Date(row.submittedAt!).toISOString()}
       if(kind==='UNSCORED')return {...base,result:{status:'UNSCORED' as const}}
       const decoded=resultSnapshot.safeParse(snapshot)
@@ -87,6 +87,7 @@ export function historyService(db:PoolClient){
     async importAuthorize(token:unknown,owner:string,cardId:string){await psychScope(token,owner,cardId);return imports.authorize(owner,cardId)},
     async importTemplate(token:unknown,owner:string,cardId:string){await psychScope(token,owner,cardId);return imports.template(owner,cardId)},
     async importPreview(token:unknown,owner:string,cardId:string,rows:ImportRow[]){await psychScope(token,owner,cardId);return imports.preview(owner,cardId,rows)},
+    async importConfirm(token:unknown,owner:string,cardId:string,input:ImportConfirm){await psychScope(token,owner,cardId);return imports.confirm(owner,cardId,input)},
     async externalVersions(token:unknown,owner:string,cardId:string,page:AssignmentPage){await psychScope(token,owner,cardId);return external.versions(owner,cardId,page)},
     async createExternalHistory(token:unknown,owner:string,cardId:string,input:ExternalHistoricalCreate){await psychScope(token,owner,cardId);return external.create(owner,cardId,input)},
     async releaseExternalHistory(token:unknown,owner:string,cardId:string,id:string){await psychScope(token,owner,cardId);return external.release(owner,cardId,id)}

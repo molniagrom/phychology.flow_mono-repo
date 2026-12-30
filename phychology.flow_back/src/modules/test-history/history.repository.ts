@@ -5,7 +5,7 @@ type HistoryRow={
   source:'BUILT_IN'|'MANUAL_HISTORY'|'EXTERNAL_ASSIGNMENT'|'EXTERNAL_HISTORY';recordId:string;attemptId:string|null;assignmentId:string|null;occurrenceId:string|null;slotNo:number|null;mode:'single'|'calendar'|'afterCompletion'|null;
   date:string;submittedAt:string|null;enteredAt:string|null;eventAt:string;protocol:{versionId:string;title:string};stage:{id:string;title:string};
   test:{versionId:string;templateId:string;versionNumber:number;title:string};
-  kind:'UNSCORED'|'SCORED';visibility:'FULL'|'SCORES_ONLY'|'AFTER_REVIEW'|'OWNER_ONLY'|'CLIENT_VISIBLE';released:boolean;snapshot:unknown;externalFields:unknown;authorRole:'CLIENT'|'PSYCHOLOGIST'|null;revision:number|null
+  kind:'UNSCORED'|'SCORED';visibility:'FULL'|'SCORES_ONLY'|'AFTER_REVIEW'|'OWNER_ONLY'|'CLIENT_VISIBLE';released:boolean;snapshot:unknown;externalFields:unknown;authorRole:'CLIENT'|'PSYCHOLOGIST'|null;revision:number|null;entrySource:'MANUAL'|'EXCEL_IMPORT'|null
 }
 /** One visibility predicate for all history and graph reads. */
 function visibleCte(scope:Scope){
@@ -25,7 +25,7 @@ function visibleCte(scope:Scope){
             jsonb_build_object('versionId',p.id,'title',p.title) AS protocol,
             jsonb_build_object('id',s.id,'title',s.title) AS stage,
             jsonb_build_object('versionId',v.id,'templateId',v.template_id,'versionNumber',v.version_number,'title',v.title) AS test,
-            v.kind,a.result_visibility AS visibility,l.attempt_id IS NOT NULL AS released,r.snapshot,NULL::jsonb AS "externalFields",NULL::text AS "authorRole",NULL::integer AS revision
+            v.kind,a.result_visibility AS visibility,l.attempt_id IS NOT NULL AS released,r.snapshot,NULL::jsonb AS "externalFields",NULL::text AS "authorRole",NULL::integer AS revision,NULL::text AS "entrySource"
           FROM scope x JOIN client_test_assignments a ON a.card_id=x.card_id AND a.owner_psychologist_id=x.owner_psychologist_id
           JOIN client_test_attempts t ON t.assignment_id=a.id AND t.membership_id=x.membership_id AND t.status='SUBMITTED'
             AND t.test_version_id=a.test_version_id AND t.protocol_version_id=a.protocol_version_id AND t.stage_id=a.stage_id
@@ -45,19 +45,20 @@ function visibleCte(scope:Scope){
             to_char(h.actual_date,'YYYY-MM-DD'),NULL::timestamptz,h.entered_at,h.entered_at,
             jsonb_build_object('versionId',p.id,'title',p.title),jsonb_build_object('id',s.id,'title',s.title),
             jsonb_build_object('versionId',v.id,'templateId',v.template_id,'versionNumber',v.version_number,'title',v.title),
-            v.kind,h.visibility,l.record_id IS NOT NULL,h.snapshot,NULL::jsonb,NULL::text,NULL::integer
+            v.kind,h.visibility,l.record_id IS NOT NULL,h.snapshot,NULL::jsonb,NULL::text,NULL::integer,CASE WHEN b.id IS NOT NULL THEN 'EXCEL_IMPORT' ELSE 'MANUAL' END
           FROM scope x JOIN client_historical_results h ON h.card_id=x.card_id AND h.owner_psychologist_id=x.owner_psychologist_id
           JOIN test_template_versions v ON v.id=h.test_version_id AND v.kind='SCORED'
           JOIN protocol_versions p ON p.id=h.protocol_version_id AND p.published_at IS NOT NULL
           JOIN protocol_stages s ON s.version_id=p.id AND s.id=h.stage_id
           LEFT JOIN client_historical_result_releases l ON l.record_id=h.id AND l.owner_psychologist_id=h.owner_psychologist_id
+          LEFT JOIN client_history_import_items j ON j.historical_record_id=h.id LEFT JOIN client_history_import_batches b ON b.id=j.batch_id AND b.card_id=h.card_id AND b.owner_psychologist_id=h.owner_psychologist_id
           WHERE h.visibility IN('OWNER_ONLY','CLIENT_VISIBLE') ${isClient?"AND (h.visibility='CLIENT_VISIBLE' OR l.record_id IS NOT NULL)":''}
           UNION ALL
           SELECT 'EXTERNAL_ASSIGNMENT'::text,r.id,NULL::uuid,a.id,o.id,r.slot_no,a.schedule_mode,
             to_char(r.actual_date,'YYYY-MM-DD'),NULL::timestamptz,r.entered_at,r.entered_at,
             jsonb_build_object('versionId',p.id,'title',p.title),jsonb_build_object('id',s.id,'title',s.title),
             jsonb_build_object('versionId',v.id,'templateId',v.method_id,'versionNumber',v.version_number,'title',v.title),
-            'SCORED'::text,'CLIENT_VISIBLE'::text,false,COALESCE(k.values_snapshot,r.values_snapshot),v.fields,r.author_role,COALESCE(k.revision,1)
+            'SCORED'::text,'CLIENT_VISIBLE'::text,false,COALESCE(k.values_snapshot,r.values_snapshot),v.fields,r.author_role,COALESCE(k.revision,1),NULL::text
           FROM scope x JOIN client_test_assignments a ON a.card_id=x.card_id AND a.owner_psychologist_id=x.owner_psychologist_id
           JOIN client_external_results r ON r.assignment_id=a.id AND r.membership_id=x.membership_id AND r.method_version_id=a.external_method_version_id
           JOIN client_test_occurrences o ON o.id=r.occurrence_id AND o.assignment_id=a.id AND o.slot_no=r.slot_no
@@ -71,12 +72,13 @@ function visibleCte(scope:Scope){
             to_char(h.actual_date,'YYYY-MM-DD'),NULL::timestamptz,h.entered_at,h.entered_at,
             jsonb_build_object('versionId',p.id,'title',p.title),jsonb_build_object('id',s.id,'title',s.title),
             jsonb_build_object('versionId',v.id,'templateId',v.method_id,'versionNumber',v.version_number,'title',v.title),
-            'SCORED'::text,h.visibility,l.record_id IS NOT NULL,h.values_snapshot,v.fields,'PSYCHOLOGIST'::text,NULL::integer
+            'SCORED'::text,h.visibility,l.record_id IS NOT NULL,h.values_snapshot,v.fields,'PSYCHOLOGIST'::text,NULL::integer,CASE WHEN b.id IS NOT NULL THEN 'EXCEL_IMPORT' ELSE 'MANUAL' END
           FROM scope x JOIN client_external_historical_results h ON h.card_id=x.card_id AND h.owner_psychologist_id=x.owner_psychologist_id
           JOIN external_method_versions v ON v.id=h.method_version_id JOIN external_methods e ON e.id=v.method_id AND e.owner_psychologist_id=x.owner_psychologist_id
           JOIN protocol_versions p ON p.id=h.protocol_version_id AND p.published_at IS NOT NULL
           JOIN protocol_stages s ON s.version_id=p.id AND s.id=h.stage_id
           LEFT JOIN client_external_historical_result_releases l ON l.record_id=h.id AND l.owner_psychologist_id=h.owner_psychologist_id
+          LEFT JOIN client_history_import_items j ON j.external_historical_record_id=h.id LEFT JOIN client_history_import_batches b ON b.id=j.batch_id AND b.card_id=h.card_id AND b.owner_psychologist_id=h.owner_psychologist_id
           WHERE h.visibility IN('OWNER_ONLY','CLIENT_VISIBLE') ${isClient?"AND (h.visibility='CLIENT_VISIBLE' OR l.record_id IS NOT NULL)":''}
         )`
   return {sql,params}

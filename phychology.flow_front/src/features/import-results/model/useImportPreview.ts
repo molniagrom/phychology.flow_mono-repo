@@ -3,10 +3,11 @@ import {flushSync} from 'react-dom'
 import {ApiError} from '@/shared/api/http'
 import {getSession} from '@/entities/session'
 import {getClientCard} from '@/entities/client-card'
-import {getImportTemplate,previewImportFile,previewImportEdits,validExcelFile,type ImportPreview,type ImportScope,type ImportEditRow,type ImportRawInput} from '@/entities/result-import'
-import {editableRows,patchImportRow} from './importDraft'
+import {readResultHistory} from '@/entities/result-history'
+import {getImportTemplate,previewImportFile,previewImportEdits,confirmImport,validExcelFile,type ImportConfirm,type ImportReceipt,type ImportPreview,type ImportScope,type ImportEditRow,type ImportRawInput} from '@/entities/result-import'
+import {editableRows,patchImportRow,readyToConfirm,freezeImportConfirmation,classifyImportCommitFailure,type ImportCommitStage} from './importDraft'
 type Action='downloading'|'uploading'|'validating'
-type State='idle'|Action|'picking'|'retired'
+type State='idle'|Action|'picking'|'retired'|'review'|'confirming'|'uncertain'|'checking'|'receipt'
 const auth=(error:unknown)=>error instanceof ApiError&&(error.status===401||error.status===403||error.code==='SESSION_CHANGED')
 export async function verifyImportActor(actorId:string,signal:AbortSignal){const session=await getSession(signal);signal.throwIfAborted();if(session?.id!==actorId)throw new ApiError(401,'SESSION_CHANGED')}
 async function verifyPickerScope(scope:ImportScope,signal:AbortSignal){
@@ -17,7 +18,8 @@ async function verifyPickerScope(scope:ImportScope,signal:AbortSignal){
 }
 export function useImportPreview(scope:ImportScope,accessBoundary:()=>void,pickerLeaseRef:RefObject<boolean>){
  const [state,setState]=useState<State>('idle'),[preview,setPreview]=useState<ImportPreview|null>(null),[rows,setRows]=useState<ImportEditRow[]>([]),[selected,setSelected]=useState(false)
- const [dirty,setDirty]=useState(false),[error,setError]=useState<'file'|'request'|null>(null)
+ const [dirty,setDirty]=useState(false),[error,setError]=useState<'file'|'request'|'stale'|'conflict'|null>(null)
+ const [pending,setPending]=useState<ImportConfirm|null>(null),[receipt,setReceipt]=useState<ImportReceipt|null>(null),[acknowledged,setAcknowledged]=useState(false),[checked,setChecked]=useState(false)
  const file=useRef<File|null>(null),active=useRef<AbortController|null>(null),retired=useRef(false),boundary=useRef(accessBoundary)
  const pickerCheck=useRef<AbortController|null>(null),leaseTimer=useRef<number|undefined>(undefined),candidate=useRef<File|null>(null),pickerError=useRef(false)
  useLayoutEffect(()=>{boundary.current=accessBoundary},[accessBoundary])
@@ -25,7 +27,7 @@ export function useImportPreview(scope:ImportScope,accessBoundary:()=>void,picke
   pickerLeaseRef.current=false
   window.clearTimeout(leaseTimer.current);leaseTimer.current=undefined
  }
- function clearPreview(){file.current=null;candidate.current=null;setPreview(null);setRows([]);setDirty(false);setSelected(false);setError(null)}
+ function clearPreview(){file.current=null;candidate.current=null;setPreview(null);setRows([]);setDirty(false);setSelected(false);setError(null);setPending(null);setReceipt(null);setAcknowledged(false);setChecked(false)}
  function retire(notify:boolean){
   retired.current=true;active.current?.abort();pickerCheck.current?.abort();clearLease()
   flushSync(()=>{clearPreview();setState('retired')})
@@ -66,7 +68,7 @@ export function useImportPreview(scope:ImportScope,accessBoundary:()=>void,picke
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[scope.actorId,scope.cardId])
  function beginPicker(){
-  if(retired.current||active.current||pickerCheck.current||document.hidden)return false
+  if(retired.current||active.current||pickerCheck.current||document.hidden||state!=='idle')return false
   clearLease();pickerLeaseRef.current=true;pickerError.current=false
   // Explicitly starting another picker replaces prior local preview. No private rows
   // or selected file remain visible/held while the system dialog is open.
@@ -74,7 +76,7 @@ export function useImportPreview(scope:ImportScope,accessBoundary:()=>void,picke
   leaseTimer.current=window.setTimeout(()=>retire(true),5*60*1000);return true
  }
  function choose(candidateFile:File|null){
-  if(retired.current||active.current||document.hidden)return
+  if(retired.current||active.current||document.hidden||state!=='idle'&&state!=='picking')return
   if(pickerLeaseRef.current||pickerCheck.current){
    candidate.current=candidateFile&&validExcelFile(candidateFile)?candidateFile:null
    pickerError.current=!!candidateFile&&!candidate.current
@@ -85,11 +87,11 @@ export function useImportPreview(scope:ImportScope,accessBoundary:()=>void,picke
   void checkPicker()
  }
  function edit(rowNumber:number,patch:Partial<ImportRawInput>){
-  if(retired.current||active.current||pickerCheck.current||document.hidden)return false
-  setRows(old=>patchImportRow(old,rowNumber,patch));setDirty(true);setError(null)
+  if(retired.current||active.current||pickerCheck.current||document.hidden||state!=='idle')return false
+  setAcknowledged(false);setRows(old=>patchImportRow(old,rowNumber,patch));setDirty(true);setError(null)
  }
  async function run(kind:Action){
-  if(retired.current||active.current||pickerCheck.current||document.hidden||state==='picking'||kind==='uploading'&&!file.current||kind==='validating'&&!rows.length)return
+  if(retired.current||active.current||pickerCheck.current||document.hidden||state!=='idle'||kind==='uploading'&&!file.current||kind==='validating'&&!rows.length)return
   clearLease()
   const controller=new AbortController();active.current=controller;setState(kind);setError(null)
   const signal=controller.signal
@@ -104,7 +106,7 @@ export function useImportPreview(scope:ImportScope,accessBoundary:()=>void,picke
     const result=kind==='uploading'?await previewImportFile(scope,file.current!,signal):await previewImportEdits(scope,rows,signal)
     await verifyImportActor(scope.actorId,signal)
     if(signal.aborted||retired.current||document.hidden)return
-    setPreview(result);setRows(editableRows(result));setDirty(false);file.current=null;setSelected(false)
+    setPreview(result);setRows(editableRows(result));setDirty(false);setAcknowledged(false);setChecked(false);file.current=null;setSelected(false)
    }
   }catch(error){
    if(signal.aborted||retired.current)return
@@ -114,5 +116,50 @@ export function useImportPreview(scope:ImportScope,accessBoundary:()=>void,picke
    if(active.current===controller){active.current=null;if(!retired.current&&!signal.aborted)setState('idle')}
   }
  }
- return {state,preview,rows,selected,dirty,error,beginPicker,choose,edit,download:()=>run('downloading'),upload:()=>run('uploading'),validate:()=>run('validating')}
+ const canReview=state==='idle'&&readyToConfirm(preview,rows,dirty)
+ function review(){if(!canReview||active.current||pickerCheck.current||retired.current||document.hidden)return;clearLease();setAcknowledged(false);setError(null);setState('review')}
+ function cancelReview(){if(state==='review'&&!active.current){setAcknowledged(false);setState('idle')}}
+ async function commit(){
+  if(retired.current||document.hidden||active.current||pickerCheck.current||state!=='review'&&state!=='uncertain'||state==='uncertain'&&!checked)return
+  const replay=state==='uncertain'
+  const frozen=replay?pending:freezeImportConfirmation(preview,rows,dirty,acknowledged,crypto.randomUUID())
+  if(!frozen)return
+  clearLease()
+  const controller=new AbortController();active.current=controller;setPending(frozen);setChecked(false);setError(null);setState('confirming')
+  const signal=controller.signal
+  let stage:ImportCommitStage='preflight'
+  try{
+   await verifyPickerScope(scope,signal)
+   stage='confirm'
+   const result=await confirmImport(scope,frozen,signal)
+   stage='postflight'
+   await verifyPickerScope(scope,signal)
+   if(signal.aborted||retired.current||document.hidden)return
+   clearPreview();setReceipt(result);setState('receipt')
+  }catch(error){
+   if(signal.aborted||retired.current)return
+   const failure=classifyImportCommitFailure(stage,replay,error)
+   if(failure==='auth'){retire(true);return}
+   // The actual confirm route checks for an existing receipt before stale/ack errors.
+   // A different endpoint failing after successful commit cannot invalidate the key.
+   if(failure==='stale'){setPending(null);setAcknowledged(false);setChecked(false);setDirty(true);setError('stale');setState('idle');return}
+   if(failure==='conflict')setError('conflict')
+   setState('uncertain')
+  }finally{if(active.current===controller)active.current=null}
+ }
+ async function checkHistory(){
+  if(state!=='uncertain'||!pending||retired.current||document.hidden||active.current)return
+  const controller=new AbortController();active.current=controller;setChecked(false);setState('checking')
+  try{
+   await verifyPickerScope(scope,controller.signal)
+   await readResultHistory({role:'PSYCHOLOGIST',actorId:scope.actorId,cardId:scope.cardId},1,controller.signal)
+   await verifyPickerScope(scope,controller.signal)
+   if(!controller.signal.aborted&&!retired.current&&!document.hidden){setChecked(true);setState('uncertain')}
+  }catch(error){
+   if(controller.signal.aborted||retired.current)return
+   if(auth(error)){retire(true);return}
+   setError('request');setState('uncertain')
+  }finally{if(active.current===controller)active.current=null}
+ }
+ return {state,preview,rows,selected,dirty,error,beginPicker,choose,edit,download:()=>run('downloading'),upload:()=>run('uploading'),validate:()=>run('validating'),canReview,review,cancelReview,acknowledged,setAcknowledged,commit,pending,checked,checkHistory,receipt}
 }
