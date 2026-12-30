@@ -16,9 +16,9 @@ export function PsychAssignments({actorId,cardId,cardNumber,language,verified,cl
  const copy=assignmentsCopy[language],heading=useRef<HTMLHeadingElement>(null)
  const {
   visible,ready,data,catalog,page,setPage,sourcePage,editor,busy,notice,outcome,uncertain,hasAttempt,checked,fieldsDisabled,
-  kind,versionId,visibility,title,url,sourceNote,firstDate,zone,early,total,mode,interval,missedPolicy,availableZones,
+  kind,selectedVersion,visibility,title,url,sourceNote,firstDate,zone,early,total,mode,interval,missedPolicy,availableZones,
   openEditor,cancelEditor:cancel,submit:save,check,submittedSelection,openSubmitted,closeSubmitted,changeKind,changeVisibility,fillSavedLink,changeSourcePage,
-  setVersionId,setTitle,setUrl,setSourceNote,setFirstDate,setZone,setEarly,changeTotal,changeMode,changeMissedPolicy,setInterval,
+  changeVersion,setTitle,setUrl,setSourceNote,setFirstDate,setZone,setEarly,changeTotal,changeMode,changeMissedPolicy,setInterval,
   listLoading,listFailed,reloadList,sourceLoading,sourceFailed,reloadSources,
  }=usePsychAssignments({actorId,cardId,verified,accessBoundary})
  useLayoutEffect(()=>{heading.current?.focus()},[])
@@ -35,8 +35,21 @@ export function PsychAssignments({actorId,cardId,cardNumber,language,verified,cl
     {editor&&<div className="assignments-panel"><form className="assignments-form" onSubmit={e=>void submit(e)} noValidate aria-busy={busy}>
      <label className="assignments-field">{copy.source}<select autoFocus required value={kind} disabled={fieldsDisabled} onChange={e=>changeKind(e.target.value)}><option value="">{copy.chooseSource}</option><option value="BUILT_IN">{copy.builtIn}</option><option value="EXTERNAL">{copy.external}</option></select></label>
      {kind==='BUILT_IN'&&<>
-      <label className="assignments-field">{copy.chooseVersion}<select value={catalog?.kind==='BUILT_IN'&&catalog.items.some(x=>x.kind==='UNSCORED'&&x.versionId===versionId)?versionId:''} required disabled={fieldsDisabled||catalog?.kind!=='BUILT_IN'} onChange={e=>setVersionId(e.target.value)}><option value="">{copy.chooseVersion}</option>{catalog?.kind==='BUILT_IN'&&catalog.items.filter(x=>x.kind==='UNSCORED').map(x=><option key={x.versionId} value={x.versionId}>{x.title} · {copy.version} {x.versionNumber}</option>)}</select></label>
-      <label className="assignments-field">{copy.visibility}<select value={visibility} required disabled={fieldsDisabled} onChange={e=>changeVisibility(e.target.value)}><option value="">{copy.chooseSource}</option><option value="FULL">{copy.full}</option><option value="AFTER_REVIEW">{copy.afterReview}</option></select><span className="assignments-muted">{copy.visibilityHint}</span></label>
+      <label className="assignments-field">{copy.chooseVersion}
+       <select value={selectedVersion?.versionId??''} required disabled={fieldsDisabled||catalog?.kind!=='BUILT_IN'} onChange={e=>changeVersion(e.target.value)}>
+        <option value="">{copy.chooseVersion}</option>
+        {catalog?.kind==='BUILT_IN'&&catalog.items.map(x=><option key={x.versionId} value={x.versionId}>{x.title} · {copy.version} {x.versionNumber} · {x.kind==='SCORED'?copy.scored:copy.unscored}</option>)}
+       </select>
+      </label>
+      <label className="assignments-field">{copy.visibility}
+       <select value={selectedVersion?visibility:''} required disabled={fieldsDisabled||!selectedVersion} onChange={e=>changeVisibility(e.target.value)}>
+        <option value="">{copy.chooseVisibility}</option>
+        {selectedVersion?.kind==='SCORED'&&<option value="SCORES_ONLY">{copy.scoresOnly}</option>}
+        {selectedVersion?.kind==='UNSCORED'&&<option value="FULL">{copy.full}</option>}
+        {selectedVersion&&<option value="AFTER_REVIEW">{copy.afterReview}</option>}
+       </select>
+       {selectedVersion&&<span className="assignments-muted">{selectedVersion.kind==='SCORED'?copy.scoredHint:copy.visibilityHint}</span>}
+      </label>
      </>}
      {kind==='EXTERNAL'&&<>
       <label className="assignments-field">{copy.savedLinks}<select value="" disabled={fieldsDisabled||catalog?.kind!=='EXTERNAL'} onChange={e=>fillSavedLink(e.target.value)}><option value="">{copy.chooseLink}</option>{catalog?.kind==='EXTERNAL'&&catalog.items.map(x=><option key={x.id} value={x.id}>{x.title}</option>)}</select></label>
@@ -67,7 +80,7 @@ export function PsychAssignments({actorId,cardId,cardNumber,language,verified,cl
     <div className="assignments-panel">{!data.items.length?<p>{copy.empty}</p>:<ul className="assignments-list">{data.items.map(item=><li className="assignments-item" key={item.id}>
      <div className="assignments-heading"><h3>{item.source.title}</h3>{!(submittedSelection===item.id&&item.schedule.mode!=='single')&&<Availability schedule={item.schedule} copy={copy}/>}</div><p className="assignments-muted">{item.source.kind==='BUILT_IN'?copy.builtIn+' · '+copy.version+' '+item.source.versionNumber:copy.external}</p>
      {!(submittedSelection===item.id&&item.schedule.mode!=='single')&&<ScheduleMeta schedule={item.schedule} copy={copy}/>}
-     {item.source.kind==='BUILT_IN'?<><p>{copy.visibility}: {item.source.resultVisibility==='FULL'?copy.full:copy.afterReview}</p>{submittedSelection===item.id?(item.schedule.mode!=='single'?<PsychSeries key={actorId+':'+cardId+':'+item.id} actorId={actorId} cardId={cardId} assignmentId={item.id} schedule={item.schedule} language={language} close={()=>{closeSubmitted();void reloadList();heading.current?.focus()}} accessBoundary={accessBoundary}/>:<PsychSubmittedAttempt key={actorId+':'+cardId+':'+item.id} actorId={actorId} cardId={cardId} assignmentId={item.id} language={language} close={()=>{closeSubmitted();heading.current?.focus()}} accessBoundary={accessBoundary}/>):<button className='button button-outline' type='button' disabled={busy||editor||!!submittedSelection} onClick={()=>openSubmitted(item.id)}>{item.schedule.mode==='single'?attemptCopy[language].psychOpen:copy.seriesOpen}</button>}</>:<p className="assignments-muted">{item.source.url}{item.source.sourceNote&&' · '+item.source.sourceNote}</p>}
+     {item.source.kind==='BUILT_IN'?<><p>{copy.visibility}: {item.source.resultVisibility==='FULL'?copy.full:item.source.resultVisibility==='SCORES_ONLY'?copy.scoresOnly:copy.afterReview}</p>{submittedSelection===item.id?(item.schedule.mode!=='single'?<PsychSeries key={actorId+':'+cardId+':'+item.id} actorId={actorId} cardId={cardId} assignmentId={item.id} visibility={item.source.resultVisibility} schedule={item.schedule} language={language} close={()=>{closeSubmitted();void reloadList();heading.current?.focus()}} accessBoundary={accessBoundary}/>:<PsychSubmittedAttempt key={actorId+':'+cardId+':'+item.id} actorId={actorId} cardId={cardId} assignmentId={item.id} visibility={item.source.resultVisibility} language={language} close={()=>{closeSubmitted();heading.current?.focus()}} accessBoundary={accessBoundary}/>):<button className='button button-outline' type='button' disabled={busy||editor||!!submittedSelection} onClick={()=>openSubmitted(item.id)}>{item.schedule.mode==='single'?attemptCopy[language].psychOpen:copy.seriesOpen}</button>}</>:<p className="assignments-muted">{item.source.url}{item.source.sourceNote&&' · '+item.source.sourceNote}</p>}
     </li>)}</ul>}
      <Pagination page={page} total={data.total} limit={ASSIGNMENT_LIMIT} copy={copy} disabled={busy||editor||!!submittedSelection} change={setPage}/>
      <button className="button button-outline" type="button" disabled={busy||!!submittedSelection} onClick={()=>void reloadList()}>{copy.refresh}</button>

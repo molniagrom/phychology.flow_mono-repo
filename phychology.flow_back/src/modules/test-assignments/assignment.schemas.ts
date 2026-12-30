@@ -25,7 +25,7 @@ const schedule=z.discriminatedUnion('mode',[
 }catch{return false}})
 const text=(max:number)=>z.string().max(max).refine(value=>!/[\u0000-\u001f\u007f-\u009f]/.test(value))
 const source=z.discriminatedUnion('kind',[
-  z.strictObject({kind:z.literal('BUILT_IN'),versionId:assignmentId,resultVisibility:z.enum(['FULL','AFTER_REVIEW'])}),
+  z.strictObject({kind:z.literal('BUILT_IN'),versionId:assignmentId,resultVisibility:z.enum(['FULL','AFTER_REVIEW','SCORES_ONLY'])}),
   z.strictObject({kind:z.literal('EXTERNAL'),title:text(200).trim().min(1),
     url:z.string().max(2048).refine(value=>externalHttpsUrl(value)!==null).transform(value=>externalHttpsUrl(value)!),
     sourceNote:text(500).default(''),

@@ -2,7 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {useQuery,useQueryClient} from '@tanstack/react-query'
 import {ApiError} from '@/shared/api/http'
 import {SESSION_KEY,PSYCHOLOGIST_LOGOUT_KEY,type SessionUser} from '@/entities/session'
-import {assignmentInputSchema,assignmentsKey,assignmentsOptions,createAssignment,type AssignmentInput} from '@/entities/assignment'
+import {assignmentInputSchema,assignmentsKey,assignmentsOptions,createAssignment,availableVisibility,type ResultVisibility,type AssignmentInput} from '@/entities/assignment'
 import {getPublishedTemplates,getExternalLinks} from '@/entities/test-template'
 
 const isBoundary=(e:unknown)=>e instanceof ApiError&&(e.status===401||e.status===403||e.code==='SESSION_CHANGED')
@@ -22,7 +22,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  const [submittedSelection,setSubmittedSelection]=useState<string|null>(null)
  const [previousVerified,setPreviousVerified]=useState(verified)
  const [notice,setNotice]=useState(false),[outcome,setOutcome]=useState<Outcome|null>(null),[attempt,setAttempt]=useState<AssignmentInput|null>(null),[checked,setChecked]=useState(false)
- const [kind,setKind]=useState<''|'BUILT_IN'|'EXTERNAL'>(''),[sourcePage,setSourcePage]=useState(1),[versionId,setVersionId]=useState(''),[visibility,setVisibility]=useState<''|'FULL'|'AFTER_REVIEW'>('')
+ const [kind,setKind]=useState<''|'BUILT_IN'|'EXTERNAL'>(''),[sourcePage,setSourcePage]=useState(1),[versionId,setVersionId]=useState(''),[visibility,setVisibility]=useState<''|ResultVisibility>('')
  const [title,setTitle]=useState(''),[url,setUrl]=useState(''),[sourceNote,setSourceNote]=useState('')
  const [firstDate,setFirstDate]=useState(''),[zone,setZone]=useState(''),[early,setEarly]=useState('0')
  const [total,setTotal]=useState('1'),[mode,setMode]=useState<''|'calendar'|'afterCompletion'>(''),[interval,setInterval]=useState(''),[missedPolicy,setMissedPolicy]=useState<''|'continue'|'pause'>('')
@@ -38,6 +38,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  const boundary=isBoundary(query.error)||isBoundary(sources.error)
  const ready=verified&&documentReady&&!boundary&&query.isSuccess&&!query.isFetching
  const catalog=verified&&documentReady&&!boundary&&sources.isSuccess&&!sources.isFetching?sources.data:undefined
+ const selectedVersion=catalog?.kind==='BUILT_IN'?catalog.items.find(item=>item.versionId===versionId):undefined
  const data=ready?query.data:undefined
  if(submittedSelection&&data&&!data.items.some(item=>item.id===submittedSelection&&item.source.kind==='BUILT_IN'))setSubmittedSelection(null)
  useLayoutEffect(()=>{live.current=ready;return()=>{live.current=false}},[ready])
@@ -80,7 +81,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  const fieldsDisabled=busy||uncertain||!ready
  async function submit(){
   if(lock.current||!canAct()||uncertain&&(!checked||!attempt))return
-  if(!uncertain&&kind==='BUILT_IN'&&(!catalog||catalog.kind!=='BUILT_IN'||!catalog.items.some(x=>x.kind==='UNSCORED'&&x.versionId===versionId))){setOutcome('invalid');return}
+  if(!uncertain&&kind==='BUILT_IN'&&!availableVisibility(selectedVersion?.kind,visibility)){setOutcome('invalid');return}
   const scheduleBase={firstDate,timeZone:zone,earlyOpeningDays:early===''?-1:Number(early),total:kind==='EXTERNAL'?1:(total===''?0:Number(total))}
   const schedule=scheduleBase.total===1?{...scheduleBase,mode:'single'}:mode==='calendar'?{...scheduleBase,mode,intervalDays:interval===''?0:Number(interval),missedPolicy}:{...scheduleBase,mode,intervalDays:interval===''?0:Number(interval)}
   const candidate=uncertain&&attempt?attempt:{clientRequestId:requestId,schedule,source:kind==='BUILT_IN'?{kind,versionId,resultVisibility:visibility}:kind==='EXTERNAL'?{kind,title,url,sourceNote}:null}
@@ -118,17 +119,18 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  function changeTotal(value:string){setTotal(value);if(Number(value)<=1){setMode('');setInterval('');setMissedPolicy('')}}
  function changeMode(value:string){setMode(value==='calendar'||value==='afterCompletion'?value:'');if(value!=='calendar')setMissedPolicy('')}
  function changeMissedPolicy(value:string){setMissedPolicy(value==='continue'||value==='pause'?value:'')}
- function changeVisibility(value:string){setVisibility(value==='FULL'?'FULL':value==='AFTER_REVIEW'?'AFTER_REVIEW':'')}
+ function changeVersion(value:string){setVersionId(value);setVisibility('')}
+ function changeVisibility(value:string){setVisibility(availableVisibility(selectedVersion?.kind,value)?value:'')}
  function fillSavedLink(id:string){if(catalog?.kind==='EXTERNAL'){const item=catalog.items.find(x=>x.id===id);if(item){setTitle(item.title);setUrl(item.url);setSourceNote(item.sourceNote)}}}
  function openSubmitted(id:string){if(canAct()&&data?.items.some(item=>item.id===id&&item.source.kind==='BUILT_IN')&&!busy&&!editor)setSubmittedSelection(id)}
  function closeSubmitted(){setSubmittedSelection(null)}
- function changeSourcePage(value:number){setSourcePage(value);setVersionId('')}
+ function changeSourcePage(value:number){setSourcePage(value);changeVersion('')}
  return {
   visible:verified&&documentReady&&!boundary,ready,data,catalog,page,setPage,sourcePage,
   editor,busy,notice,outcome,uncertain,hasAttempt:!!attempt,checked,fieldsDisabled,
-  kind,versionId,visibility,title,url,sourceNote,firstDate,zone,early,total,mode,interval,missedPolicy,availableZones,
+  kind,selectedVersion,visibility,title,url,sourceNote,firstDate,zone,early,total,mode,interval,missedPolicy,availableZones,
   openEditor,cancelEditor,submit,check,submittedSelection,openSubmitted,closeSubmitted,changeKind,changeVisibility,fillSavedLink,changeSourcePage,
-  setVersionId,setTitle,setUrl,setSourceNote,setFirstDate,setZone,setEarly,changeTotal,changeMode,changeMissedPolicy,setInterval,
+  changeVersion,setTitle,setUrl,setSourceNote,setFirstDate,setZone,setEarly,changeTotal,changeMode,changeMissedPolicy,setInterval,
   listLoading:query.isFetching,listFailed:query.isError&&!query.isFetching,reloadList:query.refetch,
   sourceLoading:sources.isFetching,sourceFailed:sources.isError,reloadSources:sources.refetch,
  }

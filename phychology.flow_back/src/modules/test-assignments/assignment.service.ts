@@ -9,7 +9,7 @@ import {seriesState,clientSeries,clientOccurrence,decisionDto} from '../therapy-
 import {openingWindow} from '../therapy-domain/series-schedule.js'
 
 type Schedule=AssignmentInput['schedule']&{opensOn:string;availability:Availability|'COMPLETED'|'ENDED_WITH_MISSES'|'PAUSED';completed?:number;cancelled?:number;nextOccurrenceId?:string|null;nextPlannedDate?:string|null;nextOpensOn?:string|null}
-type BuiltInSource={kind:'BUILT_IN';title:string;versionId:string;versionNumber:number;resultVisibility:'FULL'|'AFTER_REVIEW'}
+type BuiltInSource={kind:'BUILT_IN';title:string;versionId:string;versionNumber:number;resultVisibility:'FULL'|'AFTER_REVIEW'|'SCORES_ONLY'}
 type ExternalSource={kind:'EXTERNAL';title:string;url:string;sourceNote:string}
 export type PsychAssignment={id:string;cardId:string;protocolVersionId:string;stageId:string;createdAt:string;schedule:Schedule;source:BuiltInSource|ExternalSource}
 export type ClientAssignment={id:string;createdAt:string;schedule:Schedule;source:Omit<BuiltInSource,'resultVisibility'>|Pick<ExternalSource,'kind'|'title'>}
@@ -73,7 +73,10 @@ export function assignmentService(db:PoolClient){
       const {schedule:s,source:src}=input
       if(!await queries.hasTimeZone(s.timeZone))throw new AssignmentError('VALIDATION_ERROR')
       if(src.kind==='BUILT_IN'){
-        if(!await queries.hasAccessiblePublishedVersion(owner,src.versionId))throw new AssignmentError('NOT_FOUND')
+        const kind=await queries.accessibleVersionKind(owner,src.versionId)
+        if(!kind)throw new AssignmentError('NOT_FOUND')
+        if((kind==='SCORED'&&src.resultVisibility==='FULL')||(kind==='UNSCORED'&&src.resultVisibility==='SCORES_ONLY'))
+          throw new AssignmentError('VALIDATION_ERROR')
       }else if(!externalHttpsUrl(src.url))throw new AssignmentError('VALIDATION_ERROR')
       const row=await queries.insert(randomUUID(),owner,cardId,card,input)
       if(!row)throw new Error('Inserted assignment is unavailable')

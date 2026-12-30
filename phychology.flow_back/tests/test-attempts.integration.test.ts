@@ -21,12 +21,13 @@ import type {AssignmentTransactionRunner} from '../src/modules/test-assignments/
 import {addCalendarDays} from '../src/modules/therapy-domain/series-schedule.js'
 
 const origin=process.env.APP_ORIGIN??'',root='/api/v1/psychologist/client-cards',clientRoot='/api/v1/client/memberships'
-const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions']
+const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases']
 let db:PoolClient,server:Server,url:string,owner:ProtocolActor,other:ProtocolActor,admin:TestTemplateActor,ownerToken:string,otherToken:string
 let ownVersion:{versionId:string;templateId:string;versionNumber:number;title:string},foreignVersion:typeof ownVersion,globalVersion:typeof ownVersion
 let linked:{cardId:string;membershipId:string;clientId:string;cookie:string},second:typeof linked,foreignLinked:typeof linked,unlinked:string
 let schedule:AssignmentInput['schedule'],firstBuiltId:string,firstExternalId:string,futureId:string,attemptIdValue:string,completedRevision:number; let qText:string,qChoice:string,qNumber:string
 const ids=new Set<string>()
+const adminToken=newSessionToken()
 function guard(){
   assert.equal(process.env.NODE_ENV,'test');const u=new URL(process.env.DATABASE_URL??'')
   assert.ok(['postgres:','postgresql:'].includes(u.protocol));assert.ok(['localhost','127.0.0.1','[::1]'].includes(u.hostname))
@@ -63,8 +64,10 @@ const runner:AssignmentTransactionRunner=async work=>{
 before(async()=>{
   guard();db=await pool.connect();await verify(db);for(const table of tables)assert.equal((await db.query('SELECT count(*)::int n FROM '+table)).rows[0].n,0)
   owner={role:'PSYCHOLOGIST',id:randomUUID()};other={role:'PSYCHOLOGIST',id:randomUUID()};admin={role:'ADMIN',id:randomUUID()};ownerToken=newSessionToken();otherToken=newSessionToken()
-  await db.query('BEGIN');await fixture(owner.id,ownerToken);await fixture(other.id,otherToken);await db.query('COMMIT');await db.query('BEGIN')
+  await db.query('BEGIN');await fixture(owner.id,ownerToken);await fixture(other.id,otherToken)
   await db.query("INSERT INTO admin_accounts(id,email_normalized,display_name,password_hash) VALUES($1,$2,'Synthetic admin','not-a-login-hash')",[admin.id,'assignment-admin-'+admin.id+'@example.test'])
+  await db.query("INSERT INTO admin_sessions(id,admin_id,token_hash,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')",[randomUUID(),admin.id,hashSessionToken(adminToken)])
+  await db.query('COMMIT');await db.query('BEGIN')
   const ownProtocol=await protocolRepository(db).createPublishedProtocol(owner,{title:'Synthetic protocol',stageTitles:['First','Second']})
   const otherProtocol=await protocolRepository(db).createPublishedProtocol(other,{title:'Foreign protocol',stageTitles:['Foreign']})
   linked=await linkedCard(owner,ownProtocol.versionId,ownProtocol.stages[1]!.id)
@@ -86,6 +89,9 @@ before(async()=>{
   firstBuiltId=(await assignment.create(owner.id,linked.cardId,built(ownVersion.versionId))).assignment.id
   firstExternalId=(await assignment.create(owner.id,linked.cardId,external())).assignment.id
   futureId=(await assignment.create(owner.id,linked.cardId,built(ownVersion.versionId,{...schedule,firstDate:addCalendarDays(schedule.firstDate,1)}))).assignment.id
+  await startServer()
+})
+async function startServer(){
   const runAttempt:AttemptTransactionRunner=async work=>{
     await db.query('SAVEPOINT attempt_http')
     try{const result=await work(attemptService(db));await db.query('RELEASE SAVEPOINT attempt_http');return result}
@@ -94,13 +100,15 @@ before(async()=>{
   server=createServer(createApp(undefined,undefined,undefined,undefined,runner,runAttempt))
   await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)})
   const addr=server.address();assert.ok(addr&&typeof addr!=='string');url='http://127.0.0.1:'+addr.port
-})
+}
 after(async()=>{
   try{
     if(server?.listening)await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()))
     if(db){
       await db.query('ROLLBACK');await auditService.flush();await verify(db);await db.query('BEGIN')
       try{await db.query('DELETE FROM audit_logs WHERE request_id=ANY($1::uuid[])',[[...ids]])
+        await db.query('DELETE FROM admin_sessions WHERE admin_id=$1',[admin.id])
+        await db.query('DELETE FROM admin_accounts WHERE id=$1',[admin.id])
         await db.query('DELETE FROM auth_sessions WHERE user_id=ANY($1::uuid[])',[[owner.id,other.id]])
         await db.query('DELETE FROM users WHERE id=ANY($1::uuid[])',[[owner.id,other.id]]);await db.query('COMMIT')
       }catch(e){await db.query('ROLLBACK');throw e}
@@ -225,7 +233,7 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
       CREATE TABLE client_sessions(id uuid PRIMARY KEY,client_id uuid,credential_version int,token_hash bytea,expires_at timestamptz,revoked_at timestamptz);
       CREATE TABLE client_memberships(id uuid PRIMARY KEY,card_id uuid,client_id uuid,invitation_id uuid);
       CREATE TABLE client_invitations(id uuid PRIMARY KEY,card_id uuid,consumed_at timestamptz,revoked_at timestamptz);
-      CREATE TABLE test_template_versions(id uuid PRIMARY KEY,kind text,title text,author text,instructions text,questions jsonb);
+      CREATE TABLE test_template_versions(id uuid PRIMARY KEY,kind text,title text,author text,instructions text,questions jsonb,scoring_plan jsonb);
       CREATE TABLE client_test_assignments(id uuid PRIMARY KEY,card_id uuid,owner_psychologist_id uuid,kind text,test_version_id uuid,
         protocol_version_id uuid,stage_id uuid,time_zone text,opens_on date,first_date date,early_opening_days integer);`)
     const migrationPath='../migrations/1797682128554_create-client-test-attempts.mjs'
@@ -376,13 +384,52 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
     await a.query('BEGIN');const resumedHistorical=await attemptService(a).start(token,actor,membership,historical,hs[0].id);await a.query('COMMIT')
     assert.equal(resumedHistorical.created,false);assert.equal(resumedHistorical.attempt.id,historicalStart.attempt.id)
     assert.equal(resumedHistorical.attempt.revision,historicalSaved.attempt.revision);assert.deepEqual(resumedHistorical.attempt.answers,historicalSaved.attempt.answers)
+
+    // Exercise the migration and two independent transactions, including the
+    // deferred constraint, timestamp FK and release while contending on the same row.
+    await a.query(`ALTER TABLE users ADD COLUMN role text DEFAULT 'PSYCHOLOGIST';
+      CREATE TABLE auth_sessions(user_id uuid,token_hash text,revoked_at timestamptz,expires_at timestamptz);
+      ALTER TABLE client_test_assignments ADD CONSTRAINT client_test_assignments_result_visibility_check
+        CHECK(result_visibility IN ('FULL','AFTER_REVIEW'))`)
+    const resultsPath='../migrations/1797682128558_create-client-test-results.mjs'
+    const resultsMigration=await import(resultsPath) as {up(pgm:{sql(s:string):void}):void}
+    sql='';resultsMigration.up({sql(s){sql=s}});assert.ok(sql);await a.query(sql)
+    const scoredVersion=randomUUID(),scoredAssignment=randomUUID(),session=newSessionToken()
+    await a.query("INSERT INTO auth_sessions VALUES($1,$2,NULL,now()+interval '1 hour')",[therapist,hashSessionToken(session)])
+    const plan={schemaVersion:1,templateVersionId:scoredVersion,scales:[{id:randomUUID(),aggregation:'SUM',terms:[
+      {kind:'NUMBER',questionId:question,reverse:false,min:-5,max:5,coefficientMilli:1000}]}]}
+    await a.query("INSERT INTO test_template_versions(id,kind,title,author,instructions,questions,scoring_plan) SELECT $1,'SCORED',title,author,instructions,questions,$2::jsonb FROM test_template_versions WHERE id=$3",[scoredVersion,JSON.stringify(plan),version])
+    await a.query(`INSERT INTO client_test_assignments(id,card_id,owner_psychologist_id,kind,test_version_id,protocol_version_id,stage_id,time_zone,opens_on,first_date,early_opening_days,schedule_mode,total_slots,interval_days,result_visibility)
+      VALUES($1,$2,$3,'BUILT_IN',$4,$5,$6,'UTC',$7::date-1,$7::date,1,'afterCompletion',2,1,'AFTER_REVIEW')`,
+      [scoredAssignment,card,therapist,scoredVersion,protocol,stage,oldDate])
+    const scoredSlot=(await a.query('SELECT id FROM client_test_occurrences WHERE assignment_id=$1',[scoredAssignment])).rows[0].id
+    await a.query('BEGIN')
+    const started=await attemptService(a).start(token,actor,membership,scoredAssignment,scoredSlot)
+    await attemptService(a).save(token,actor,membership,scoredAssignment,{expectedRevision:1,position:0,answers:[{questionId:question,type:'NUMBER',value:0}]},scoredSlot)
+    await a.query('COMMIT')
+    await a.query('BEGIN')
+    await a.query("UPDATE client_test_attempts SET status='SUBMITTED',revision=3 WHERE id=$1",[started.attempt.id])
+    await assert.rejects(a.query('COMMIT'),{code:'23514'})
+    await a.query('BEGIN');await b.query('BEGIN')
+    const completed=await attemptService(a).submit(token,actor,membership,scoredAssignment,2,scoredSlot)
+    const concurrent=attemptService(b).submit(token,actor,membership,scoredAssignment,2,scoredSlot)
+    pending=concurrent;void concurrent.catch(()=>undefined);await waitBlocked();await a.query('COMMIT')
+    assert.deepEqual(await concurrent,completed);pending=undefined;await b.query('COMMIT')
+    assert.equal((await a.query('SELECT id FROM client_test_occurrences WHERE assignment_id=$1',[scoredAssignment])).rowCount,2)
+    assert.equal((await a.query('SELECT attempt_id FROM client_test_results WHERE assignment_id=$1',[scoredAssignment])).rowCount,1)
+    await a.query('BEGIN');await b.query('BEGIN')
+    const released=await attemptService(a).releaseResult(session,therapist,card,scoredAssignment,scoredSlot)
+    const releaseReplay=attemptService(b).releaseResult(session,therapist,card,scoredAssignment,scoredSlot)
+    pending=releaseReplay;void releaseReplay.catch(()=>undefined);await waitBlocked();await a.query('COMMIT')
+    assert.deepEqual(await releaseReplay,released);pending=undefined;await b.query('COMMIT')
+    assert.equal((await a.query('SELECT attempt_id FROM client_test_result_releases WHERE attempt_id=$1',[started.attempt.id])).rowCount,1)
   }finally{
     await a.query('ROLLBACK');if(pending)await pending.catch(()=>undefined);await b.query('ROLLBACK')
     await a.query('RESET search_path');await b.query('RESET search_path')
     if(created){
       assert.match(name,/^attempt_race_[a-f0-9]{32}$/)
       const tables=(await a.query('SELECT tablename FROM pg_tables WHERE schemaname=$1',[name])).rows.map(r=>r.tablename)
-      assert.ok(tables.every(t=>['users','client_cards','protocol_stages','client_accounts','client_sessions','client_memberships','client_invitations','test_template_versions','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions'].includes(t)))
+      assert.ok(tables.every(t=>['users','auth_sessions','client_cards','protocol_stages','client_accounts','client_sessions','client_memberships','client_invitations','test_template_versions','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases'].includes(t)))
       await a.query('DROP SCHEMA "'+name+'" CASCADE');assert.equal((await a.query('SELECT to_regnamespace($1) schema',[name])).rows[0].schema,null)
     }
     a.release();b.release()
@@ -524,4 +571,126 @@ test('conservative transfer only safe gap, same occurrence and nominal history, 
   await assert.rejects(db.query('UPDATE client_test_occurrence_decisions SET kind=kind WHERE id=$1',[result.decision.id]))
   await db.query('ROLLBACK TO SAVEPOINT immutable_decision')
   assert.equal((await db.query('SELECT count(*)::int n FROM client_test_occurrence_decisions WHERE assignment_id=$1',[assignment])).rows[0].n,1)
+})
+
+test('numeric results are pinned, isolated by membership and occurrence, and released explicitly',async()=>{
+  // Independent write budget from the earlier series tests. Keep production limits enabled.
+  await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()))
+  await startServer()
+  const repo=testTemplateRepository(db),draft=await repo.createBlankDraft(owner)
+  const optional=randomUUID(),sum=randomUUID(),partial=randomUUID(),choice=randomUUID()
+  const scoringPlan={schemaVersion:1 as const,scales:[
+    {id:sum,aggregation:'SUM' as const,terms:[{kind:'NUMBER' as const,questionId:qNumber,min:-5,max:5,reverse:false,coefficientMilli:1000}]},
+    {id:partial,aggregation:'SUM' as const,terms:[{kind:'NUMBER' as const,questionId:optional,min:0,max:10,reverse:false,coefficientMilli:1000}]},
+    {id:choice,aggregation:'SUM' as const,terms:[{kind:'SINGLE_CHOICE' as const,questionId:qChoice,pointsMilli:[-1500,1000],optionSnapshot:['A','B'],reverse:false,coefficientMilli:1000}]},
+  ]}
+  const saved=await repo.saveDraft(owner,draft.templateId,{expectedRevision:draft.revision,expectedBaseVersionId:null,title:'Numeric V1',author:'',instructions:'',scoringPlan,questions:[
+    {id:qText,type:'TEXT',prompt:'Synthetic',required:true},
+    {id:qChoice,type:'SINGLE_CHOICE',prompt:'Choice',required:true,options:['A','B']},
+    {id:qNumber,type:'NUMBER',prompt:'Value',required:true,min:-5,max:5},
+    {id:optional,type:'NUMBER',prompt:'Optional',required:false,min:0,max:10},
+  ]})
+  const v1=await repo.publishDraft(owner,draft.templateId,saved.revision,null)
+  const input=(versionId:string,resultVisibility:string)=>({...built(versionId),source:{kind:'BUILT_IN',versionId,resultVisibility}})
+  await denied(await req(psychPath(),input(v1.versionId,'FULL'),psych()),422,'VALIDATION_ERROR')
+  await denied(await req(psychPath(),input(ownVersion.versionId,'SCORES_ONLY'),psych()),422,'VALIDATION_ERROR')
+  await db.query('SAVEPOINT reject_full')
+  await assert.rejects(db.query(`INSERT INTO client_test_assignments(id,card_id,owner_psychologist_id,client_request_id,protocol_version_id,stage_id,kind,test_version_id,result_visibility,first_date,time_zone,early_opening_days)
+    SELECT $1,card_id,owner_psychologist_id,$2,protocol_version_id,stage_id,kind,$3,'FULL',first_date,time_zone,early_opening_days FROM client_test_assignments WHERE id=$4`,
+    [randomUUID(),randomUUID(),v1.versionId,firstBuiltId]),{code:'23514'})
+  await db.query('ROLLBACK TO SAVEPOINT reject_full')
+  const read=async(path:string,headers:Record<string,string>)=>{
+    const r=await req(path+'/result',undefined,headers);assert.equal(r.status,200);return r.json()
+  }
+  const legacy=(await assignmentService(db).create(owner.id,linked.cardId,built(ownVersion.versionId))).assignment.id
+  assert.equal((await req(ac(legacy),{},client())).status,201)
+  assert.equal((await patch({expectedRevision:1,position:0,answers:requiredAnswers()},linked,ac(legacy))).status,200)
+  assert.equal((await req(ac(legacy)+'/submit',{expectedRevision:2},client())).status,200)
+  assert.deepEqual(await read(ac(legacy),client()),{status:'UNSCORED'})
+  assert.deepEqual(await read(ap(legacy),psych()),{status:'UNSCORED'})
+  await denied(await req(ap(legacy)+'/result/release',{},psych()),404,'NOT_FOUND')
+  assert.equal((await db.query('SELECT 1 FROM client_test_results')).rowCount,0)
+  const direct=await req(psychPath(),input(v1.versionId,'SCORES_ONLY'),psych())
+  assert.equal(direct.status,201)
+  const single=(await direct.json()).assignment.id
+  const assignment=(await assignmentService(db).create(owner.id,linked.cardId,built(v1.versionId,{...schedule,mode:'afterCompletion',intervalDays:1,total:2,earlyOpeningDays:1}))).assignment.id
+  const next=await repo.startDraft(owner,draft.templateId,v1.versionId)
+  const changed=await repo.saveDraft(owner,draft.templateId,{expectedRevision:next.revision,expectedBaseVersionId:v1.versionId,title:'V2',author:'',instructions:'',questions:[{id:randomUUID(),type:'TEXT',prompt:'Different',required:true}],scoringPlan:null})
+  await repo.publishDraft(owner,draft.templateId,changed.revision,v1.versionId)
+  const detail=await req(clientPath()+'/'+single,undefined,client())
+  assert.equal(detail.status,200);assert.doesNotMatch(await detail.text(),/scoringPlan|pointsMilli|coefficientMilli|resultVisibility|optionSnapshot/)
+  assert.equal((await req(ac(single),{},client())).status,201)
+  await denied(await req(ac(single)+'/result',undefined,client()),404,'NOT_FOUND')
+  await denied(await req(ap(single)+'/result',undefined,psych()),404,'NOT_FOUND')
+  assert.equal((await patch({expectedRevision:1,position:0,answers:requiredAnswers()},linked,ac(single))).status,200)
+  await denied(await req(ac(single)+'/submit',{expectedRevision:2,scales:[]},client()),422,'VALIDATION_ERROR')
+  const submitted=await req(ac(single)+'/submit',{expectedRevision:2},client())
+  assert.equal(submitted.status,200);assert.doesNotMatch(await submitted.text(),/SCORED|scales|pointsMilli|Synthetic recurring response/)
+  const expected={status:'SCORED',scales:[
+    {scaleId:sum,aggregation:'SUM',status:'COMPLETE',value:'0.00'},
+    {scaleId:partial,aggregation:'SUM',status:'INCOMPLETE',value:null},
+    {scaleId:choice,aggregation:'SUM',status:'COMPLETE',value:'-1.50'},
+  ]}
+  assert.deepEqual(await read(ac(single),client()),expected)
+  assert.deepEqual(await read(ap(single),psych()),{...expected,released:false})
+  await denied(await req(ap(single)+'/result/release',{},psych()),404,'NOT_FOUND')
+  const slot=async(index:number)=>(await (await req(occurrencePath(assignment),undefined,client())).json()).items[index].id
+  const first=await slot(0)
+  const receipt=await completeOccurrence(assignment,first)
+  const sibling=await slot(1)
+  await completeOccurrence(assignment,sibling)
+  const cp=(id:string,membership=linked.membershipId)=>occurrencePath(assignment,membership)+'/'+id+'/attempt'
+  const pp=psychOccurrences(assignment)+'/'+first+'/attempt',release=pp+'/result/release'
+  assert.deepEqual(await read(cp(first),client()),{status:'AWAITING_REVIEW'})
+  assert.deepEqual(await read(pp,psych()),{...expected,released:false})
+  await denied(await req(cp(first,second.membershipId)+'/result',undefined,client()),404,'NOT_FOUND')
+  await denied(await req(cp(first)+'/result',undefined,client(foreignLinked)),404,'NOT_FOUND')
+  await denied(await req(cp(first)+'/result',undefined,{...client(),'X-Expected-Client-Id':foreignLinked.clientId}),409,'SESSION_CHANGED')
+  await denied(await req(ac(assignment)+'/result',undefined,client()),404,'NOT_FOUND')
+  await denied(await req(pp+'/result',undefined,psych(other,otherToken)),404,'NOT_FOUND')
+  const asAdmin={Cookie:'pf_admin_session='+adminToken,'X-Expected-Psychologist-Id':owner.id}
+  const me=await fetch(url+'/api/v1/admin/auth/me',{headers:asAdmin})
+  ids.add(me.headers.get('X-Request-Id')!)
+  assert.equal(me.status,200)
+  await denied(await req(pp+'/result',undefined,asAdmin),401,'UNAUTHENTICATED')
+  await denied(await req(release,{},asAdmin),401,'UNAUTHENTICATED')
+  await denied(await req(release,{},psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(release,{},psych(other,ownerToken)),409,'SESSION_CHANGED')
+  await denied(await req(release,{},client()),401,'UNAUTHENTICATED')
+  await denied(await req(release,{released:true},psych()),422,'VALIDATION_ERROR')
+  await denied(await req(release,undefined,psych(),'POST'),422,'VALIDATION_ERROR')
+  const bom=await fetch(url+release,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...psych()},body:'\uFEFF'})
+  ids.add(bom.headers.get('X-Request-Id')!)
+  await denied(bom,422,'VALIDATION_ERROR')
+  const truncated=await fetch(url+release,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json; charset=utf-16le',...psych()},body:'{'})
+  ids.add(truncated.headers.get('X-Request-Id')!)
+  await denied(truncated,422,'VALIDATION_ERROR')
+  await denied(await req(release,{},{...psych(),Origin:'https://foreign.invalid'}),403,'ORIGIN_FORBIDDEN')
+  assert.deepEqual(await read(cp(first),client()),{status:'AWAITING_REVIEW'})
+  for(let i=0;i<2;i++){
+    const r=await req(release,{},psych());assert.equal(r.status,200);assert.deepEqual(await r.json(),{released:true})
+  }
+  assert.deepEqual(await read(cp(first),client()),expected)
+  assert.deepEqual(await read(pp,psych()),{...expected,released:true})
+  assert.deepEqual(await read(cp(sibling),client()),{status:'AWAITING_REVIEW'})
+  for(const table of ['client_test_results','client_test_result_releases']){
+    await db.query('SAVEPOINT immutable_result')
+    await assert.rejects(db.query('UPDATE '+table+' SET attempt_id=attempt_id WHERE attempt_id=$1',[receipt.id]),{code:'23514'})
+    await db.query('ROLLBACK TO SAVEPOINT immutable_result')
+  }
+
+  // Structural DB shape accepted, but the stored scoring bounds are inconsistent.
+  const invalid=randomUUID()
+  await db.query(`INSERT INTO test_template_versions(id,template_id,version_number,title,questions,kind,scoring_plan)
+    SELECT $1,template_id,99,title,questions,kind,jsonb_set(jsonb_set(scoring_plan,'{templateVersionId}',to_jsonb($1::uuid)),'{scales,0,terms,0,max}','6')
+    FROM test_template_versions WHERE id=$2`,[invalid,v1.versionId])
+  const broken=(await assignmentService(db).create(owner.id,linked.cardId,built(invalid,{...schedule,mode:'afterCompletion',intervalDays:1,total:2,earlyOpeningDays:1}))).assignment.id
+  const before=await (await req(occurrencePath(broken),undefined,client())).json()
+  const path=occurrencePath(broken)+'/'+before.items[0].id+'/attempt'
+  assert.equal((await req(path,{},client())).status,201)
+  assert.equal((await patch({expectedRevision:1,position:0,answers:requiredAnswers()},linked,path)).status,200)
+  await denied(await req(path+'/submit',{expectedRevision:2},client()),404,'NOT_FOUND')
+  assert.deepEqual(await (await req(occurrencePath(broken),undefined,client())).json(),before)
+  assert.deepEqual((await db.query('SELECT status,revision FROM client_test_attempts WHERE assignment_id=$1',[broken])).rows,[{status:'DRAFT',revision:2}])
+  assert.equal((await db.query('SELECT 1 FROM client_test_results WHERE assignment_id=$1',[broken])).rowCount,0)
 })

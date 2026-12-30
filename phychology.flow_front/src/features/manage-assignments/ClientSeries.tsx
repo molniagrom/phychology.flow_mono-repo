@@ -1,6 +1,6 @@
 import {useLayoutEffect,useRef} from 'react'
 import type {RecurringSchedule} from '@/entities/assignment'
-import {ClientAttempt} from '@/features/client-attempt'
+import {AttemptResult,ClientAttempt} from '@/features/client-attempt'
 import type {Language} from '@/shared/i18n'
 import {assignmentsCopy} from './copy'
 import {OccurrenceRow,SeriesProgress} from './SeriesComponents'
@@ -28,7 +28,11 @@ export function ClientSeries({actorId,membershipId,assignmentId,schedule,languag
     {detailError?<p role="alert" className="assignments-error">{copy.detailError} <button type="button" className="button button-outline" onClick={refresh}>{copy.refresh}</button></p>:!detail?<p role="status">{copy.loading}</p>:
      <ClientAttempt key={actorId+':'+membershipId+':'+assignmentId+':'+detail.id} actorId={actorId} membershipId={membershipId} assignmentId={assignmentId} occurrence={{occurrenceId:detail.id,slotNo:detail.slotNo}} content={detail.content} language={language} onExit={exitOccurrence} accessBoundary={accessBoundary}/>}
    </section>}
-   {receipts.length>0&&<><h3>{copy.receipts}</h3><ul className="assignments-occurrences">{receipts.map(item=><OccurrenceRow key={item.id} item={item} copy={copy}/>)}</ul></>}
+   {receipts.length>0&&<><h3>{copy.receipts}</h3><ul className="assignments-occurrences">{receipts.map(item=><OccurrenceRow key={item.id} item={item} copy={copy}>
+    <div className="client-attempt">
+     <AttemptResult scope={{role:'CLIENT',actorId,membershipId,assignmentId,occurrenceId:item.id}} slotNo={item.slotNo} language={language} accessBoundary={accessBoundary}/>
+    </div>
+   </OccurrenceRow>)}</ul></>}
    <button type="button" className="button button-outline" disabled={!!selected} onClick={refresh}>{copy.refresh}</button>
   </>}
  </section>

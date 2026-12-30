@@ -25,7 +25,11 @@ const calendarScheduleSchema=calendarSchedule.extend(recurringProjection).refine
 const completionScheduleSchema=completionSchedule.extend(recurringProjection).refine(validSeries)
 const scheduleSchema=z.discriminatedUnion('mode',[singleScheduleSchema,calendarScheduleSchema,completionScheduleSchema])
 export type RecurringSchedule=z.infer<typeof calendarScheduleSchema>|z.infer<typeof completionScheduleSchema>
-const visibility=z.enum(['FULL','AFTER_REVIEW'])
+const visibility=z.enum(['FULL','SCORES_ONLY','AFTER_REVIEW'])
+export type ResultVisibility = z.infer<typeof visibility>
+export function availableVisibility(kind:'SCORED'|'UNSCORED'|undefined, value:string):value is ResultVisibility{
+ return !!kind && (value==='AFTER_REVIEW'||value===(kind==='SCORED'?'SCORES_ONLY':'FULL'))
+}
 const builtInInput=z.strictObject({kind:z.literal('BUILT_IN'),versionId:uuid,resultVisibility:visibility})
 const noControls=(s:string)=>[...s].every(ch=>{const n=ch.charCodeAt(0);return n>31&&(n<127||n>159)})
 const externalSource=z.strictObject({kind:z.literal('EXTERNAL'),title:z.string().max(200).refine(noControls).transform(s=>s.trim()).pipe(z.string().min(1)),url:externalInputSchema.shape.url.transform(s=>new URL(s).href),sourceNote:z.string().max(500).refine(noControls)})

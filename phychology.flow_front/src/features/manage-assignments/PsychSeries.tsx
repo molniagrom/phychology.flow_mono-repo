@@ -1,12 +1,12 @@
 import {useLayoutEffect,useRef} from 'react'
-import type {RecurringSchedule} from '@/entities/assignment'
+import type {RecurringSchedule,ResultVisibility} from '@/entities/assignment'
 import {PsychSubmittedAttempt} from '@/features/client-attempt'
 import type {Language} from '@/shared/i18n'
 import {attemptCopy} from '@/features/client-attempt/copy'
 import {assignmentsCopy} from './copy'
 import {OccurrenceRow,SeriesProgress} from './SeriesComponents'
 import {usePsychSeries} from './model/usePsychSeries'
-export function PsychSeries({actorId,cardId,assignmentId,schedule,language,close,accessBoundary}:{actorId:string;cardId:string;assignmentId:string;schedule:RecurringSchedule;language:Language;close:()=>void;accessBoundary:()=>void}){
+export function PsychSeries({actorId,cardId,assignmentId,visibility,schedule,language,close,accessBoundary}:{actorId:string;cardId:string;assignmentId:string;visibility:ResultVisibility;schedule:RecurringSchedule;language:Language;close:()=>void;accessBoundary:()=>void}){
  const copy=assignmentsCopy[language],heading=useRef<HTMLHeadingElement>(null),decisionHeading=useRef<HTMLHeadingElement>(null)
  const model=usePsychSeries({actorId,cardId,assignmentId,total:schedule.total,accessBoundary})
  const {state,selected,draft,pending,issue,checked,busy,notice}=model
@@ -28,7 +28,7 @@ export function PsychSeries({actorId,cardId,assignmentId,schedule,language,close
   </section>}
   {data&&<><SeriesProgress data={data} copy={copy}/><ul className="assignments-occurrences">{data.items.map(item=><OccurrenceRow key={item.id} item={item} copy={copy}>
     {item.decisions.length>0&&<details className="assignments-receipt"><summary>{copy.decisionHistory}</summary><ol>{item.decisions.map(event=><li key={event.id}>{event.kind==='CANCEL'?copy.cancelled:copy.transferred} · {copy.previousDate}: {event.previousPlannedDate}{event.plannedDate?' → '+event.plannedDate:''} · {copy.changedAt}: <time dateTime={event.createdAt}>{new Intl.DateTimeFormat(language,{dateStyle:'medium',timeStyle:'short'}).format(new Date(event.createdAt))}</time></li>)}</ol></details>}
-    {item.status==='SUBMITTED'&&(selected?.id===item.id?<PsychSubmittedAttempt key={actorId+':'+cardId+':'+assignmentId+':'+item.id} actorId={actorId} cardId={cardId} assignmentId={assignmentId} occurrence={{occurrenceId:item.id,slotNo:item.slotNo}} language={language} close={()=>{model.closeSubmitted();heading.current?.focus()}} accessBoundary={accessBoundary}/>:<button type="button" className="button button-outline" disabled={!!selected||!!draft||!!pending||busy} onClick={()=>model.openSubmitted(item)}>{attemptCopy[language].psychOpen}</button>)}
+    {item.status==='SUBMITTED'&&(selected?.id===item.id?<PsychSubmittedAttempt visibility={visibility} key={actorId+':'+cardId+':'+assignmentId+':'+item.id} actorId={actorId} cardId={cardId} assignmentId={assignmentId} occurrence={{occurrenceId:item.id,slotNo:item.slotNo}} language={language} close={()=>{model.closeSubmitted();heading.current?.focus()}} accessBoundary={accessBoundary}/>:<button type="button" className="button button-outline" disabled={!!selected||!!draft||!!pending||busy} onClick={()=>model.openSubmitted(item)}>{attemptCopy[language].psychOpen}</button>)}
     {item.status==='MISSED'&&(!draft||draft.item.id!==item.id)&&<>
      {!item.transferWindow&&<p className="assignments-transfer-unavailable">{copy.transferUnavailable}</p>}
      <div className="assignments-actions">{item.transferWindow&&<button type="button" className="button button-outline" disabled={!!draft||!!pending||!!selected||busy} onClick={()=>model.choose(item,'TRANSFER')}>{copy.transfer}</button>}{item.canCancel&&<button type="button" className="button button-outline" disabled={!!draft||!!pending||!!selected||busy} onClick={()=>model.choose(item,'CANCEL')}>{copy.cancelMissed}</button>}</div>

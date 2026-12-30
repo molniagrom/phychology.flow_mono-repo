@@ -84,9 +84,10 @@ export function clientPrivateRead(actorId:string,path:string,signal?:AbortSignal
  return clientRequest(path,{headers:actorHeaders(actorId),signal})
 }
 /** The only client attempt transport: exact owned ids and methods, no arbitrary URL or persisted body. */
-export function clientAttemptTransport(actorId:string,membershipId:string,assignmentId:string,operation:'read'|'start'|'save'|'submit',body?:unknown,signal?:AbortSignal,occurrenceId?:string){
- const path='/memberships/'+uuid.parse(membershipId)+'/assignments/'+uuid.parse(assignmentId)+(occurrenceId?'/occurrences/'+uuid.parse(occurrenceId):'')+'/attempt'
+export function clientAttemptTransport(actorId:string,membershipId:string,assignmentId:string,operation:'read'|'start'|'save'|'submit'|'result',body?:unknown,signal?:AbortSignal,occurrenceId?:string){
+ const path='/memberships/'+uuid.parse(membershipId)+'/assignments/'+uuid.parse(assignmentId)+(occurrenceId!==undefined?'/occurrences/'+uuid.parse(occurrenceId):'')+'/attempt'
  const headers=actorHeaders(actorId)
+ if(operation==='result')return clientRequest(path+'/result',{headers,signal})
  if(operation==='read')return clientRequest(path,{headers,signal})
  if(operation==='start')return clientRequest(path,{headers,signal,body:{}})
  if(operation==='save')return clientRequest(path,{headers,signal,body,method:'PATCH'})

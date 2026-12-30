@@ -7,6 +7,7 @@ import {AuthError} from '../auth/auth.errors.js'
 import {requireSameOrigin} from '../auth/request-origin.js'
 import {COOKIE_NAME} from '../client-identity/client-identity.repository.js'
 import {attemptId,attemptStart,attemptSave,attemptSubmit} from './attempt.schemas.js'
+import {releaseInput} from './result.schemas.js'
 import {AttemptError,withAttemptTransaction,type AttemptService} from './attempt.service.js'
 
 export type AttemptTransactionRunner=<T>(work:(service:AttemptService)=>Promise<T>)=>Promise<T>
@@ -15,6 +16,11 @@ const noStore:RequestHandler=(_req,res,next)=>{res.setHeader('Cache-Control','no
 const invalid=()=>new AuthError(422,'VALIDATION_ERROR','Проверьте данные запроса')
 const requireJson:RequestHandler=(req,_res,next)=>{if(!req.is('application/json')){next(new AuthError(415,'UNSUPPORTED_MEDIA_TYPE','Ожидается application/json'));return}next()}
 const json=express.json({limit:'256kb'})
+// express.json turns empty input (including a decoded BOM alone) into {}.
+// Require explicit UTF-8 object delimiters before parsing this irreversible action.
+const releaseJson=express.json({limit:'1kb',verify(_req,_res,buffer,encoding){
+  if(encoding!=='utf-8'||!buffer.toString('utf8').trim().startsWith('{'))throw invalid()
+}})
 function parse<T>(schema:{safeParse(value:unknown):{success:true;data:T}|{success:false}},value:unknown):T{
   const r=schema.safeParse(value);if(!r.success)throw invalid();return r.data
 }
@@ -58,6 +64,10 @@ export function createClientAttemptRouter(run:AttemptTransactionRunner=actual){
     const c=clientContext(req)
     res.json(await operation(run,service=>service.get(c.token,c.expected,c.membership,c.assignment,c.occurrence)))
   })
+  router.get<ClientParams>('/result',async(req,res)=>{
+    const c=clientContext(req)
+    res.json(await operation(run,service=>service.clientResult(c.token,c.expected,c.membership,c.assignment,c.occurrence)))
+  })
   router.post<ClientParams>('/',requireJson,json,async(req,res)=>{
     const c=clientContext(req);parse(attemptStart,req.body)
     const result=await operation(run,service=>service.start(c.token,c.expected,c.membership,c.assignment,c.occurrence))
@@ -73,10 +83,25 @@ export function createClientAttemptRouter(run:AttemptTransactionRunner=actual){
   })
   return router
 }
+type PsychParams={cardId:string;assignmentId:string;occurrenceId?:string}
+function psychContext(req:express.Request<PsychParams>,res:Response){
+  noQuery(req.originalUrl)
+  return [req.cookies?.pf_session as unknown,owner(res) as string,parse(attemptId,req.params.cardId),parse(attemptId,req.params.assignmentId),
+    req.params.occurrenceId===undefined?undefined:parse(attemptId,req.params.occurrenceId)] as const
+}
 export function createPsychAttemptRouter(run:AttemptTransactionRunner=actual){
   const router=Router({mergeParams:true})
   router.use(noStore,requireSameOrigin,cookieParser(),requirePsychologist,expectedPsych)
-  router.get<{cardId:string;assignmentId:string;occurrenceId?:string}>('/',async(req,res)=>{
+  router.get<PsychParams>('/result',async(req,res)=>{
+    const context=psychContext(req,res)
+    res.json(await operation(run,service=>service.psychResult(...context)))
+  })
+  router.post<PsychParams>('/result/release',requireJson,releaseJson,async(req,res)=>{
+    const context=psychContext(req,res)
+    parse(releaseInput,req.body)
+    res.json(await operation(run,service=>service.releaseResult(...context)))
+  })
+  router.get<PsychParams>('/',async(req,res)=>{
     noQuery(req.originalUrl)
     const cardId=parse(attemptId,req.params.cardId),assignmentId=parse(attemptId,req.params.assignmentId)
     res.json(await operation(run,service=>service.getPsych(owner(res),cardId,assignmentId,req.params.occurrenceId===undefined?undefined:parse(attemptId,req.params.occurrenceId))))

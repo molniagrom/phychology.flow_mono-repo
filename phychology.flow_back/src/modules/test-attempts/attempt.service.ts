@@ -1,4 +1,11 @@
 import {randomUUID} from 'node:crypto'
+import {isDeepStrictEqual} from 'node:util'
+import {hashSessionToken,isSessionToken} from '../auth/session.js'
+import {assignmentQueries} from '../test-assignments/assignment.repository.js'
+import {scoreSubmission} from '../test-templates/scoring-authoring.service.js'
+import {ScoringError} from '../therapy-domain/scoring.js'
+import {resultQueries} from './result.repository.js'
+import {resultSnapshot} from './result.schemas.js'
 import type {Pool,PoolClient} from 'pg'
 import {clientIdentityRepository} from '../client-identity/client-identity.repository.js'
 import {draftContentSchema,publicationContent,type Question} from '../test-templates/test-template.schemas.js'
@@ -55,6 +62,30 @@ function sameSnapshot(row:AttemptRow,position:number,answers:Answer[],questions:
 }
 export function attemptService(db:PoolClient){
   const queries=attemptQueries(db),identity=clientIdentityRepository(db)
+  const results=resultQueries(db)
+  async function calculate(row:AttemptRow,questions:Question[],answers:Answer[]){
+    const version=await results.pinnedRules(row.versionId)
+    if(!version||version.id!==row.versionId||!isDeepStrictEqual(row.answers,answers))throw new AttemptError('NOT_FOUND')
+    if(version.kind==='UNSCORED'&&version.plan===null)return null
+    if(version.kind!=='SCORED')throw new AttemptError('NOT_FOUND')
+    try{
+      return decode(scoreSubmission(version.id,version.plan,questions,answers))
+    }catch(error){
+      if(error instanceof ScoringError)throw new AttemptError('NOT_FOUND')
+      throw error
+    }
+  }
+  function decode(raw:unknown){
+    const parsed=resultSnapshot.safeParse(raw)
+    if(!parsed.success)throw new AttemptError('NOT_FOUND')
+    return parsed.data
+  }
+  async function ownedResult(token:unknown,owner:string,cardId:string,assignmentId:string,occurrenceId?:string){
+    if(!isSessionToken(token)||!await results.psychSessionActive(owner,hashSessionToken(token)))throw new AttemptError('UNAUTHENTICATED')
+    const row=await results.find({owner,cardId,assignmentId,occurrenceId})
+    if(!row)throw new AttemptError('NOT_FOUND')
+    return row
+  }
   function requireBuiltIn(context:AssignmentAttemptContext|undefined){
     if(!context||context.kind!=='BUILT_IN'||!context.versionId)throw new AttemptError('NOT_FOUND')
     return context
@@ -94,6 +125,29 @@ export function attemptService(db:PoolClient){
     return row
   }
   return {
+    async clientResult(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,occurrenceId?:string){
+      const actor=await identity.authorizeAssignmentAccess(token,expected)
+      if('failure' in actor)throw new AttemptError(actor.failure==='UNAUTHENTICATED'?'UNAUTHENTICATED':'SESSION_CHANGED')
+      const row=await results.find({clientId:actor.id,membershipId,assignmentId,occurrenceId})
+      if(!row)throw new AttemptError('NOT_FOUND')
+      if(row.kind==='UNSCORED')return {status:'UNSCORED' as const}
+      if(row.visibility==='AFTER_REVIEW'&&!row.released)return {status:'AWAITING_REVIEW' as const}
+      if(row.visibility!=='SCORES_ONLY'&&row.visibility!=='AFTER_REVIEW')throw new AttemptError('NOT_FOUND')
+      return {status:'SCORED' as const,scales:decode(row.snapshot).scales}
+    },
+    async psychResult(token:unknown,owner:string,cardId:string,assignmentId:string,occurrenceId?:string){
+      const row=await ownedResult(token,owner,cardId,assignmentId,occurrenceId)
+      if(row.kind==='UNSCORED')return {status:'UNSCORED' as const}
+      return {status:'SCORED' as const,scales:decode(row.snapshot).scales,released:row.released}
+    },
+    async releaseResult(token:unknown,owner:string,cardId:string,assignmentId:string,occurrenceId?:string){
+      if(!await assignmentQueries(db).lockOwnedAssignment(owner,cardId,assignmentId))throw new AttemptError('NOT_FOUND')
+      const row=await ownedResult(token,owner,cardId,assignmentId,occurrenceId)
+      if(row.kind!=='SCORED'||row.visibility!=='AFTER_REVIEW')throw new AttemptError('NOT_FOUND')
+      decode(row.snapshot)
+      if(!row.released)await results.release(row.attemptId,owner)
+      return {released:true as const}
+    },
     async get(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,occurrenceId?:string){
       const {context,occurrence,content}=await clientContext(token,expected,membershipId,assignmentId,false,occurrenceId)
       const row=await existing(context,occurrence,false)
@@ -140,8 +194,10 @@ export function attemptService(db:PoolClient){
       const answers=stableAnswers(row,content.questions)
       const missing=missingRequired(answers,content.questions)
       if(Object.keys(missing).length)throw new AttemptError('ATTEMPT_INCOMPLETE',missing)
+      const snapshot=await calculate(row,content.questions,answers)
       const submitted=await queries.submit(row,expectedRevision)
       if(!submitted)throw new AttemptError('ATTEMPT_CONFLICT')
+      if(snapshot)await results.insert(submitted.id,occurrence.id,snapshot)
       if(context.mode==='afterCompletion'&&occurrence.slotNo<context.total){
         const completedOn=await queries.completedOn(submitted.id)
         if(!completedOn)throw new Error('Completion date missing')

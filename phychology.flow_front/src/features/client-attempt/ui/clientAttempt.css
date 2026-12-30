@@ -155,7 +155,7 @@
   border-color: var(--accent-ink);
 }
 
-.client-attempt :is(.client-attempt-actions, .client-attempt-navigation) {
+.client-attempt :is(.client-attempt-actions, .client-attempt-navigation, .attempt-result__actions) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -222,7 +222,8 @@
   line-height: 1.5;
 }
 
-.client-attempt :is(.client-attempt-status, .client-attempt-error, .client-attempt-warning, .client-attempt-confirm) {
+.client-attempt :is(.client-attempt-status, .client-attempt-error, .client-attempt-warning, .client-attempt-confirm,
+  .attempt-result__notice, .attempt-result__error, .attempt-result__confirm) {
   display: grid;
   gap: var(--space-3);
   min-inline-size: 0;
@@ -237,17 +238,60 @@
   line-height: 1.5;
 }
 
-.client-attempt :is(.client-attempt-error, .client-attempt-status[role="alert"]) {
+.client-attempt :is(.client-attempt-error, .client-attempt-status[role="alert"], .attempt-result__error) {
   border-inline-start-color: var(--error);
   color: var(--error);
 }
 
-.client-attempt :is(.client-attempt-warning, .client-attempt-confirm) {
+.client-attempt :is(.client-attempt-warning, .client-attempt-confirm, .attempt-result__confirm) {
   border-inline-start: 4px solid var(--accent-ink);
 }
 
-.client-attempt .client-attempt-confirm {
+.client-attempt :is(.client-attempt-confirm, .attempt-result__confirm) {
   background: var(--raised);
+}
+
+.client-attempt .attempt-result {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.attempt-result :is(h4, h5, h6) {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.attempt-result .attempt-result__scales {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border-block: 1px solid var(--line);
+}
+
+.attempt-result__scales > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  padding-block: var(--space-2);
+}
+
+.attempt-result__scales > div + div {
+  border-block-start: 1px solid var(--line);
+}
+
+.attempt-result__scales dt {
+  color: var(--muted);
+  font-size: max(var(--label), .875rem);
+}
+
+.attempt-result__scales dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .client-attempt :is(a, button, input, select, textarea, summary):focus-visible {
@@ -270,6 +314,15 @@
 }
 
 @media (max-width: 520px) {
+  .attempt-result__scales > div {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .attempt-result__actions button {
+    width: 100%;
+  }
+
   .client-attempt :is(.client-attempt-question, .client-attempt-review) {
     padding: var(--space-3);
   }

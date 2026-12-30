@@ -8,7 +8,7 @@ const ru={
  invalid:'Проверьте значение ответа.',invalidDraft:'Исправьте некорректные ответы перед сохранением.',tooLarge:'Черновик слишком большой. Сократите длинные ответы и сохраните снова.',missing:'Не заполнены обязательные вопросы:',allRequired:'Все обязательные вопросы заполнены.',
  returnQuestion:'Перейти к вопросу',reviewTitle:'Проверка перед отправкой',reviewHint:'После отправки изменить ответы нельзя. Черновик доступен только вам до отправки.',
  confirm:'Отправить ответы',confirmTitle:'Подтвердить отправку?',confirmHint:'Ответы будут окончательно сохранены и станут доступны вашему психологу. Отправку отменить нельзя.',
- confirmSend:'Подтвердить и отправить',cancel:'Отмена',submitting:'Отправляем…',completed:'Ответы отправлены',completionHint:'Прохождение завершено. Результаты и баллы в этой версии не показываются.',completedAt:'Отправлено',progress:'Прохождение',
+ confirmSend:'Подтвердить и отправить',cancel:'Отмена',submitting:'Отправляем…',completed:'Ответы отправлены',completionHint:'Прохождение завершено. Ответы переданы психологу.',completedAt:'Отправлено',progress:'Прохождение',
  error:'Не удалось выполнить действие. Повторите загрузку.',auth:'Сессия изменилась. Откройте назначение снова.',unavailable:'Назначение недоступно или ещё не открыто.',
  uncertainty:'Ответ сервера не получен. Действие могло сохраниться. Сначала проверьте сохранённый черновик; не отправляйте заново автоматически.',
  check:'Проверить сохранённое состояние',retrySame:'Повторить тот же запрос',conflict:'Черновик уже изменился в другом окне. Ваши введённые значения пока сохранены на этом экране.',
@@ -16,7 +16,7 @@ const ru={
  reapplyHint:'Последняя сохранённая версия отличается. Явно выберите, какие данные сохранить. Сохранение ваших изменений заменит её ответы.',
  lostExit:'Несохранённые изменения будут потеряны. Выйти без сохранения?',leave:'Выйти без сохранения',incomplete:'Заполните обязательные вопросы перед отправкой.',
  psychTitle:'Отправленные ответы',psychOpen:'Посмотреть отправленные ответы',psychClose:'Закрыть ответы',psychEmpty:'Отправленных ответов пока нет. Черновики клиента недоступны.',
- psychNotice:'Только отправленные ответы. Оценки и клиническая интерпретация отсутствуют.',noAnswer:'Нет ответа',psychRefresh:'Обновить',
+ psychNotice:'Здесь видны только отправленные ответы. Черновики доступны только клиенту.',noAnswer:'Нет ответа',psychRefresh:'Обновить',
 }
 const en:typeof ru={
  title:'Test attempt',occurrence:'Occurrence',backOccurrences:'Back to occurrences',start:'Start test',resume:'Resume attempt',loading:'Loading…',retry:'Retry loading',
@@ -28,7 +28,7 @@ const en:typeof ru={
  invalid:'Check this answer.',invalidDraft:'Correct invalid answers before saving.',tooLarge:'The draft is too large. Shorten long answers and save again.',missing:'Required questions are missing:',allRequired:'All required questions are answered.',
  returnQuestion:'Go to question',reviewTitle:'Review before submission',reviewHint:'After submission, answers cannot change. Before submission, the draft is available only to you.',
  confirm:'Submit answers',confirmTitle:'Confirm submission?',confirmHint:'Answers will be finalized and available to your psychologist. Submission cannot be undone.',
- confirmSend:'Confirm and submit',cancel:'Cancel',submitting:'Submitting…',completed:'Answers submitted',completionHint:'The attempt is completed. Results and scores are not shown in this version.',completedAt:'Submitted',progress:'Attempt',
+ confirmSend:'Confirm and submit',cancel:'Cancel',submitting:'Submitting…',completed:'Answers submitted',completionHint:'This attempt is complete. Your psychologist can now see your answers.',completedAt:'Submitted',progress:'Attempt',
  error:'Could not complete the action. Retry loading.',auth:'Session changed. Reopen the assignment.',unavailable:'The assignment is unavailable or not open yet.',
  uncertainty:'No server response was received. The action may have been saved. Check the saved draft first; do not repeat automatically.',
  check:'Check saved state',retrySame:'Retry same request',conflict:'The draft changed in another window. Your entered values are kept on this screen.',
@@ -36,7 +36,7 @@ const en:typeof ru={
  reapplyHint:'The latest saved version differs. Explicitly choose which data to keep. Saving your changes will replace its answers.',
  lostExit:'Unsaved changes will be lost. Leave without saving?',leave:'Leave without saving',incomplete:'Complete the required questions before submission.',
  psychTitle:'Submitted answers',psychOpen:'View submitted answers',psychClose:'Close answers',psychEmpty:'No submitted answers yet. Client drafts are private.',
- psychNotice:'Submitted answers only. No scores or clinical interpretation.',noAnswer:'No answer',psychRefresh:'Refresh',
+ psychNotice:'Only submitted answers appear here. Drafts are private to the client.',noAnswer:'No answer',psychRefresh:'Refresh',
 }
 export const attemptCopy={ru,en}
 export type AttemptCopy=typeof ru

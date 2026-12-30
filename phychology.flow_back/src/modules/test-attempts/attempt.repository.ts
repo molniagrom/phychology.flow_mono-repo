@@ -41,7 +41,7 @@ export function attemptQueries(db:PoolClient){
         AND i.consumed_at IS NOT NULL AND i.revoked_at IS NULL`,[assignmentId,cardId,owner])).rows[0]
     },
     async findPublishedVersion(versionId:string){
-      return (await db.query('SELECT title,author,instructions,questions FROM test_template_versions WHERE id=$1 AND kind=\'UNSCORED\'',[versionId])).rows[0]
+      return (await db.query('SELECT title,author,instructions,questions FROM test_template_versions WHERE id=$1',[versionId])).rows[0]
     },
     async findAttempt(assignmentId:string,membershipId:string,slotNo:number,lock:boolean){
       return (await db.query<AttemptRow>('SELECT '+attemptProjection+' FROM client_test_attempts WHERE assignment_id=$1 AND membership_id=$2 AND slot_no=$3'+(lock?' FOR UPDATE':''),[assignmentId,membershipId,slotNo])).rows[0]

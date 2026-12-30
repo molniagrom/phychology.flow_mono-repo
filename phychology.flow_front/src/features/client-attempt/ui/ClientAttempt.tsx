@@ -4,6 +4,7 @@ import type {OccurrenceRef} from '@/entities/occurrence'
 import type {Language} from '@/shared/i18n'
 import {attemptCopy} from '../copy'
 import {useClientAttempt} from '../model/useClientAttempt'
+import {AttemptResult} from './AttemptResult'
 import './clientAttempt.css'
 
 export function ClientAttempt({actorId,membershipId,assignmentId,content,language,occurrence,onExit,accessBoundary}:{actorId:string;membershipId:string;assignmentId:string;content:BuiltInAssignmentContent;language:Language;occurrence?:OccurrenceRef;onExit:()=>void;accessBoundary:()=>void}){
@@ -25,7 +26,9 @@ export function ClientAttempt({actorId,membershipId,assignmentId,content,languag
    {model.state==='loading'&&!attempt&&<button className="button button-outline" type="button" onClick={onExit}>{occurrence?copy.backOccurrences:copy.back}</button>}
    {model.state==='error'&&<div className="client-attempt-actions">{error!=='unavailable'&&<button type="button" className="button button-outline" disabled={!!busy} onClick={model.reload}>{copy.retry}</button>}<button type="button" className="button button-outline" onClick={onExit}>{occurrence?copy.backOccurrences:copy.back}</button></div>}
    {model.state==='ready'&&!attempt&&!pending&&<><p className="client-attempt-muted">{copy.intro}</p>{content.instructions&&<p>{content.instructions}</p>}<div className="client-attempt-actions"><button type="button" className="button button-gold" disabled={!!busy} onClick={model.start}>{copy.start}</button><button type="button" className="button button-outline" disabled={!!busy} onClick={onExit}>{occurrence?copy.backOccurrences:copy.back}</button></div></>}
-   {complete&&<><p role="status" className="client-attempt-status">{copy.progress}: 1 / 1</p><p>{copy.completionHint}</p><p>{copy.completedAt}: <time dateTime={attempt.submittedAt}>{new Intl.DateTimeFormat(language,{dateStyle:'medium',timeStyle:'short'}).format(new Date(attempt.submittedAt))}</time></p><button type="button" className="button button-outline" onClick={onExit}>{occurrence?copy.backOccurrences:copy.back}</button></>}
+   {complete&&<><p role="status" className="client-attempt-status">{copy.progress}: 1 / 1</p><p>{copy.completionHint}</p><p>{copy.completedAt}: <time dateTime={attempt.submittedAt}>{new Intl.DateTimeFormat(language,{dateStyle:'medium',timeStyle:'short'}).format(new Date(attempt.submittedAt))}</time></p>
+    <AttemptResult scope={{role:'CLIENT',actorId,membershipId,assignmentId,occurrenceId:occurrence?.occurrenceId}} slotNo={occurrence?.slotNo} language={language} accessBoundary={accessBoundary}/>
+    <button type="button" className="button button-outline" onClick={onExit}>{occurrence?copy.backOccurrences:copy.back}</button></>}
    {draft&&model.state==='ready'&&<>
     <p className="client-attempt-muted">{copy.intro} {copy.resumeHint} {copy.exitHint}</p>
     <div className="client-attempt-progress"><p>{copy.position} {model.position+1} / {content.questions.length}</p><p>{copy.answered}: {model.answered} / {content.questions.length}</p><p>{copy.progress}: 0 / 1</p></div>

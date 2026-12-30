@@ -3,7 +3,7 @@
   "info": {
     "title": "phychology.flow API",
     "version": "0.0.0",
-    "description": "Authentication, psychologist protocol catalog, shared and private test library (generic author scoring previews; scores not yet assignable) and external metadata, and administrative API. Private responses use Cache-Control: no-store. Unsafe methods require configured Origin."
+    "description": "Authentication, psychologist protocol catalog, shared and private test library (generic author scoring previews; numeric results and per-attempt release) and external metadata, and administrative API. Private responses use Cache-Control: no-store. Unsafe methods require configured Origin."
   },
   "servers": [
     {
@@ -2091,7 +2091,7 @@
         ],
         "operationId": "publishAdminTestDraft",
         "summary": "Validate and publish immutable test version, remove draft atomically",
-        "description": "Requires current revision/base/latest. Title, author, prompts, options trimmed; nonblank title/prompts, 1–60 questions, distinct options and numeric min<=max. No scores or submitted answers. Generic author scoring may be published with generated immutable version binding, but SCORED cannot be assigned yet. GLOBAL SCORED with current copyAllowed=true requires confirmScoringCopyAllowed:true under the same lock, otherwise 409 SCORING_COPY_CONFIRMATION_REQUIRED.",
+        "description": "Requires current revision/base/latest. Title, author, prompts, options trimmed; nonblank title/prompts, 1–60 questions, distinct options and numeric min<=max. No scores or submitted answers. Generic author scoring may be published with generated immutable version binding. GLOBAL SCORED with current copyAllowed=true requires confirmScoringCopyAllowed:true under the same lock, otherwise 409 SCORING_COPY_CONFIRMATION_REQUIRED.",
         "parameters": [
           {
             "name": "X-Expected-Admin-Id",
@@ -3361,7 +3361,7 @@
         ],
         "operationId": "publishPsychologistTestDraft",
         "summary": "Validate and publish immutable test version, remove draft atomically",
-        "description": "Requires current revision/base/latest. Title, author, prompts, options trimmed; nonblank title/prompts, 1–60 questions, distinct options and numeric min<=max. No scores or submitted answers. Generic author scoring may be published with generated immutable version binding, but SCORED cannot be assigned yet.",
+        "description": "Requires current revision/base/latest. Title, author, prompts, options trimmed; nonblank title/prompts, 1–60 questions, distinct options and numeric min<=max. No scores or submitted answers. Generic author scoring may be published with generated immutable version binding.",
         "parameters": [
           {
             "name": "X-Expected-Psychologist-Id",
@@ -6828,7 +6828,7 @@
         ],
         "operationId": "createPsychAssignment",
         "summary": "Create one manually scheduled assignment",
-        "description": "Exact accessible published version or validated external HTTPS metadata, linked owner-only card with pinned protocol/stage. Single or built-in recurring calendar CONTINUE/PAUSE or afterCompletion. Explicit IANA zone, civil dates, total/interval/early days. External single only. Same canonical replay 200; mismatch409. No automatic replacement, extension, automatic assignment, scoring or clinical results. Exact Origin and JSON <=16KiB. Built-in version must be UNSCORED; SCORED is rejected as NOT_FOUND (404).",
+        "description": "Exact accessible published version or validated external HTTPS metadata, linked owner-only card with pinned protocol/stage. Single or built-in recurring calendar CONTINUE/PAUSE or afterCompletion. Explicit IANA zone, civil dates, total/interval/early days. External single only. Same canonical replay 200; mismatch409. No automatic replacement, extension, automatic assignment or clinical interpretations. Exact Origin and JSON <=16KiB. SCORED requires SCORES_ONLY or AFTER_REVIEW. UNSCORED requires FULL or AFTER_REVIEW. Mismatch returns 422.",
         "security": [
           {
             "PfSession": []
@@ -7287,7 +7287,7 @@
         ],
         "operationId": "getClientAssignmentContent",
         "summary": "Read opened exact assigned content",
-        "description": "Only own exact membership and assignment; database time in explicit IANA zone gates all form content/URL (including direct requests). Read-only generic unscored questions or validated HTTPS link; no external fetch, source note, attempts, submission or results. Legacy detail is single-only; recurring content requires explicit occurrence endpoint.",
+        "description": "Only own exact membership and assignment; database time in explicit IANA zone gates all form content/URL (including direct requests). Read-only generic questions without scoring rules or validated HTTPS link; no external fetch, source note, attempts, submission or results. Legacy detail is single-only; recurring content requires explicit occurrence endpoint.",
         "security": [
           {
             "clientCookie": []
@@ -7504,7 +7504,7 @@
         ],
         "operationId": "readClientAttempt",
         "summary": "Read own single built-in attempt",
-        "description": "Exact authenticated membership and currently open pinned unscored built-in assignment only. Null before explicit start. Submitted metadata only; no result or raw answer after submission. Single-only legacy path; recurring requires explicit occurrence.",
+        "description": "Exact authenticated membership and currently open pinned built-in assignment only. Null before explicit start. Submitted metadata only; no result or raw answer after submission. Single-only legacy path; recurring requires explicit occurrence.",
         "responses": {
           "200": {
             "description": "Attempt or null",
@@ -8116,7 +8116,7 @@
         ],
         "operationId": "submitClientAttempt",
         "summary": "Submit persisted complete draft once",
-        "description": "All required questions must have valid saved answers. Atomic terminal SUBMITTED, increments revision once; exact original expectedRevision replay returns same completion metadata. No raw answers returned to client and no clinical results or scoring. Single-only legacy path; recurring requires explicit occurrence.",
+        "description": "All required questions must have valid saved answers. Atomic terminal SUBMITTED, increments revision once; exact original expectedRevision replay returns same completion metadata. SCORED numeric snapshot persists in the same transaction. Response excludes answers and scores. Single-only legacy path; recurring requires explicit occurrence.",
         "requestBody": {
           "required": true,
           "content": {
@@ -8307,7 +8307,7 @@
         ],
         "operationId": "readPsychSubmittedAttempt",
         "summary": "Read submitted generic answers for owned card",
-        "description": "Actual psychologist cookie plus expected actor and exact linked card. Only SUBMITTED rows queried: absent and draft indistinguishable null. Submitted generic answers with exact pinned labels; no draft metadata, scoring, clinical results or writes. ResultVisibility is future result policy, not raw submitted answer access. External unsupported. Single-only legacy path; recurring requires explicit occurrence.",
+        "description": "Actual psychologist cookie plus expected actor and exact linked card. Only SUBMITTED rows queried: absent and draft indistinguishable null. Submitted generic answers with exact pinned labels; no draft metadata, scoring, clinical results or writes. ResultVisibility controls numeric results, not raw submitted answer access. External unsupported. Single-only legacy path; recurring requires explicit occurrence.",
         "security": [
           {
             "PfSession": []
@@ -8856,7 +8856,7 @@
         ],
         "operationId": "readCurrentOccurrenceContent",
         "summary": "Read exact current opened occurrence content",
-        "description": "Only AVAILABLE or AVAILABLE_EARLY exact occurrence; no old missed, completed or future content. Exact immutable pinned built-in UNSCORED questions. PAUSE and cancelled/missed direct requests cannot access or mutate content.",
+        "description": "Only AVAILABLE or AVAILABLE_EARLY exact occurrence; no old missed, completed or future content. Exact immutable pinned built-in questions without scoring rules. PAUSE and cancelled/missed direct requests cannot access or mutate content.",
         "security": [
           {
             "clientCookie": []
@@ -9094,7 +9094,7 @@
         ],
         "operationId": "readRecurringClientAttempt",
         "summary": "Read own single built-in attempt for exact occurrence",
-        "description": "Exact authenticated membership and currently open pinned unscored built-in assignment only. Null before explicit start. Submitted metadata only; no result or raw answer after submission. Recurring explicit occurrence ID required; old missed and future cannot mutate; completed receipt/replay only. Calendar CONTINUE or afterCompletion. PAUSE and cancelled/missed direct requests cannot access or mutate content.",
+        "description": "Exact authenticated membership and currently open pinned built-in assignment only. Null before explicit start. Submitted metadata only; no result or raw answer after submission. Recurring explicit occurrence ID required; old missed and future cannot mutate; completed receipt/replay only. Calendar CONTINUE or afterCompletion. PAUSE and cancelled/missed direct requests cannot access or mutate content.",
         "responses": {
           "200": {
             "description": "Attempt or null",
@@ -9740,7 +9740,7 @@
         ],
         "operationId": "submitRecurringClientAttempt",
         "summary": "Submit exact current occurrence once",
-        "description": "All required questions must have valid saved answers. Atomic terminal SUBMITTED, increments revision once; exact original expectedRevision replay returns same completion metadata. No raw answers returned to client and no clinical results or scoring. After-completion materializes exactly next slot from real persisted completion civil date in assignment zone, atomically. Calendar dates do not move. PAUSE and cancelled/missed direct requests cannot access or mutate content.",
+        "description": "All required questions must have valid saved answers. Atomic terminal SUBMITTED, increments revision once; exact original expectedRevision replay returns same completion metadata. SCORED numeric snapshot persists in the same transaction. Response excludes answers and scores. After-completion materializes exactly next slot from real persisted completion civil date in assignment zone, atomically. Calendar dates do not move. PAUSE and cancelled/missed direct requests cannot access or mutate content.",
         "requestBody": {
           "required": true,
           "content": {
@@ -10658,6 +10658,499 @@
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/client/memberships/{membershipId}/assignments/{assignmentId}/attempt/result": {
+      "get": {
+        "tags": [
+          "Single Test Attempts"
+        ],
+        "operationId": "readClientSingleResult",
+        "summary": "Read exact submitted result",
+        "description": "Only the current membership. Unreleased AFTER_REVIEW scores yield only AWAITING_REVIEW. No answers, scoring rules or missing question identifiers.",
+        "security": [
+          {
+            "clientCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResultXExpectedClientId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultmembershipId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultassignmentId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read exact submitted result",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientNumericResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResultNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ResultSessionChanged"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/assignments/{assignmentId}/attempt/result": {
+      "get": {
+        "tags": [
+          "Single Test Attempts"
+        ],
+        "operationId": "readPsychSingleResult",
+        "summary": "Read exact submitted result",
+        "description": "Owning psychologist only. Answers remain on the separate submitted attempt endpoint.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResultXExpectedPsychologistId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultcardId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultassignmentId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read exact submitted result",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PsychNumericResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResultNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ResultSessionChanged"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/assignments/{assignmentId}/attempt/result/release": {
+      "post": {
+        "tags": [
+          "Single Test Attempts"
+        ],
+        "operationId": "releaseSingleResult",
+        "summary": "Release one reviewed numeric result",
+        "description": "One-way, idempotent, only for an owned submitted SCORED attempt with AFTER_REVIEW. Requires same origin and an explicit UTF-8 JSON object {} (up to 1 KiB).",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResultXExpectedPsychologistId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultcardId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultassignmentId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Release one reviewed numeric result",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "released"
+                  ],
+                  "properties": {
+                    "released": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResultNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ResultSessionChanged"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [],
+                "properties": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/client/memberships/{membershipId}/assignments/{assignmentId}/occurrences/{occurrenceId}/attempt/result": {
+      "get": {
+        "tags": [
+          "Recurring Test Occurrences"
+        ],
+        "operationId": "readClientOccurrenceResult",
+        "summary": "Read exact submitted result",
+        "description": "Only the current membership. Unreleased AFTER_REVIEW scores yield only AWAITING_REVIEW. No answers, scoring rules or missing question identifiers.",
+        "security": [
+          {
+            "clientCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResultXExpectedClientId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultmembershipId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultassignmentId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultoccurrenceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read exact submitted result",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientNumericResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResultNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ResultSessionChanged"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/assignments/{assignmentId}/occurrences/{occurrenceId}/attempt/result": {
+      "get": {
+        "tags": [
+          "Recurring Test Occurrences"
+        ],
+        "operationId": "readPsychOccurrenceResult",
+        "summary": "Read exact submitted result",
+        "description": "Owning psychologist only. Answers remain on the separate submitted attempt endpoint.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResultXExpectedPsychologistId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultcardId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultassignmentId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultoccurrenceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read exact submitted result",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PsychNumericResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResultNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ResultSessionChanged"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/assignments/{assignmentId}/occurrences/{occurrenceId}/attempt/result/release": {
+      "post": {
+        "tags": [
+          "Recurring Test Occurrences"
+        ],
+        "operationId": "releaseOccurrenceResult",
+        "summary": "Release one reviewed numeric result",
+        "description": "One-way, idempotent, only for an owned submitted SCORED attempt with AFTER_REVIEW. Requires same origin and an explicit UTF-8 JSON object {} (up to 1 KiB).",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResultXExpectedPsychologistId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultcardId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultassignmentId"
+          },
+          {
+            "$ref": "#/components/parameters/ResultoccurrenceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Release one reviewed numeric result",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "released"
+                  ],
+                  "properties": {
+                    "released": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResultNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ResultSessionChanged"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [],
+                "properties": {}
+              }
+            }
           }
         }
       }
@@ -11626,7 +12119,7 @@
               "UNSCORED",
               "SCORED"
             ],
-            "description": "SCORED is authoring-only pending result integration; not assignable."
+            "description": "SCORED versions require explicit numeric visibility at assignment."
           },
           "title": {
             "type": "string",
@@ -11724,7 +12217,7 @@
               "UNSCORED",
               "SCORED"
             ],
-            "description": "SCORED is authoring-only pending result integration; not assignable."
+            "description": "SCORED versions require explicit numeric visibility at assignment."
           },
           "title": {
             "type": "string",
@@ -11803,7 +12296,7 @@
               "UNSCORED",
               "SCORED"
             ],
-            "description": "SCORED is authoring-only pending result integration; not assignable."
+            "description": "SCORED versions require explicit numeric visibility at assignment."
           },
           "title": {
             "type": "string",
@@ -11898,7 +12391,7 @@
               "UNSCORED",
               "SCORED"
             ],
-            "description": "SCORED is authoring-only pending result integration; not assignable."
+            "description": "SCORED versions require explicit numeric visibility at assignment."
           },
           "title": {
             "type": "string",
@@ -12823,9 +13316,10 @@
                 "type": "string",
                 "enum": [
                   "FULL",
-                  "AFTER_REVIEW"
+                  "AFTER_REVIEW",
+                  "SCORES_ONLY"
                 ],
-                "description": "Explicit future result visibility preference; no result processing in this slice."
+                "description": "AFTER_REVIEW for either kind, FULL only for UNSCORED, SCORES_ONLY only for SCORED."
               }
             }
           },
@@ -12908,9 +13402,10 @@
                 "type": "string",
                 "enum": [
                   "FULL",
-                  "AFTER_REVIEW"
+                  "AFTER_REVIEW",
+                  "SCORES_ONLY"
                 ],
-                "description": "Explicit future result visibility preference; no result processing in this slice."
+                "description": "AFTER_REVIEW for either kind, FULL only for UNSCORED, SCORES_ONLY only for SCORED."
               },
               "title": {
                 "type": "string",
@@ -15240,6 +15735,160 @@
             }
           }
         ]
+      },
+      "NumericResultScale": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scaleId",
+              "aggregation",
+              "status",
+              "value"
+            ],
+            "properties": {
+              "scaleId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "aggregation": {
+                "type": "string",
+                "enum": [
+                  "SUM",
+                  "PERCENT"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "const": "COMPLETE"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,9})[.][0-9]{2}$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scaleId",
+              "aggregation",
+              "status",
+              "value"
+            ],
+            "properties": {
+              "scaleId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "aggregation": {
+                "type": "string",
+                "enum": [
+                  "SUM",
+                  "PERCENT"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "const": "INCOMPLETE"
+              },
+              "value": {
+                "type": "null"
+              }
+            }
+          }
+        ]
+      },
+      "UnscoredReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "UNSCORED"
+          }
+        }
+      },
+      "ClientNumericResult": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UnscoredReceipt"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "AWAITING_REVIEW"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "scales"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "SCORED"
+              },
+              "scales": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {
+                  "$ref": "#/components/schemas/NumericResultScale"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "PsychNumericResult": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UnscoredReceipt"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "scales",
+              "released"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "SCORED"
+              },
+              "scales": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {
+                  "$ref": "#/components/schemas/NumericResultScale"
+                }
+              },
+              "released": {
+                "type": "boolean",
+                "description": "True only when an explicit release exists."
+              }
+            }
+          }
+        ]
       }
     },
     "responses": {
@@ -15680,6 +16329,163 @@
               }
             }
           }
+        }
+      },
+      "ResultNotFound": {
+        "description": "No accessible submitted attempt or operation unavailable for this visibility mode",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          },
+          "Referrer-Policy": {
+            "schema": {
+              "type": "string",
+              "const": "no-referrer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "NOT_FOUND"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ResultSessionChanged": {
+        "description": "Session changed",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          },
+          "Referrer-Policy": {
+            "schema": {
+              "type": "string",
+              "const": "no-referrer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "SESSION_CHANGED"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "ResultXExpectedClientId": {
+        "name": "X-Expected-Client-Id",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "description": "Actual dedicated session plus expected actor, rechecked under transaction/account lock."
+      },
+      "ResultmembershipId": {
+        "name": "membershipId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "ResultassignmentId": {
+        "name": "assignmentId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "ResultXExpectedPsychologistId": {
+        "name": "X-Expected-Psychologist-Id",
+        "in": "header",
+        "required": true,
+        "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+      },
+      "ResultcardId": {
+        "name": "cardId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "ResultoccurrenceId": {
+        "name": "occurrenceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
         }
       }
     }
