@@ -1,6 +1,7 @@
 import cookieParser from 'cookie-parser'
 import express,{Router,type RequestHandler} from 'express'
 import {rateLimit} from 'express-rate-limit'
+import {externalHistoricalCreate} from './external-history.schemas.js'
 import {historicalCreate,historicalRelease} from './manual-history.schemas.js'
 import {ManualHistoryError} from './manual-history.service.js'
 import {pool} from '../../db/pool.js'
@@ -110,6 +111,23 @@ export function createPsychHistoryRouter(run:HistoryTransactionRunner=actual){
     if(req.originalUrl.includes('?'))throw invalid()
     parse(historicalRelease,req.body)
     res.json(await operation(run,service=>service.releaseManual(req.cookies?.pf_session,owner,cardId,recordId)))
+  })
+  router.get<{cardId:string}>('/external-history/method-versions',async(req,res)=>{
+    const owner=actorOf(req,res),cardId=parse(assignmentId,req.params.cardId),page=pageQuery(req.originalUrl)
+    res.json(await operation(run,service=>service.externalVersions(req.cookies?.pf_session,owner,cardId,page)))
+  })
+  router.post<{cardId:string}>('/external-history',writeLimit,requireJson,json,async(req,res)=>{
+    const owner=actorOf(req,res),cardId=parse(assignmentId,req.params.cardId)
+    if(req.originalUrl.includes('?'))throw invalid()
+    const input=parse(externalHistoricalCreate,req.body)
+    const result=await operation(run,service=>service.createExternalHistory(req.cookies?.pf_session,owner,cardId,input))
+    res.status(result.created?201:200).json({record:result.record})
+  })
+  router.post<{cardId:string;recordId:string}>('/external-history/:recordId/release',writeLimit,requireJson,releaseJson,async(req,res)=>{
+    const owner=actorOf(req,res),cardId=parse(assignmentId,req.params.cardId),id=parse(assignmentId,req.params.recordId)
+    if(req.originalUrl.includes('?'))throw invalid()
+    parse(historicalRelease,req.body)
+    res.json(await operation(run,service=>service.releaseExternalHistory(req.cookies?.pf_session,owner,cardId,id)))
   })
   return router
 }

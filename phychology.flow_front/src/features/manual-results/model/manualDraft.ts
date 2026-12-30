@@ -1,5 +1,6 @@
-import type {HistoryFields,HistoricalInput} from '../../../entities/manual-results/index.ts'
-import {manualInputSchema} from '../../../entities/manual-results/index.ts'
+import type {HistoryFields,HistoricalInput,ExternalHistoricalInput} from '../../../entities/manual-results/index.ts'
+import type {ExternalMethod} from '../../../entities/external-method/model/schemas.ts'
+import {manualInputSchema,externalHistoricalInputSchema} from '../../../entities/manual-results/index.ts'
 export type ScoreEntry={raw:string;missing:boolean}
 export function canonicalManualDecimal(raw:string){
  const match=/^(-?)(\d{1,10})(?:[.,](\d{1,2}))?$/.exec(raw)
@@ -23,5 +24,19 @@ export function historicalPayload(base:Omit<HistoricalInput,'scales'>,fields:His
  const scales=manualScores(fields,entries)
  if(!scales)return null
  const parsed=manualInputSchema.safeParse({...base,scales})
+ return parsed.success?parsed.data:null
+}
+export function externalHistoricalPayload(base:Omit<ExternalHistoricalInput,'values'>,method:ExternalMethod,entries:Record<string,ScoreEntry>){
+ if(method.versionId!==base.methodVersionId)return null
+ const values:ExternalHistoricalInput['values']=[]
+ for(const field of method.fields){
+  const entry=entries[field.id]
+  if(!entry)return null
+  if(entry.missing){values.push({fieldId:field.id,value:null});continue}
+  const value=canonicalManualDecimal(entry.raw)
+  if(value===null||Number(value)<Number(field.min)||Number(value)>Number(field.max))return null
+  values.push({fieldId:field.id,value})
+ }
+ const parsed=externalHistoricalInputSchema.safeParse({...base,values})
  return parsed.success?parsed.data:null
 }

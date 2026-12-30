@@ -2,7 +2,7 @@ import type {PoolClient} from 'pg'
 import type {AssignmentPage} from '../test-assignments/assignment.schemas.js'
 type Scope={owner:string;cardId:string}|{clientId:string;membershipId:string}
 type HistoryRow={
-  source:'BUILT_IN'|'MANUAL_HISTORY'|'EXTERNAL_ASSIGNMENT';recordId:string;attemptId:string|null;assignmentId:string|null;occurrenceId:string|null;slotNo:number|null;mode:'single'|'calendar'|'afterCompletion'|null;
+  source:'BUILT_IN'|'MANUAL_HISTORY'|'EXTERNAL_ASSIGNMENT'|'EXTERNAL_HISTORY';recordId:string;attemptId:string|null;assignmentId:string|null;occurrenceId:string|null;slotNo:number|null;mode:'single'|'calendar'|'afterCompletion'|null;
   date:string;submittedAt:string|null;enteredAt:string|null;eventAt:string;protocol:{versionId:string;title:string};stage:{id:string;title:string};
   test:{versionId:string;templateId:string;versionNumber:number;title:string};
   kind:'UNSCORED'|'SCORED';visibility:'FULL'|'SCORES_ONLY'|'AFTER_REVIEW'|'OWNER_ONLY'|'CLIENT_VISIBLE';released:boolean;snapshot:unknown;externalFields:unknown;authorRole:'CLIENT'|'PSYCHOLOGIST'|null;revision:number|null
@@ -66,6 +66,18 @@ function visibleCte(scope:Scope){
           JOIN protocol_stages s ON s.version_id=p.id AND s.id=r.stage_id
           LEFT JOIN LATERAL (SELECT revision,values_snapshot FROM client_external_result_corrections WHERE record_id=r.id ORDER BY revision DESC LIMIT 1) k ON true
           WHERE a.kind='EXTERNAL' AND a.schedule_mode='single'
+          UNION ALL
+          SELECT 'EXTERNAL_HISTORY'::text,h.id,NULL::uuid,NULL::uuid,NULL::uuid,NULL::integer,NULL::text,
+            to_char(h.actual_date,'YYYY-MM-DD'),NULL::timestamptz,h.entered_at,h.entered_at,
+            jsonb_build_object('versionId',p.id,'title',p.title),jsonb_build_object('id',s.id,'title',s.title),
+            jsonb_build_object('versionId',v.id,'templateId',v.method_id,'versionNumber',v.version_number,'title',v.title),
+            'SCORED'::text,h.visibility,l.record_id IS NOT NULL,h.values_snapshot,v.fields,'PSYCHOLOGIST'::text,NULL::integer
+          FROM scope x JOIN client_external_historical_results h ON h.card_id=x.card_id AND h.owner_psychologist_id=x.owner_psychologist_id
+          JOIN external_method_versions v ON v.id=h.method_version_id JOIN external_methods e ON e.id=v.method_id AND e.owner_psychologist_id=x.owner_psychologist_id
+          JOIN protocol_versions p ON p.id=h.protocol_version_id AND p.published_at IS NOT NULL
+          JOIN protocol_stages s ON s.version_id=p.id AND s.id=h.stage_id
+          LEFT JOIN client_external_historical_result_releases l ON l.record_id=h.id AND l.owner_psychologist_id=h.owner_psychologist_id
+          WHERE h.visibility IN('OWNER_ONLY','CLIENT_VISIBLE') ${isClient?"AND (h.visibility='CLIENT_VISIBLE' OR l.record_id IS NOT NULL)":''}
         )`
   return {sql,params}
 }
@@ -88,9 +100,9 @@ export function historyQueries(db:PoolClient){
       // only after the shared visibility boundary and exact immutable version/scale.
       const {rows}=await db.query<{allowed:boolean;total:number;items:Pick<HistoryRow,'source'|'recordId'|'attemptId'|'date'|'submittedAt'|'enteredAt'|'eventAt'|'test'|'snapshot'|'externalFields'>[]}>(`${sql}, matching AS MATERIALIZED (
         SELECT source,"recordId","attemptId",date,"submittedAt","enteredAt","eventAt",test,snapshot,"externalFields" FROM visible
-        WHERE kind='SCORED' AND test->>'versionId'=$3 AND ((source='EXTERNAL_ASSIGNMENT')=($6::text='EXTERNAL')) AND EXISTS (
-          SELECT 1 FROM jsonb_array_elements(CASE WHEN source='EXTERNAL_ASSIGNMENT' THEN snapshot ELSE snapshot->'scales' END) AS entry
-          WHERE CASE WHEN source='EXTERNAL_ASSIGNMENT' THEN entry->>'fieldId' ELSE entry->>'scaleId' END=$4
+        WHERE kind='SCORED' AND test->>'versionId'=$3 AND ((source IN('EXTERNAL_ASSIGNMENT','EXTERNAL_HISTORY'))=($6::text='EXTERNAL')) AND EXISTS (
+          SELECT 1 FROM jsonb_array_elements(CASE WHEN source IN('EXTERNAL_ASSIGNMENT','EXTERNAL_HISTORY') THEN snapshot ELSE snapshot->'scales' END) AS entry
+          WHERE CASE WHEN source IN('EXTERNAL_ASSIGNMENT','EXTERNAL_HISTORY') THEN entry->>'fieldId' ELSE entry->>'scaleId' END=$4
         )
       ), selected AS (
         SELECT * FROM matching ORDER BY date DESC,"eventAt" DESC,"recordId" DESC,source DESC LIMIT $5

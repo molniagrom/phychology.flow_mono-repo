@@ -10,17 +10,17 @@ export const methodCreate=z.strictObject({clientRequestId:assignmentId,title:tex
 export const methodAppend=z.strictObject({expectedVersionId:assignmentId,title:text,fields:fieldsInput})
 export const methodFields=z.array(z.strictObject({id:assignmentId,label:text,min:value,max:value}).refine(f=>value.safeParse(f.min).success&&value.safeParse(f.max).success&&cents(f.min)<=cents(f.max))).min(1).max(10)
   .refine(items=>new Set(items.map(f=>f.id)).size===items.length&&new Set(items.map(f=>f.label.toLowerCase())).size===items.length)
-const values=z.array(z.strictObject({fieldId:assignmentId,value:value.nullable()})).min(1).max(10).refine(items=>new Set(items.map(v=>v.fieldId)).size===items.length)
-export const resultCreate=z.strictObject({clientRequestId:assignmentId,date:z.string().refine(v=>{try{return addCalendarDays(v,0)===v}catch{return false}}),values})
-export const resultCorrect=z.strictObject({clientRequestId:assignmentId,expectedRevision:z.number().int().min(1).max(2147483646),values})
+export const externalValues=z.array(z.strictObject({fieldId:assignmentId,value:value.nullable()})).min(1).max(10).refine(items=>new Set(items.map(v=>v.fieldId)).size===items.length)
+export const resultCreate=z.strictObject({clientRequestId:assignmentId,date:z.string().refine(v=>{try{return addCalendarDays(v,0)===v}catch{return false}}),values:externalValues})
+export const resultCorrect=z.strictObject({clientRequestId:assignmentId,expectedRevision:z.number().int().min(1).max(2147483646),values:externalValues})
 export type MethodCreate=z.output<typeof methodCreate>
 export type MethodAppend=z.output<typeof methodAppend>
 export type MethodField=z.output<typeof methodFields>[number]
 export type ResultCreate=z.output<typeof resultCreate>
 export type ResultCorrect=z.output<typeof resultCorrect>
-export type ExternalValue=z.output<typeof values>[number]
+export type ExternalValue=z.output<typeof externalValues>[number]
 export function canonicalValues(fields:MethodField[],input:unknown):ExternalValue[]|null{
-  const parsed=values.safeParse(input)
+  const parsed=externalValues.safeParse(input)
   if(!parsed.success||parsed.data.length!==fields.length)return null
   const byId=new Map(parsed.data.map(item=>[item.fieldId,item.value]))
   const out:ExternalValue[]=[]

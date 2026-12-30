@@ -33,7 +33,7 @@ export function ResultTrend({scope,selection,language,close,accessBoundary}:{sco
    </>}
    <div className="result-history-table-wrap" tabIndex={0} role="region" aria-label={copy.trendTable}>
     <table className="result-history-table result-history-trend-points" aria-label={copy.trendTable}><thead><tr><th scope="col">{copy.date}</th><th scope="col">{copy.trendTime}</th><th scope="col">{copy.score}</th></tr></thead><tbody>
-     {data.items.map(point=><tr key={point.source+':'+point.recordId}><td><time dateTime={point.date}>{point.date}</time></td><td>{point.source==='BUILT_IN'?<time dateTime={point.submittedAt}>{point.submittedAt}</time>:<>{copy.entered}: <time dateTime={point.enteredAt}>{point.enteredAt}</time></>}</td><td>{point.status==='COMPLETE'?point.value:copy.incomplete}</td></tr>)}
+     {data.items.map(point=><tr key={point.source+':'+point.recordId}><td><time dateTime={point.date}>{point.date}</time></td><td>{point.source==='BUILT_IN'?<time dateTime={point.submittedAt}>{point.submittedAt}</time>:<>{point.source==='EXTERNAL_HISTORY'?copy.externalHistoricalSource:point.source==='EXTERNAL_ASSIGNMENT'?copy.externalSource:copy.entered}: <time dateTime={point.enteredAt}>{point.enteredAt}</time></>}</td><td>{point.status==='COMPLETE'?point.value:copy.incomplete}</td></tr>)}
     </tbody></table>
    </div>
   </>}

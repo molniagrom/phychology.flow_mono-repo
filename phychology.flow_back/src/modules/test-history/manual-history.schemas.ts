@@ -1,8 +1,8 @@
 import {z} from 'zod'
 import {addCalendarDays} from '../therapy-domain/series-schedule.js'
 import {assignmentId} from '../test-assignments/assignment.schemas.js'
-const civilDate=z.string().refine(value=>{try{return addCalendarDays(value,0)===value}catch{return false}})
-const canonicalZone=z.string().max(128).transform(value=>{
+export const civilDate=z.string().refine(value=>{try{return addCalendarDays(value,0)===value}catch{return false}})
+export const canonicalZone=z.string().max(128).transform(value=>{
   if(value!=='UTC'&&!/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){1,3}$/.test(value))return ''
   try{return new Intl.DateTimeFormat('en-US',{timeZone:value}).resolvedOptions().timeZone??''}catch{return ''}
 }).pipe(z.string().min(1))

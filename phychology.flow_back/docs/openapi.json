@@ -11162,7 +11162,7 @@
         ],
         "operationId": "listPsychResultHistory",
         "summary": "Read T0 history for exact linked owned card",
-        "description": "Submitted built-in and immutable manual-history records: source discriminator, exact pinned version/protocol/stage, actual civil date then event timestamp DESC and recordId DESC. Historical uses enteredAt, not fake submittedAt. Strict visibility before page and count. No raw answers or keys. Final source discriminator tie-break handles cross-source UUID collision. Configured EXTERNAL_ASSIGNMENT results included as one row with original actor role/current revision, no fake attempt.",
+        "description": "Submitted built-in and immutable manual-history records: source discriminator, exact pinned version/protocol/stage, actual civil date then event timestamp DESC and recordId DESC. Historical uses enteredAt, not fake submittedAt. Strict visibility before page and count. No raw answers or keys. Final source discriminator tie-break handles cross-source UUID collision. Configured EXTERNAL_ASSIGNMENT results included as one row with original actor role/current revision, no fake attempt. EXTERNAL_HISTORY adds exact owned historical manual records with no assignment; hidden filtered before page/count.",
         "security": [
           {
             "PfSession": []
@@ -11355,7 +11355,7 @@
         ],
         "operationId": "listClientResultHistory",
         "summary": "Read T0 history for exact linked own membership",
-        "description": "Submitted built-in and immutable manual-history records: source discriminator, exact pinned version/protocol/stage, actual civil date then event timestamp DESC and recordId DESC. Historical uses enteredAt, not fake submittedAt. Strict visibility before page and count. No raw answers or keys. Final source discriminator tie-break handles cross-source UUID collision. Configured EXTERNAL_ASSIGNMENT results included as one row with original actor role/current revision, no fake attempt.",
+        "description": "Submitted built-in and immutable manual-history records: source discriminator, exact pinned version/protocol/stage, actual civil date then event timestamp DESC and recordId DESC. Historical uses enteredAt, not fake submittedAt. Strict visibility before page and count. No raw answers or keys. Final source discriminator tie-break handles cross-source UUID collision. Configured EXTERNAL_ASSIGNMENT results included as one row with original actor role/current revision, no fake attempt. EXTERNAL_HISTORY adds exact owned historical manual records with no assignment; hidden filtered before page/count.",
         "security": [
           {
             "clientCookie": []
@@ -11547,7 +11547,7 @@
         ],
         "operationId": "readPsychResultTrend",
         "summary": "Read exact visible version-scale trend",
-        "description": "Select up to limit newest visible scored attempts by actual civil date DESC, submitted_at DESC, attempt UUID DESC; return ascending by same keys. Scope and existing history visibility applied before exact pair match, count, and cap. Same-day attempts retained individually; no cross-version or scale mixing, no hidden rows/counts, no answers or keys. INCOMPLETE null (gap), COMPLETE decimal string (zero valid); no clinical interpretation. No visible exact pair or foreign scope: generic 404. total counts visible matched attempts including incomplete; truncated iff total > items.length. Unknown/repeated query fields rejected. Manual records join same visibility-filtered series by exact version+scale; sort by actual date, event timestamp (submittedAt or enteredAt), recordId. No fabricated attempts. Final ordering tie-break source discriminator handles cross-source UUID collision. External methodKind required for external versions, never mix identity namespaces; external scale MANUAL with label.",
+        "description": "Select up to limit newest visible scored attempts by actual civil date DESC, submitted_at DESC, attempt UUID DESC; return ascending by same keys. Scope and existing history visibility applied before exact pair match, count, and cap. Same-day attempts retained individually; no cross-version or scale mixing, no hidden rows/counts, no answers or keys. INCOMPLETE null (gap), COMPLETE decimal string (zero valid); no clinical interpretation. No visible exact pair or foreign scope: generic 404. total counts visible matched attempts including incomplete; truncated iff total > items.length. Unknown/repeated query fields rejected. Manual records join same visibility-filtered series by exact version+scale; sort by actual date, event timestamp (submittedAt or enteredAt), recordId. No fabricated attempts. Final ordering tie-break source discriminator handles cross-source UUID collision. External methodKind required for external versions, never mix identity namespaces; external scale MANUAL with label. EXTERNAL methodKind includes EXTERNAL_ASSIGNMENT and EXTERNAL_HISTORY only exact same method version and field; visibility before total/cap.",
         "security": [
           {
             "PfSession": []
@@ -11759,7 +11759,7 @@
         ],
         "operationId": "readClientResultTrend",
         "summary": "Read exact visible version-scale trend",
-        "description": "Select up to limit newest visible scored attempts by actual civil date DESC, submitted_at DESC, attempt UUID DESC; return ascending by same keys. Scope and existing history visibility applied before exact pair match, count, and cap. Same-day attempts retained individually; no cross-version or scale mixing, no hidden rows/counts, no answers or keys. INCOMPLETE null (gap), COMPLETE decimal string (zero valid); no clinical interpretation. No visible exact pair or foreign scope: generic 404. total counts visible matched attempts including incomplete; truncated iff total > items.length. Unknown/repeated query fields rejected. Manual records join same visibility-filtered series by exact version+scale; sort by actual date, event timestamp (submittedAt or enteredAt), recordId. No fabricated attempts. Final ordering tie-break source discriminator handles cross-source UUID collision. External methodKind required for external versions, never mix identity namespaces; external scale MANUAL with label.",
+        "description": "Select up to limit newest visible scored attempts by actual civil date DESC, submitted_at DESC, attempt UUID DESC; return ascending by same keys. Scope and existing history visibility applied before exact pair match, count, and cap. Same-day attempts retained individually; no cross-version or scale mixing, no hidden rows/counts, no answers or keys. INCOMPLETE null (gap), COMPLETE decimal string (zero valid); no clinical interpretation. No visible exact pair or foreign scope: generic 404. total counts visible matched attempts including incomplete; truncated iff total > items.length. Unknown/repeated query fields rejected. Manual records join same visibility-filtered series by exact version+scale; sort by actual date, event timestamp (submittedAt or enteredAt), recordId. No fabricated attempts. Final ordering tie-break source discriminator handles cross-source UUID collision. External methodKind required for external versions, never mix identity namespaces; external scale MANUAL with label. EXTERNAL methodKind includes EXTERNAL_ASSIGNMENT and EXTERNAL_HISTORY only exact same method version and field; visibility before total/cap.",
         "security": [
           {
             "clientCookie": []
@@ -14617,6 +14617,626 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ExternalResultCorrect"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/results/external-history/method-versions": {
+      "get": {
+        "tags": [
+          "Test Result History"
+        ],
+        "operationId": "listExternalHistoricalMethodVersions",
+        "summary": "List all owned archived external method versions",
+        "description": "Exact owner/card scope and page/limit. All immutable owned method versions including older, declared fields only. Sort title, methodId, versionNumber DESC, versionId. No URL or patient data.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Historical version metadata page",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalMethodPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale actor identity",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/results/external-history": {
+      "post": {
+        "tags": [
+          "Test Result History"
+        ],
+        "operationId": "createExternalHistoricalResult",
+        "summary": "Create historical external result",
+        "description": "Exact owner/card, owned archived external method version and accessible published prior protocol/stage. Date can predate registration or assignments, must be <= civil today in canonical IANA zone. Explicit visibility, every exact numeric field or null. No assignment/attempt/progress. Canonical replay200, first201, changed HISTORY_CONFLICT409; distinct keys independent.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Create manual historical result",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalHistoricalResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Create manual historical result",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalHistoricalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SESSION_CHANGED or HISTORY_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "HISTORY_CONFLICT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalHistoricalCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/results/external-history/{recordId}/release": {
+      "post": {
+        "tags": [
+          "Test Result History"
+        ],
+        "operationId": "releaseExternalHistoricalResult",
+        "summary": "Release one owner-only external historical record",
+        "description": "Exact owner/card/record, explicit UTF-8 JSON {}, <=1KiB. Idempotent one-way release. No sibling release or visibility override. No query.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Release one historical result",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualHistoryReleaseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale actor identity",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [],
+                "properties": {}
               }
             }
           }
@@ -19436,6 +20056,9 @@
           },
           {
             "$ref": "#/components/schemas/ExternalAssignmentHistoryItem"
+          },
+          {
+            "$ref": "#/components/schemas/PsychExternalHistoryItem"
           }
         ]
       },
@@ -19519,6 +20142,9 @@
           },
           {
             "$ref": "#/components/schemas/ExternalAssignmentHistoryItem"
+          },
+          {
+            "$ref": "#/components/schemas/ClientExternalHistoryItem"
           }
         ]
       },
@@ -19768,6 +20394,80 @@
             "properties": {
               "source": {
                 "const": "EXTERNAL_ASSIGNMENT"
+              },
+              "recordId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "date": {
+                "type": "string",
+                "format": "date"
+              },
+              "enteredAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "status": {
+                "const": "INCOMPLETE"
+              },
+              "value": {
+                "type": "null"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "recordId",
+              "date",
+              "enteredAt",
+              "status",
+              "value"
+            ],
+            "properties": {
+              "source": {
+                "const": "EXTERNAL_HISTORY"
+              },
+              "recordId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "date": {
+                "type": "string",
+                "format": "date"
+              },
+              "enteredAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "status": {
+                "const": "COMPLETE"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^-?(?:0|[1-9]\\d{0,9})\\.\\d{2}$",
+                "not": {
+                  "const": "-0.00"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "recordId",
+              "date",
+              "enteredAt",
+              "status",
+              "value"
+            ],
+            "properties": {
+              "source": {
+                "const": "EXTERNAL_HISTORY"
               },
               "recordId": {
                 "type": "string",
@@ -21305,6 +22005,321 @@
                 }
               }
             }
+          }
+        }
+      },
+      "PsychExternalHistoryItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "recordId",
+          "date",
+          "enteredAt",
+          "protocol",
+          "stage",
+          "test",
+          "result",
+          "authorRole"
+        ],
+        "properties": {
+          "source": {
+            "const": "EXTERNAL_HISTORY"
+          },
+          "recordId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Actual submission civil date in the immutable assignment timezone."
+          },
+          "enteredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "protocol": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "versionId",
+              "title"
+            ],
+            "properties": {
+              "versionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "stage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "test": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "versionId",
+              "templateId",
+              "versionNumber",
+              "title"
+            ],
+            "properties": {
+              "versionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "templateId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "versionNumber": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "result": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "scales",
+              "visibility",
+              "released"
+            ],
+            "properties": {
+              "status": {
+                "const": "SCORED"
+              },
+              "scales": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {
+                  "$ref": "#/components/schemas/ExternalManualScale"
+                }
+              },
+              "visibility": {
+                "enum": [
+                  "OWNER_ONLY",
+                  "CLIENT_VISIBLE"
+                ]
+              },
+              "released": {
+                "type": "boolean"
+              }
+            }
+          },
+          "authorRole": {
+            "const": "PSYCHOLOGIST"
+          }
+        }
+      },
+      "ClientExternalHistoryItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "recordId",
+          "date",
+          "enteredAt",
+          "protocol",
+          "stage",
+          "test",
+          "result",
+          "authorRole"
+        ],
+        "properties": {
+          "source": {
+            "const": "EXTERNAL_HISTORY"
+          },
+          "recordId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Actual submission civil date in the immutable assignment timezone."
+          },
+          "enteredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "protocol": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "versionId",
+              "title"
+            ],
+            "properties": {
+              "versionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "stage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "test": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "versionId",
+              "templateId",
+              "versionNumber",
+              "title"
+            ],
+            "properties": {
+              "versionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "templateId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "versionNumber": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "result": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "scales"
+            ],
+            "properties": {
+              "status": {
+                "const": "SCORED"
+              },
+              "scales": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {
+                  "$ref": "#/components/schemas/ExternalManualScale"
+                }
+              }
+            }
+          },
+          "authorRole": {
+            "const": "PSYCHOLOGIST"
+          }
+        }
+      },
+      "ExternalHistoricalCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "clientRequestId",
+          "protocolVersionId",
+          "stageId",
+          "date",
+          "timeZone",
+          "visibility",
+          "methodVersionId",
+          "values"
+        ],
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "protocolVersionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "timeZone": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Canonical valid IANA time zone or UTC; actual date cannot be after current civil date in this zone."
+          },
+          "visibility": {
+            "enum": [
+              "OWNER_ONLY",
+              "CLIENT_VISIBLE"
+            ]
+          },
+          "methodVersionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "values": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/ExternalValueInput"
+            },
+            "description": "Every exact method field once, canonical bounds or explicit null."
+          }
+        }
+      },
+      "ExternalHistoricalResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "record"
+        ],
+        "properties": {
+          "record": {
+            "$ref": "#/components/schemas/PsychExternalHistoryItem"
           }
         }
       }

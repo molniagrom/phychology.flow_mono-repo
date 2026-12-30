@@ -1,5 +1,6 @@
 import {z} from 'zod'
-import {historyTestSchema,ownerManualRowSchema} from '../../result-history/model/schemas.ts'
+import {externalMethodSchema} from '../../external-method/model/schemas.ts'
+import {historyTestSchema,ownerManualRowSchema,ownerExternalHistoricalRowSchema} from '../../result-history/model/schemas.ts'
 const id=z.uuid()
 const zone=z.string().max(128).transform(value=>{if(value!=='UTC'&&!/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){1,3}$/.test(value))return '';try{return new Intl.DateTimeFormat('en-US',{timeZone:value}).resolvedOptions().timeZone??''}catch{return ''}}).pipe(z.string().min(1))
 export const manualDecimal=z.string().regex(/^-?(?:0|[1-9]\d{0,9})\.\d{2}$/).refine(v=>v!=='-0.00')
@@ -14,3 +15,9 @@ export const HISTORICAL_CATALOG_LIMIT=20
 export const historicalVersionSchema=historyTestSchema
 export const historicalCatalogSchema=z.strictObject({items:z.array(historicalVersionSchema).max(50),page:z.int().min(1).max(10000),limit:z.int().min(1).max(50),total:z.int().nonnegative()}).refine(p=>p.items.length<=p.limit&&new Set(p.items.map(t=>t.versionId)).size===p.items.length&&(p.items.length===0||p.total>=(p.page-1)*p.limit+p.items.length))
 export type HistoricalVersion=z.infer<typeof historicalVersionSchema>
+export const externalHistoricalCatalogSchema=z.strictObject({items:z.array(externalMethodSchema).max(50),page:z.int().min(1).max(10000),limit:z.int().min(1).max(50),total:z.int().nonnegative()}).refine(p=>p.items.length<=p.limit&&new Set(p.items.map(m=>m.versionId)).size===p.items.length&&(p.items.length===0||p.total>=(p.page-1)*p.limit+p.items.length))
+export const externalHistoricalInputSchema=manualInputSchema.omit({testVersionId:true,scales:true}).extend({methodVersionId:id,values:z.array(z.strictObject({fieldId:id,value:manualDecimal.nullable()})).min(1).max(10).refine(s=>new Set(s.map(x=>x.fieldId)).size===s.length)})
+export const externalHistoricalReceiptSchema=z.strictObject({record:ownerExternalHistoricalRowSchema})
+export type ExternalHistoricalInput=z.infer<typeof externalHistoricalInputSchema>
+export type AnyHistoricalInput=HistoricalInput|ExternalHistoricalInput
+export type HistoricalSource='BUILT_IN'|'EXTERNAL'

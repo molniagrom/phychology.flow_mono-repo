@@ -25,7 +25,7 @@ import type {AssignmentTransactionRunner} from '../src/modules/test-assignments/
 import {addCalendarDays} from '../src/modules/therapy-domain/series-schedule.js'
 
 const origin=process.env.APP_ORIGIN??'',root='/api/v1/psychologist/client-cards',clientRoot='/api/v1/client/memberships'
-const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections']
+const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_external_historical_results','client_external_historical_result_releases']
 let db:PoolClient,server:Server,url:string,owner:ProtocolActor,other:ProtocolActor,admin:TestTemplateActor,ownerToken:string,otherToken:string
 let ownVersion:{versionId:string;templateId:string;versionNumber:number;title:string},foreignVersion:typeof ownVersion,globalVersion:typeof ownVersion
 let linked:{cardId:string;membershipId:string;clientId:string;cookie:string},second:typeof linked,foreignLinked:typeof linked,unlinked:string
@@ -981,6 +981,50 @@ test('configured external method versions, manual result completion and correcti
   const clientOwnerPath=clientPath()+'/'+ownerAssigned.id+'/external-result';assert.equal((await get(clientOwnerPath,client())).canEdit,false)
   await denied(await req(clientOwnerPath,{...change,clientRequestId:randomUUID()},client(),'PATCH'),404,'NOT_FOUND')
   const ownerCorrected=await req(ownerResultPath,{...change,clientRequestId:randomUUID()},psych(),'PATCH');assert.equal(ownerCorrected.status,200)
+  // Historical external entries are owner-only and do not fabricate completion.
+  const ownerHistory='/api/v1/psychologist/client-cards/'+linked.cardId+'/results'
+  const hp=ownerHistory+'/external-history',catalog=hp+'/method-versions'
+  const versions=await get(catalog+'?limit=50',psych())
+  assert.equal(versions.total,2);assert.deepEqual(versions.items,[method,v2])
+  assert.deepEqual((await get(catalog+'?page=2&limit=1',psych())).items,[v2])
+  await denied(await req(catalog,undefined,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(catalog+'?page=1&page=2',undefined,psych()),422,'VALIDATION_ERROR')
+  const historical={clientRequestId:randomUUID(),methodVersionId:method.versionId,protocolVersionId:record.protocol.versionId,stageId:record.stage.id,
+    date:'2020-01-02',timeZone:'UTC',visibility:'OWNER_ONLY',values}
+  const priorScope=await get(historyPath+'?limit=50',client()),priorTrend=await get(trendPath,client())
+  const progress=async()=> (await db.query("SELECT (SELECT count(*)::int FROM client_test_assignments) assignments,(SELECT count(*)::int FROM client_test_attempts) attempts,(SELECT count(*)::int FROM client_test_occurrences) occurrences,(SELECT count(*)::int FROM client_external_results) results")).rows[0]
+  const priorProgress=await progress()
+  await denied(await req(hp,historical,client()),401,'UNAUTHENTICATED')
+  await denied(await req(hp,historical,{Cookie:'pf_admin_session='+adminToken,'X-Expected-Psychologist-Id':owner.id}),401,'UNAUTHENTICATED')
+  await denied(await req(hp,historical,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(hp,{...historical,methodVersionId:foreignMethod.versionId},psych()),404,'NOT_FOUND')
+  await denied(await req(hp,{...historical,stageId:randomUUID()},psych()),404,'NOT_FOUND')
+  await denied(await req(hp,{...historical,date:'9999-12-31'},psych()),422,'VALIDATION_ERROR')
+  await denied(await req(hp,{...historical,timeZone:'Moon/Base'},psych()),422,'VALIDATION_ERROR')
+  await denied(await req(hp,{...historical,values:[{...values[0],value:'10.01'},values[1]]},psych()),422,'VALIDATION_ERROR')
+  await denied(await req(hp,{...historical,values:[{...values[0],value:'1e3'},values[1]]},psych()),422,'VALIDATION_ERROR')
+  const made=await req(hp,historical,psych());assert.equal(made.status,201);const historicalRecord=(await made.json()).record
+  assert.equal(historicalRecord.source,'EXTERNAL_HISTORY');assert.equal(historicalRecord.authorRole,'PSYCHOLOGIST')
+  assert.equal(historicalRecord.result.visibility,'OWNER_ONLY');assert.equal(historicalRecord.result.released,false)
+  assert.deepEqual(historicalRecord.result.scales,[{scaleId:values[0].fieldId,label:'Quantity',aggregation:'MANUAL',status:'COMPLETE',value:'0.00'},{scaleId:values[1].fieldId,label:'Optional',aggregation:'MANUAL',status:'INCOMPLETE',value:null}])
+  assert.ok(!('assignmentId' in historicalRecord)&&!('attemptId' in historicalRecord))
+  const replay=await req(hp,{...historical,values:[...values].reverse()},psych());assert.equal(replay.status,200);assert.deepEqual((await replay.json()).record,historicalRecord)
+  await denied(await req(hp,{...historical,date:'2020-01-03'},psych()),409,'HISTORY_CONFLICT')
+  assert.deepEqual(await get(historyPath+'?limit=50',client()),priorScope)
+  assert.deepEqual(await get(trendPath,client()),priorTrend)
+  assert.equal((await get(ownerHistory+'/trend?methodKind=EXTERNAL&versionId='+method.versionId+'&scaleId='+values[0].fieldId,psych())).total,priorTrend.total+1)
+  const release=hp+'/'+historicalRecord.recordId+'/release'
+  await denied(await req(release,{},psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(release,undefined,psych(),'POST'),422,'VALIDATION_ERROR')
+  const bom=await fetch(url+release,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...psych()},body:'\uFEFF'})
+  ids.add(bom.headers.get('X-Request-Id')!);await denied(bom,422,'VALIDATION_ERROR')
+  assert.deepEqual(await get(trendPath,client()),priorTrend)
+  for(let i=0;i<2;i++){const r=await req(release,{},psych());assert.equal(r.status,200);assert.deepEqual(await r.json(),{released:true})}
+  const mixed=await get(trendPath,client());assert.equal(mixed.total,priorTrend.total+1)
+  assert.equal(mixed.items[0].source,'EXTERNAL_HISTORY');assert.equal(mixed.items[0].recordId,historicalRecord.recordId);assert.equal(mixed.items[0].value,'0.00')
+  const shared=(await get(historyPath+'?limit=50',client())).items.find((row:{recordId:string})=>row.recordId===historicalRecord.recordId)
+  assert.ok(!('visibility' in shared.result)&&!('released' in shared.result))
+  assert.deepEqual(await progress(),priorProgress)
   for(const table of ['client_external_results','client_external_result_corrections','external_method_versions']){
     await db.query('SAVEPOINT external_immutable')
     const key=table==='client_external_result_corrections'?'record_id':'id'
