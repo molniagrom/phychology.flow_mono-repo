@@ -2,3 +2,5 @@ export {ASSIGNMENT_LIMIT,assignmentInputSchema,assignmentQuestionSchema,builtInA
 export {getPsychAssignments,createAssignment,getClientAssignments,getClientAssignment} from './api/assignmentApi.ts'
 export {assignmentsKey,assignmentsOptions} from './model/queries.ts'
 export {availableVisibility,type ResultVisibility} from './model/schemas.ts'
+export {continuationSource,continuationInputSchema,type ContinuationInput,type ContinuationConfirmation,type ContinuationPreview} from './model/continuation.ts'
+export {previewContinuation,confirmContinuation,type ContinuationScope} from './api/continuationApi.ts'

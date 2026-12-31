@@ -1,3 +1,61 @@
+.assignments-workspace .series-continuation {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding-block: var(--space-4);
+  border-block: 1px solid var(--line);
+}
+
+.series-continuation h4 {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.series-continuation form {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.assignments-workspace .series-continuation .series-continuation__fields select {
+  padding-inline: var(--space-2);
+  font-size: max(var(--label), .875rem);
+}
+
+.series-continuation__fields .assignments-muted {
+  font-weight: 400;
+}
+
+.series-continuation__fields {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+  min-inline-size: 0;
+}
+
+.series-continuation__preview {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  background: var(--wash);
+  border-inline-start: 3px solid var(--accent-ink);
+  border-radius: var(--radius-control);
+  padding: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.series-continuation__preview dd {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (max-width: 520px) {
+  .series-continuation .assignments-actions button {
+    width: 100%;
+  }
+}
+
 .assignments-workspace {
   display: grid;
   gap: var(--space-4);

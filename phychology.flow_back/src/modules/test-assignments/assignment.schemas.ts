@@ -34,6 +34,18 @@ const source=z.discriminatedUnion('kind',[
 export const assignmentCreate=z.strictObject({clientRequestId:assignmentId,schedule,source}).refine(value=>value.source.kind==='BUILT_IN'||value.schedule.mode==='single')
 export type AssignmentInput=z.output<typeof assignmentCreate>
 export type AssignmentPage=z.output<typeof assignmentPage>
+const expectedTotal=z.number().int().min(2).max(60)
+const extend={kind:z.literal('EXTEND'),expectedTotal,additionalSlots:z.number().int().min(1).max(58)}
+const fresh={kind:z.literal('NEW'),expectedTotal,schedule:schedule.refine(value=>value.mode!=='single'),
+  resultVisibility:z.enum(['FULL','AFTER_REVIEW','SCORES_ONLY'])}
+const confirmation={clientRequestId:assignmentId,previewHash:z.string().regex(/^[0-9a-f]{64}$/)}
+export const continuationPreview=z.discriminatedUnion('kind',[z.strictObject(extend),z.strictObject(fresh)])
+export const continuationConfirm=z.discriminatedUnion('kind',[
+  z.strictObject({...extend,...confirmation}),z.strictObject({...fresh,...confirmation}),
+])
+export type ContinuationInput=z.output<typeof continuationPreview>
+export type ContinuationConfirmation=z.output<typeof continuationConfirm>
+
 const decisionBase={expectedRevision:z.number().int().min(0).max(2147483646),clientRequestId:assignmentId}
 export const occurrenceDecision=z.discriminatedUnion('kind',[
   z.strictObject({...decisionBase,kind:z.literal('CANCEL')}),

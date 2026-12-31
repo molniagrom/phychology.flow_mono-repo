@@ -12,6 +12,7 @@ const recurringCommon={...scheduleCommon,total:z.int().min(2).max(60),intervalDa
 const calendarSchedule=z.strictObject({...recurringCommon,mode:z.literal('calendar'),missedPolicy:z.enum(['continue','pause'])})
 const completionSchedule=z.strictObject({...recurringCommon,mode:z.literal('afterCompletion')})
 const scheduleInput=z.discriminatedUnion('mode',[singleSchedule,calendarSchedule,completionSchedule])
+export const recurringInput=z.discriminatedUnion('mode',[calendarSchedule,completionSchedule])
 const singleScheduleSchema=singleSchedule.extend({opensOn:civil,availability:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE','FINISHED']),finishedAt:stamp.optional()})
  .refine(s=>Date.parse(s.firstDate+'T00:00:00Z')-Date.parse(s.opensOn+'T00:00:00Z')===s.earlyOpeningDays*86400000&&(s.availability==='FINISHED')===(s.finishedAt!==undefined))
 const recurringProjection={opensOn:civil,availability:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE','PAUSED','COMPLETED','ENDED_WITH_MISSES','FINISHED']),finishedAt:stamp.optional(),completed:z.int().min(0).max(60),cancelled:z.int().min(0).max(60),nextOccurrenceId:uuid.nullable(),nextPlannedDate:civil.nullable(),nextOpensOn:civil.nullable()}
@@ -27,7 +28,7 @@ const calendarScheduleSchema=calendarSchedule.extend(recurringProjection).refine
 const completionScheduleSchema=completionSchedule.extend(recurringProjection).refine(validSeries)
 const scheduleSchema=z.discriminatedUnion('mode',[singleScheduleSchema,calendarScheduleSchema,completionScheduleSchema])
 export type RecurringSchedule=z.infer<typeof calendarScheduleSchema>|z.infer<typeof completionScheduleSchema>
-const visibility=z.enum(['FULL','SCORES_ONLY','AFTER_REVIEW'])
+export const visibility=z.enum(['FULL','SCORES_ONLY','AFTER_REVIEW'])
 export type ResultVisibility = z.infer<typeof visibility>
 export function availableVisibility(kind:'SCORED'|'UNSCORED'|undefined, value:string):value is ResultVisibility{
  return !!kind && (value==='AFTER_REVIEW'||value===(kind==='SCORED'?'SCORES_ONLY':'FULL'))
@@ -41,9 +42,17 @@ const builtInSummary=z.strictObject({kind:z.literal('BUILT_IN'),versionId:uuid,v
 const pair=(s:{methodVersionId?:string;externalCompleted?:boolean})=>(s.methodVersionId!==undefined)===(s.externalCompleted!==undefined)
 const externalSummary=z.strictObject({kind:z.literal('EXTERNAL'),title,methodVersionId:uuid.optional(),externalCompleted:z.boolean().optional()}).refine(pair)
 const psychExternalSource=externalSource.extend({externalCompleted:z.boolean().optional()}).refine(pair)
-const psychSource=z.discriminatedUnion('kind',[builtInSummary.extend({resultVisibility:visibility}),psychExternalSource])
+const psychSource=z.discriminatedUnion('kind',[builtInSummary.extend({
+ resultVisibility:visibility,
+ templateKind:z.enum(['SCORED','UNSCORED']).optional(),
+ continuationUsed:z.boolean().optional(),
+}),psychExternalSource])
 const base={id:uuid,schedule:scheduleSchema,createdAt:stamp}
-export const psychSchema=z.strictObject({...base,cardId:uuid,protocolVersionId:uuid,stageId:uuid,source:psychSource}).refine(a=>a.source.kind==='BUILT_IN'||a.schedule.mode==='single')
+export const psychSchema=z.strictObject({...base,cardId:uuid,protocolVersionId:uuid,stageId:uuid,source:psychSource}).refine(({source,schedule})=>{
+ if(source.kind==='EXTERNAL')return schedule.mode==='single'
+ if(source.templateKind===undefined&&source.continuationUsed===undefined)return true
+ return schedule.mode!=='single'&&schedule.availability==='COMPLETED'&&source.continuationUsed!==undefined&&availableVisibility(source.templateKind,source.resultVisibility)
+})
 export const clientSchema=z.strictObject({...base,source:z.discriminatedUnion('kind',[builtInSummary,externalSummary])})
 const text=(n:number)=>z.string().max(n).refine(s=>!s.includes('\u0000'))
 const questionBase={id:uuid,prompt:text(500).refine(s=>s.trim().length>0),required:z.boolean()}

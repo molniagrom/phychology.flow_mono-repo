@@ -1,5 +1,6 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {ApiError,ProtocolError} from '@/shared/api/http'
+import {compatiblePlan} from './seriesProgress'
 import {getClientSession} from '@/entities/client-session'
 import {getClientOccurrences,getClientOccurrence,type Occurrence,type OccurrenceDetail,type OccurrenceList} from '@/entities/occurrence'
 
@@ -22,7 +23,7 @@ export function useClientSeries({actorId,membershipId,assignmentId,total,accessB
   void (async()=>{
    try{
     const data=await getClientOccurrences(actorId,membershipId,assignmentId,controller.signal)
-    if(data.total!==total)throw new ProtocolError()
+    if(!compatiblePlan(total,data))throw new ProtocolError()
     if(controller.signal.aborted)return
     if(!await owned(controller.signal)){if(!controller.signal.aborted)retire(true);return}
     if(!controller.signal.aborted&&!retired.current)setState({kind:'ready',data})

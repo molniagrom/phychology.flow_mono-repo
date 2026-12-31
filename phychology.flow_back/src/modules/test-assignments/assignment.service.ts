@@ -1,3 +1,6 @@
+import {continuationService} from './continuation.service.js'
+import {continuationQueries} from './continuation.repository.js'
+import {AssignmentError} from './assignment.errors.js'
 import {authorizePsychSession} from '../auth/psych-lock.service.js'
 import {randomUUID} from 'node:crypto'
 import type {Pool,PoolClient} from 'pg'
@@ -11,13 +14,12 @@ import {openingWindow} from '../therapy-domain/series-schedule.js'
 
 type Schedule=AssignmentInput['schedule']&{opensOn:string;availability:Availability|'COMPLETED'|'ENDED_WITH_MISSES'|'PAUSED'|'FINISHED';finishedAt?:string;completed?:number;cancelled?:number;nextOccurrenceId?:string|null;nextPlannedDate?:string|null;nextOpensOn?:string|null}
 type BuiltInSource={kind:'BUILT_IN';title:string;versionId:string;versionNumber:number;resultVisibility:'FULL'|'AFTER_REVIEW'|'SCORES_ONLY'}
+type CompletedMetadata={templateKind?:'SCORED'|'UNSCORED';continuationUsed?:boolean}
 type ExternalSource={kind:'EXTERNAL';title:string;url:string;sourceNote:string;methodVersionId?:string;externalCompleted?:boolean}
-export type PsychAssignment={id:string;cardId:string;protocolVersionId:string;stageId:string;createdAt:string;schedule:Schedule;source:BuiltInSource|ExternalSource}
+export type PsychAssignment={id:string;cardId:string;protocolVersionId:string;stageId:string;createdAt:string;schedule:Schedule;source:(BuiltInSource&CompletedMetadata)|ExternalSource}
 export type ClientAssignment={id:string;createdAt:string;schedule:Schedule;source:Omit<BuiltInSource,'resultVisibility'>|Pick<ExternalSource,'kind'|'title'|'methodVersionId'|'externalCompleted'>}
 
-export class AssignmentError extends Error{
-  constructor(public readonly code:'NOT_FOUND'|'ASSIGNMENT_CONFLICT'|'ASSIGNMENT_NOT_OPEN'|'VALIDATION_ERROR'|'UNAUTHENTICATED'|'SESSION_CHANGED'|'OCCURRENCE_NOT_CURRENT'|'OCCURRENCE_PAUSED'|'OCCURRENCE_DECISION_CONFLICT'|'OCCURRENCE_TRANSFER_INVALID'|'ASSIGNMENT_FINISHED'){super(code)}
-}
+export {AssignmentError} from './assignment.errors.js'
 export function assignmentState(r:AssignmentRow){return seriesState(storedSchedule(r),r.today,r.occurrences,r)}
 function schedule(r:AssignmentRow):Schedule{
   if(r.mode==='single')return {mode:'single',total:1,firstDate:r.firstDate,timeZone:r.timeZone,earlyOpeningDays:r.earlyOpeningDays,opensOn:r.opensOn,availability:r.finishedAt?'FINISHED':r.availability,...(r.finishedAt?{finishedAt:new Date(r.finishedAt).toISOString()}:{})}
@@ -75,7 +77,21 @@ export function assignmentService(db:PoolClient){
         if(src.methodVersionId&&!await queries.accessibleExternalMethod(owner,src.methodVersionId))throw new AssignmentError('NOT_FOUND')
       }
   }
+  async function psychItems(owner:string,cardId:string,rows:AssignmentRow[]){
+    const items=rows.map(psychDto)
+    const completed=items.filter(item=>item.schedule.mode!=='single'&&item.schedule.availability==='COMPLETED')
+    const metadata=await continuationQueries(db).info(owner,cardId,completed.map(item=>item.id))
+    for(const item of completed){
+      const info=metadata.find(value=>value.id===item.id)
+      if(info&&item.source.kind==='BUILT_IN'){
+        item.source.templateKind=info.templateKind
+        item.source.continuationUsed=info.continuationUsed
+      }
+    }
+    return items
+  }
   return {
+    ...continuationService(db,validate),
     validate,
     authorizePsych:(token:unknown,owner:string)=>authorizePsychSession(db,token,owner),
     async create(owner:string,cardId:string,input:AssignmentInput){
@@ -83,8 +99,11 @@ export function assignmentService(db:PoolClient){
       const card=await requireOwnedLinkedCard(owner,cardId,true)
       const existing=await queries.findByRequest(owner,cardId,input.clientRequestId)
       if(existing){
-        if(!matches(existing,input))throw new AssignmentError('ASSIGNMENT_CONFLICT')
-        return {created:false,assignment:psychDto(existing)}
+        const original=existing.mode==='single'?existing.total:
+          (await continuationQueries(db).info(owner,cardId,[existing.id]))[0]?.originalTotal
+        if(!original||!matches({...existing,total:original},input))throw new AssignmentError('ASSIGNMENT_CONFLICT')
+        return {created:false,assignment:(await psychItems(owner,cardId,[existing]))[0],
+          ...(original!==existing.total?{originalTotal:original}:{})}
       }
       await validate(owner,input)
       const row=await queries.insert(randomUUID(),owner,cardId,card,input)
@@ -94,7 +113,7 @@ export function assignmentService(db:PoolClient){
     async listPsych(owner:string,cardId:string,page:AssignmentPage){
       await requireOwnedLinkedCard(owner,cardId)
       const result=await queries.listOwned(owner,cardId,page)
-      return {...result,items:result.items.map(psychDto)}
+      return {...result,items:await psychItems(owner,cardId,result.items)}
     },
     async listClient(token:unknown,expected:string|undefined,membershipId:string,page:AssignmentPage){
       const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
@@ -184,6 +203,7 @@ export type AssignmentService=ReturnType<typeof assignmentService>
 export function withAssignmentTransaction<T>(pool:Pool,work:(service:AssignmentService)=>Promise<T>):Promise<T>{
   return runAssignmentTransaction(pool,db=>work(assignmentService(db))).catch(error=>{
     if(error&&typeof error==='object'&&'code' in error&&error.code==='23514'&&'message' in error){
+      if(error.message==='Continuation unavailable')throw new AssignmentError('ASSIGNMENT_CONFLICT')
       if(error.message==='Unsafe transfer window')throw new AssignmentError('OCCURRENCE_TRANSFER_INVALID')
       if(error.message==='Occurrence decision revision conflict'||error.message==='Occurrence is not an unresolved miss'||error.message==='Completed occurrence cannot be resolved')throw new AssignmentError('OCCURRENCE_DECISION_CONFLICT')
     }

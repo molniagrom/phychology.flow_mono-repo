@@ -4,6 +4,7 @@ import {ApiError} from '@/shared/api/http'
 import {SESSION_KEY,PSYCHOLOGIST_LOGOUT_KEY,type SessionUser} from '@/entities/session'
 import {assignmentInputSchema,assignmentsKey,assignmentsOptions,createAssignment,availableVisibility,type ResultVisibility,type AssignmentInput} from '@/entities/assignment'
 import {getPublishedTemplates,getExternalLinks} from '@/entities/test-template'
+import type {ContinuationKind} from './continuation'
 
 const isBoundary=(e:unknown)=>e instanceof ApiError&&(e.status===401||e.status===403||e.code==='SESSION_CHANGED')
 export type Outcome='uncertain'|'invalid'|'missing'|'conflict'|'failed'
@@ -20,6 +21,8 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  const [page,setPage]=useState(1),[editor,setEditor]=useState(false),[busy,setBusy]=useState(false)
  const [documentReady,setDocumentReady]=useState(true)
  const [submittedSelection,setSubmittedSelection]=useState<string|null>(null)
+ const [continuationId,setContinuationId]=useState<string|null>(null)
+ const [continued,setContinued]=useState<ContinuationKind|null>(null)
  const [previousVerified,setPreviousVerified]=useState(verified)
  const [notice,setNotice]=useState(false),[outcome,setOutcome]=useState<Outcome|null>(null),[attempt,setAttempt]=useState<AssignmentInput|null>(null),[checked,setChecked]=useState(false)
  const [kind,setKind]=useState<''|'BUILT_IN'|'EXTERNAL'>(''),[sourcePage,setSourcePage]=useState(1),[versionId,setVersionId]=useState(''),[visibility,setVisibility]=useState<''|ResultVisibility>('')
@@ -41,6 +44,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  const catalog=verified&&documentReady&&!boundary&&sources.isSuccess&&!sources.isFetching?sources.data:undefined
  const selectedVersion=catalog?.kind==='BUILT_IN'?catalog.items.find(item=>item.versionId===versionId):undefined
  const data=ready?query.data:undefined
+ if(continuationId&&!data)setContinuationId(null)
  if(submittedSelection&&data&&!data.items.some(item=>item.id===submittedSelection&&(item.source.kind==='BUILT_IN'||!!item.source.methodVersionId)))setSubmittedSelection(null)
  useLayoutEffect(()=>{live.current=ready;return()=>{live.current=false}},[ready])
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;write.current?.abort();write.current=null}},[])
@@ -76,7 +80,17 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  function reset(){
   setKind('');setSourcePage(1);setVersionId('');setVisibility('');setTitle('');setUrl('');setSourceNote('');setMethodVersionId('');setMethodEditing(false);setFirstDate('');setZone('');setEarly('0');setTotal('1');setMode('');setInterval('');setMissedPolicy('');setRequestId(crypto.randomUUID());setAttempt(null);setOutcome(null);setChecked(false)
  }
- function openEditor(){setSubmittedSelection(null);reset();setNotice(false);setEditor(true)}
+ function openEditor(){if(continuationId)return;setSubmittedSelection(null);reset();setNotice(false);setContinued(null);setEditor(true)}
+ function lockContinuation(id:string,locked:boolean){
+  setContinuationId(locked?id:null)
+  if(locked){setNotice(false);setContinued(null)}
+ }
+ function finishContinuation(action:ContinuationKind|'RELOAD'){
+  setContinuationId(null)
+  setContinued(action==='RELOAD'?null:action)
+  if(action==='NEW')setPage(1)
+  void client.invalidateQueries({queryKey:assignmentsKey(actorId,cardId)})
+ }
  function cancelEditor(){reset();setEditor(false)}
  const uncertain=outcome==='uncertain'
  const fieldsDisabled=busy||uncertain||!ready
@@ -127,6 +141,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  function closeSubmitted(){setSubmittedSelection(null)}
  function changeSourcePage(value:number){setSourcePage(value);changeVersion('')}
  return {
+  continuationId,lockContinuation,finishContinuation,continued,
   visible:verified&&documentReady&&!boundary,ready,data,catalog,page,setPage,sourcePage,
   editor,busy,notice,outcome,uncertain,hasAttempt:!!attempt,checked,fieldsDisabled,
   kind,selectedVersion,visibility,title,url,sourceNote,methodVersionId,setMethodVersionId,methodEditing,setMethodEditing,firstDate,zone,early,total,mode,interval,missedPolicy,availableZones,

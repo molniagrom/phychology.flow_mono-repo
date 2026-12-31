@@ -1,5 +1,6 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {ApiError,ProtocolError} from '@/shared/api/http'
+import {compatiblePlan} from './seriesProgress'
 import {getSession} from '@/entities/session'
 import {getPsychOccurrences,decideOccurrence,occurrenceDecisionInputSchema,type PsychOccurrence,type PsychOccurrenceList,type OccurrenceDecisionInput} from '@/entities/occurrence'
 
@@ -20,7 +21,7 @@ export function usePsychSeries({actorId,cardId,assignmentId,total,accessBoundary
   if(notify)boundaryRef.current()
  }
  async function owned(signal:AbortSignal){const session=await getSession(signal);return session?.id===actorId}
- function validData(data:PsychOccurrenceList){if(data.total!==total)throw new ProtocolError();return data}
+ function validData(data:PsychOccurrenceList){if(!compatiblePlan(total,data))throw new ProtocolError();return data}
  useEffect(()=>{
   mounted.current=true;retired.current=false
   const controller=new AbortController();active.current=controller

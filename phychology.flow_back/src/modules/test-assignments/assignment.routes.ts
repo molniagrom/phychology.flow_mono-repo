@@ -6,7 +6,7 @@ import {requirePsychologist} from '../auth/auth.controller.js'
 import {AuthError} from '../auth/auth.errors.js'
 import {requireSameOrigin} from '../auth/request-origin.js'
 import {COOKIE_NAME} from '../client-identity/client-identity.repository.js'
-import {assignmentId,assignmentCreate,assignmentPage,occurrenceDecision} from './assignment.schemas.js'
+import {continuationPreview,continuationConfirm,assignmentId,assignmentCreate,assignmentPage,occurrenceDecision} from './assignment.schemas.js'
 import {AssignmentError,withAssignmentTransaction,type AssignmentService} from './assignment.service.js'
 
 export type AssignmentTransactionRunner=<T>(work:(service:AssignmentService)=>Promise<T>)=>Promise<T>
@@ -70,6 +70,19 @@ export function createPsychAssignmentRouter(run:AssignmentTransactionRunner=actu
     const cardId=parse(assignmentId,req.params.cardId),id=parse(assignmentId,req.params.assignmentId)
     res.json(await operation(scoped(run,req.cookies?.pf_session,owner(res)), service =>service.listPsychOccurrences(owner(res),cardId,id)))
   })
+  router.post<{cardId:string;assignmentId:string}>('/:assignmentId/continuations/preview',requireJson,express.json({limit:'16kb'}),async(req,res)=>{
+    requireNoQuery(req.originalUrl)
+    const cardId=parse(assignmentId,req.params.cardId),id=parse(assignmentId,req.params.assignmentId)
+    const input=parse(continuationPreview,req.body)
+    res.json(await operation(scoped(run,req.cookies?.pf_session,owner(res)),service=>service.previewContinuation(owner(res),cardId,id,input)))
+  })
+  router.post<{cardId:string;assignmentId:string}>('/:assignmentId/continuations/confirm',requireJson,express.json({limit:'16kb'}),async(req,res)=>{
+    requireNoQuery(req.originalUrl)
+    const cardId=parse(assignmentId,req.params.cardId),id=parse(assignmentId,req.params.assignmentId)
+    const input=parse(continuationConfirm,req.body)
+    const result=await operation(scoped(run,req.cookies?.pf_session,owner(res)),service=>service.confirmContinuation(owner(res),cardId,id,input))
+    res.status(result.created?201:200).json(result.receipt)
+  })
   router.post<{cardId:string;assignmentId:string;occurrenceId:string}>('/:assignmentId/occurrences/:occurrenceId/decision',requireJson,express.json({limit:'16kb'}),async(req,res)=>{
     requireNoQuery(req.originalUrl)
     const cardId=parse(assignmentId,req.params.cardId),id=parse(assignmentId,req.params.assignmentId),occurrenceId=parse(assignmentId,req.params.occurrenceId)
@@ -81,7 +94,8 @@ export function createPsychAssignmentRouter(run:AssignmentTransactionRunner=actu
     requireNoQuery(req.originalUrl)
     const id=parse(assignmentId,req.params.cardId),input=parse(assignmentCreate,req.body)
     const result=await operation(scoped(run,req.cookies?.pf_session,owner(res)), service =>service.create(owner(res),id,input))
-    res.status(result.created?201:200).json({assignment:result.assignment})
+    res.status(result.created?201:200).json({assignment:result.assignment,
+      ...('originalTotal' in result?{originalTotal:result.originalTotal}:{})})
   })
   return router
 }

@@ -18291,6 +18291,379 @@
           }
         }
       }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/assignments/{assignmentId}/continuations/preview": {
+      "post": {
+        "tags": [
+          "Recurring Test Occurrences"
+        ],
+        "operationId": "previewSeriesContinuation",
+        "summary": "Preview extension or new series",
+        "description": "Completed recurring built-in series. Same pinned version. EXTEND retains schedule, NEW uses current stage. Exact Origin, no query, JSON up to 16 KiB.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "kind",
+                      "expectedTotal",
+                      "additionalSlots"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "const": "EXTEND"
+                      },
+                      "expectedTotal": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "maximum": 60
+                      },
+                      "additionalSlots": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 58
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "kind",
+                      "expectedTotal",
+                      "schedule",
+                      "resultVisibility"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "const": "NEW"
+                      },
+                      "expectedTotal": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "maximum": 60
+                      },
+                      "schedule": {
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/CalendarAssignmentScheduleInput"
+                          },
+                          {
+                            "$ref": "#/components/schemas/AfterCompletionAssignmentScheduleInput"
+                          }
+                        ]
+                      },
+                      "resultVisibility": {
+                        "type": "string",
+                        "enum": [
+                          "FULL",
+                          "AFTER_REVIEW",
+                          "SCORES_ONLY"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Preview without assignment writes",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuationPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "description": "Card or assignment unavailable"
+          },
+          "409": {
+            "description": "Session changed, incompatible plan, stale preview or competing confirmation"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/assignments/{assignmentId}/continuations/confirm": {
+      "post": {
+        "tags": [
+          "Recurring Test Occurrences"
+        ],
+        "operationId": "confirmSeriesContinuation",
+        "summary": "Confirm extension or new series",
+        "description": "Completed recurring built-in series. Same pinned version. EXTEND retains schedule, NEW uses current stage. Exact Origin, no query, JSON up to 16 KiB.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "kind",
+                      "expectedTotal",
+                      "additionalSlots",
+                      "clientRequestId",
+                      "previewHash"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "const": "EXTEND"
+                      },
+                      "expectedTotal": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "maximum": 60
+                      },
+                      "additionalSlots": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 58
+                      },
+                      "clientRequestId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "previewHash": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "kind",
+                      "expectedTotal",
+                      "schedule",
+                      "resultVisibility",
+                      "clientRequestId",
+                      "previewHash"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "const": "NEW"
+                      },
+                      "expectedTotal": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "maximum": 60
+                      },
+                      "schedule": {
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/CalendarAssignmentScheduleInput"
+                          },
+                          {
+                            "$ref": "#/components/schemas/AfterCompletionAssignmentScheduleInput"
+                          }
+                        ]
+                      },
+                      "resultVisibility": {
+                        "type": "string",
+                        "enum": [
+                          "FULL",
+                          "AFTER_REVIEW",
+                          "SCORES_ONLY"
+                        ]
+                      },
+                      "clientRequestId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "previewHash": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exact replay",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuationReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Confirmed once",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinuationReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "404": {
+            "description": "Card or assignment unavailable"
+          },
+          "409": {
+            "description": "Session changed, incompatible plan, stale preview or competing confirmation"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -20556,6 +20929,18 @@
               "versionNumber": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "templateKind": {
+                "type": "string",
+                "enum": [
+                  "SCORED",
+                  "UNSCORED"
+                ],
+                "description": "Completed recurring assignments only."
+              },
+              "continuationUsed": {
+                "type": "boolean",
+                "description": "The completed plan already has a continuation receipt."
               }
             }
           },
@@ -20651,6 +21036,12 @@
         "properties": {
           "assignment": {
             "$ref": "#/components/schemas/PsychAssignment"
+          },
+          "originalTotal": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 59,
+            "description": "Only on create replay following extension. The assignment shows the current total."
           }
         }
       },
@@ -26978,6 +27369,79 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "ContinuationPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "previousTotal",
+          "total",
+          "nextPlannedDate",
+          "nextOpensOn",
+          "previewHash"
+        ],
+        "properties": {
+          "previousTotal": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60
+          },
+          "nextPlannedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "nextOpensOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "previewHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      },
+      "ContinuationReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "sourceAssignmentId",
+          "assignmentId",
+          "previousTotal",
+          "total"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "EXTEND",
+              "NEW"
+            ]
+          },
+          "sourceAssignmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assignmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "previousTotal": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60
           }
         }
       }
