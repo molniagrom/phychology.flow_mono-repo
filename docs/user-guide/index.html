@@ -57,6 +57,14 @@ dialog::backdrop{background:#0b302c85;backdrop-filter:blur(5px)}
 #sim .shield{background:var(--pine);color:white;text-align:center;border-radius:14px;padding:20px;margin:10px 0;font-size:20px}
 #sim .shield svg{display:block;width:44px;margin:0 auto 8px}
 #sim #actions:empty{display:none}
+#sim #actions{scroll-margin-block:24px;border-radius:12px}
+#sim #actions.highlight{outline:3px solid #a45306;outline-offset:5px;box-shadow:0 0 0 11px #ffe4aa}
+#sim #actions.highlight :focus{outline:3px solid #2372ca;outline-offset:1px}
+@media(prefers-reduced-motion:no-preference){
+ #sim #actions.highlight{animation:showChoices .55s ease-out}
+ @keyframes showChoices{from{box-shadow:0 0 0 14px #efaf42}}
+}
+@media(max-width:360px){#sim .row #play{padding-inline:4px;font-size:12px}}
 #sim .note{margin:20px auto;text-align:center;color:#536c66}
 @media(max-width:1170px){.layout{grid-template-columns:minmax(0,1fr) 284px}#sim .side{display:none}#sim #pick{display:block;margin-bottom:14px;max-width:100%}}
 @media(max-width:860px){.layout{grid-template-columns:minmax(0,1fr);gap:10px}#sim .map{height:295px}#sim .bar{margin-bottom:10px;padding:10px 0;gap:4px}#sim #pick{width:100%;margin-bottom:10px}#sim .intro{padding:14px}#sim .panel{padding:15px}#sim .keys{display:none}#sim .route{font-size:12px;padding:10px 4px;gap:5px}#sim .player{padding:8px}#sim .row{gap:5px}#sim .row>*{font-size:13px;padding:6px}#sim .bar a{font-size:13px}#sim .brand{width:100%;font-size:14px}#sim .tag{font-size:11px}#sim h1{font-size:26px}}
@@ -76,7 +84,7 @@ dialog::backdrop{background:#0b302c85;backdrop-filter:blur(5px)}
 <div class="row"><button id="reset" aria-label="Сбросить сценарий" title="Сначала">↺</button><button id="prev" aria-label="Назад">◀</button><button id="play" class="go">▶ Пуск</button><button id="next" aria-label="Вперёд">▶</button><select id="speed" aria-label="Скорость"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></div>
 <div class="keys">← → Шаги　·　Пробел — пуск или пауза　·　R — сначала</div></div></div>
 <div class="paper panel"><div aria-live="polite"><div class="cap" id="step"></div><h2 id="heading"></h2><div id="explain"></div><div class="state"><span class="cap">Состояние</span><div id="fact"></div></div></div>
-<div id="actions"></div><a id="manual">Инструкция и проверки ↓</a></div></div>
+<div id="actions" role="group" aria-labelledby="heading"></div><a id="manual">Инструкция и проверки ↓</a></div></div>
 <div class="note">Учебная схема · Все изменения остаются на странице. Подключения к сервисам и базе нет.</div>
 <dialog id="info" aria-labelledby="who"><form method="dialog"><button>Закрыть ×</button></form><div id="portrait"></div><h2 id="who"></h2><p id="about"></p><div id="related"></div></dialog>
 </div><script>
@@ -198,7 +206,7 @@ function draw(){
 }
 new ResizeObserver(draw).observe($('map'));
 const step=()=>flow.steps[i],end=()=>i===flow.steps.length-1;
-function stop(){run=false;clearTimeout(timer);clearInterval(clock);put('play',step()[5]?'Выбор ↓':end()?'↺ Повтор':'▶ Пуск');draw()}
+function stop(){run=false;clearTimeout(timer);clearInterval(clock);put('play',step()[5]?'Перейти к выбору':end()?'↺ Повтор':'▶ Пуск');draw()}
 function move(j){i=j;render()}
 function jump(j){
  stop();if(j<0||j>=flow.steps.length)return;
@@ -208,7 +216,21 @@ function jump(j){
 function play(){
  if(run){stop();return}
  if(end())start(scenario);
- if(step()[5]){$('actions').querySelector('button,input,select')?.focus();return}
+ if(step()[5]){
+  const box=$('actions');
+  const first=box.querySelector('button:enabled,input:enabled,select:enabled');
+  if(!first)return;
+  box.classList.remove('highlight');
+  void box.offsetWidth;
+  box.classList.add('highlight');
+  first.focus({preventScroll:true});
+  const narrow=matchMedia('(max-width:860px)').matches;
+  const rect=box.getBoundingClientRect();
+  if(narrow||rect.top<12||rect.bottom>innerHeight-12){
+   box.scrollIntoView({block:narrow?'center':'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  }
+  return
+ }
  run=true;render()
 }
 function start(s){
@@ -242,7 +264,7 @@ function outcome(){
  put('fact',text)
 }
 function actions(type){
- const b=branch,box=$('actions');box.replaceChildren();
+ const b=branch,box=$('actions');box.classList.remove('highlight');box.replaceChildren();
  const option=(label,fn=()=>{})=>button('actions',label,()=>{fn();move(i+1);$('play').focus({preventScroll:true})},'go');
  const ask={release:'Открыть баллы клиенту',send:'Отправить ответы',import:'Подтвердить импорт',commit:'Подтвердить смену этапа'};
  if(ask[type])option(ask[type]);
@@ -280,7 +302,7 @@ function render(){
  put('heading',title);put('explain',note);
  $('route').innerHTML=names[pair[0]]+' <span>'+msg+' →</span> '+names[pair[1]];
  $('prev').disabled=!i;$('next').disabled=!!type||end();
- put('play',type?'Выбор ↓':run?'Ⅱ Пауза':end()?'↺ Повтор':'▶ Пуск');
+ put('play',type?'Перейти к выбору':run?'Ⅱ Пауза':end()?'↺ Повтор':'▶ Пуск');
  [...$('track').children].forEach((el,k)=>{el.className=k<i?'past':'';if(k===i)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');el.disabled=k>i&&flow.steps.slice(i,k).some(s=>s[5])});
  outcome();actions(type);draw();
  if(run){
