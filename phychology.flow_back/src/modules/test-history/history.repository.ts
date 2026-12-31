@@ -31,8 +31,9 @@ function visibleCte(scope:Scope){
             AND t.test_version_id=a.test_version_id AND t.protocol_version_id=a.protocol_version_id AND t.stage_id=a.stage_id
           JOIN client_test_occurrences o ON o.assignment_id=t.assignment_id AND o.slot_no=t.slot_no
           JOIN test_template_versions v ON v.id=t.test_version_id
-          JOIN protocol_versions p ON p.id=t.protocol_version_id AND p.published_at IS NOT NULL
-          JOIN protocol_stages s ON s.version_id=p.id AND s.id=t.stage_id
+          LEFT JOIN client_test_attempt_completion_context cc ON cc.attempt_id=t.id AND cc.card_id=a.card_id
+          JOIN protocol_versions p ON p.id=COALESCE(cc.protocol_version_id,t.protocol_version_id) AND p.published_at IS NOT NULL
+          JOIN protocol_stages s ON s.version_id=p.id AND s.id=COALESCE(cc.stage_id,t.stage_id)
           LEFT JOIN client_test_results r ON r.attempt_id=t.id AND r.assignment_id=a.id AND r.occurrence_id=o.id
             AND r.slot_no=t.slot_no AND r.test_version_id=v.id AND r.submitted_at=t.submitted_at
           LEFT JOIN client_test_result_releases l ON l.attempt_id=r.attempt_id AND l.owner_psychologist_id=a.owner_psychologist_id

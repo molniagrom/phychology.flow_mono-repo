@@ -16,6 +16,8 @@ import {attemptService} from '../src/modules/test-attempts/attempt.service.js'
 import {externalService} from '../src/modules/external-results/external.service.js'
 import type {ExternalTransactionRunner} from '../src/modules/external-results/external.routes.js'
 import {dashboardService} from '../src/modules/dashboard/dashboard.service.js'
+import {stageTransitionService} from '../src/modules/client-cards/stage-transition.service.js'
+import type {StageTransitionRunner} from '../src/modules/client-cards/stage-transition.routes.js'
 import type {DashboardTransactionRunner} from '../src/modules/dashboard/dashboard.routes.js'
 import {historyService} from '../src/modules/test-history/history.service.js'
 import type {HistoryTransactionRunner} from '../src/modules/test-history/history.routes.js'
@@ -27,7 +29,7 @@ import type {AssignmentTransactionRunner} from '../src/modules/test-assignments/
 import {addCalendarDays} from '../src/modules/therapy-domain/series-schedule.js'
 
 const origin=process.env.APP_ORIGIN??'',root='/api/v1/psychologist/client-cards',clientRoot='/api/v1/client/memberships'
-const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_external_historical_results','client_external_historical_result_releases','client_history_import_batches','client_history_import_items']
+const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_external_historical_results','client_external_historical_result_releases','client_history_import_batches','client_history_import_items','client_card_stage_transitions','client_test_attempt_completion_context']
 let db:PoolClient,server:Server,url:string,owner:ProtocolActor,other:ProtocolActor,emptyOwner:ProtocolActor,admin:TestTemplateActor,ownerToken:string,otherToken:string,emptyToken:string
 let ownVersion:{versionId:string;templateId:string;versionNumber:number;title:string},foreignVersion:typeof ownVersion,globalVersion:typeof ownVersion
 let linked:{cardId:string;membershipId:string;clientId:string;cookie:string},second:typeof linked,foreignLinked:typeof linked,unlinked:string
@@ -118,7 +120,12 @@ async function startServer(){
     try{const result=await work(dashboardService(db));await db.query('RELEASE SAVEPOINT dashboard_http');return result}
     catch(e){await db.query('ROLLBACK TO SAVEPOINT dashboard_http');await db.query('RELEASE SAVEPOINT dashboard_http');throw e}
   }
-  server=createServer(createApp(undefined,undefined,undefined,undefined,runner,runAttempt,runHistory,runExternal,runDashboard))
+  const stageRunner:StageTransitionRunner=async work=>{
+    await db.query('SAVEPOINT stage_http')
+    try{const result=await work(stageTransitionService(db));await db.query('RELEASE SAVEPOINT stage_http');return result}
+    catch(e){await db.query('ROLLBACK TO SAVEPOINT stage_http');await db.query('RELEASE SAVEPOINT stage_http');throw e}
+  }
+  server=createServer(createApp(undefined,undefined,undefined,undefined,runner,runAttempt,runHistory,runExternal,runDashboard,stageRunner))
   await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)})
   const addr=server.address();assert.ok(addr&&typeof addr!=='string');url='http://127.0.0.1:'+addr.port
 }
@@ -287,6 +294,8 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
     await a.query("INSERT INTO client_accounts VALUES($1,'CL-0000000000000000','Synthetic','Synthetic',1)",[actor])
     await a.query("INSERT INTO client_sessions VALUES($1,$2,1,$3,now()+interval '1 hour',NULL)",[randomUUID(),actor,tokenHash])
     await a.query('INSERT INTO protocol_stages VALUES($1,$2)',[protocol,stage])
+    await a.query('CREATE TABLE client_cards(id uuid PRIMARY KEY,owner_psychologist_id uuid,protocol_version_id uuid,stage_id uuid)')
+    await a.query('INSERT INTO client_cards VALUES($1,NULL,$2,$3)',[card,protocol,stage])
     await a.query('INSERT INTO client_invitations VALUES($1,$2,now(),NULL)',[invite,card])
     await a.query('INSERT INTO client_memberships VALUES($1,$2,$3,$4)',[membership,card,actor,invite])
     await a.query("INSERT INTO test_template_versions VALUES($1,'UNSCORED','Synthetic race','','',$2::jsonb)",[version,JSON.stringify([{id:question,type:'NUMBER',prompt:'Generic race value',required:true,min:-5,max:5}])])
@@ -377,8 +386,7 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
     // so the real decision service can contend with the real client service.
     const therapist=randomUUID()
     await a.query('INSERT INTO users VALUES($1)',[therapist])
-    await a.query('CREATE TABLE client_cards(id uuid PRIMARY KEY,owner_psychologist_id uuid,protocol_version_id uuid,stage_id uuid)')
-    await a.query('INSERT INTO client_cards VALUES($1,$2,$3,$4)',[card,therapist,protocol,stage])
+    await a.query('UPDATE client_cards SET owner_psychologist_id=$2 WHERE id=$1',[card,therapist])
     await a.query('ALTER TABLE test_template_versions ADD COLUMN version_number integer NOT NULL DEFAULT 1')
     await a.query("ALTER TABLE client_test_assignments ADD COLUMN client_request_id uuid,ADD COLUMN created_at timestamptz NOT NULL DEFAULT now(),ADD COLUMN result_visibility text DEFAULT 'FULL',ADD COLUMN external_title text,ADD COLUMN external_url text,ADD COLUMN external_source_note text")
     await a.query('ALTER TABLE client_test_assignments ADD COLUMN external_method_version_id uuid; CREATE TABLE client_external_results(assignment_id uuid PRIMARY KEY)')
@@ -468,13 +476,45 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
     pending=releaseReplay;void releaseReplay.catch(()=>undefined);await waitBlocked();await a.query('COMMIT')
     assert.deepEqual(await releaseReplay,released);pending=undefined;await b.query('COMMIT')
     assert.equal((await a.query('SELECT attempt_id FROM client_test_result_releases WHERE attempt_id=$1',[started.attempt.id])).rowCount,1)
+    // Apply the reviewed stage migration in this disposable schema after legacy
+    // submissions. Their old row JSON stays identical; no completion backfill.
+    await a.query(`ALTER TABLE client_cards ADD COLUMN number integer NOT NULL DEFAULT 1,
+      ADD COLUMN client_create_request_id uuid NOT NULL DEFAULT gen_random_uuid(),ADD COLUMN created_at timestamptz NOT NULL DEFAULT now();
+      ALTER TABLE protocol_stages ADD COLUMN title text NOT NULL DEFAULT 'Synthetic stage',ADD COLUMN position integer NOT NULL DEFAULT 1;
+      CREATE TABLE protocol_versions(id uuid PRIMARY KEY,published_at timestamptz NOT NULL DEFAULT now());`)
+    await a.query('INSERT INTO protocol_versions(id) VALUES($1)',[protocol])
+    const nextStage=randomUUID()
+    await a.query('INSERT INTO protocol_stages(version_id,id,title,position) VALUES($1,$2,$3,2)',[protocol,nextStage,'Next synthetic stage'])
+    const preserved=(await a.query('SELECT to_jsonb(t) snapshot FROM client_test_attempts t WHERE id=$1',[legacyAttempt])).rows[0].snapshot
+    const stageMigration=await import('../migrations/1797682128565_create-client-card-stage-transitions.mjs' as string) as {up(pgm:{sql(s:string):void}):void}
+    let stageSql='';stageMigration.up({sql(value){stageSql=value}});await a.query(stageSql)
+    await a.query('CREATE TRIGGER client_card_guard BEFORE INSERT OR UPDATE ON client_cards FOR EACH ROW EXECUTE FUNCTION guard_client_card()')
+    assert.deepEqual((await a.query('SELECT to_jsonb(t) snapshot FROM client_test_attempts t WHERE id=$1',[legacyAttempt])).rows[0].snapshot,preserved)
+    assert.equal((await a.query('SELECT count(*)::int n FROM client_test_attempt_completion_context')).rows[0].n,0)
+    const newAssignment=randomUUID()
+    await a.query(`INSERT INTO client_test_assignments(id,card_id,owner_psychologist_id,kind,test_version_id,protocol_version_id,stage_id,time_zone,opens_on,first_date,early_opening_days,schedule_mode,total_slots,result_visibility)
+      VALUES($1,$2,$3,'BUILT_IN',$4,$5,$6,'UTC',$7::date,$7::date,0,'single',1,'FULL')`,[newAssignment,card,therapist,version,protocol,stage,oldDate])
+    await a.query('BEGIN');const draftStage=await attemptService(a).start(token,actor,membership,newAssignment)
+    await attemptService(a).save(token,actor,membership,newAssignment,{expectedRevision:1,position:0,answers:[{questionId:question,type:'NUMBER',value:0}]});await a.query('COMMIT')
+    await a.query('BEGIN');await b.query('BEGIN')
+    const transitionInput={clientRequestId:randomUUID(),expectedStageRevision:1,targetStageId:nextStage}
+    const changed=await stageTransitionService(a).confirm(session,therapist,card,transitionInput);assert.equal(changed.created,true)
+    const submitting=attemptService(b).submit(token,actor,membership,newAssignment,2);pending=submitting;void submitting.catch(()=>undefined)
+    await waitBlocked();await a.query('COMMIT');assert.equal((await submitting).attempt.status,'SUBMITTED');pending=undefined;await b.query('COMMIT')
+    assert.deepEqual((await a.query('SELECT stage_id,stage_revision FROM client_test_attempt_completion_context WHERE attempt_id=$1',[draftStage.attempt.id])).rows[0],{stage_id:nextStage,stage_revision:2})
+    await a.query('BEGIN');await b.query('BEGIN')
+    const backInput={clientRequestId:randomUUID(),expectedStageRevision:2,targetStageId:stage}
+    const back=await stageTransitionService(a).confirm(session,therapist,card,backInput)
+    const duplicateBack=stageTransitionService(b).confirm(session,therapist,card,backInput);pending=duplicateBack;void duplicateBack.catch(()=>undefined)
+    await waitBlocked();await a.query('COMMIT');assert.deepEqual((await duplicateBack).transition,back.transition);pending=undefined;await b.query('COMMIT')
+    assert.equal((await a.query('SELECT count(*)::int n FROM client_card_stage_transitions WHERE card_id=$1',[card])).rows[0].n,2)
   }finally{
     await a.query('ROLLBACK');if(pending)await pending.catch(()=>undefined);await b.query('ROLLBACK')
     await a.query('RESET search_path');await b.query('RESET search_path')
     if(created){
       assert.match(name,/^attempt_race_[a-f0-9]{32}$/)
       const tables=(await a.query('SELECT tablename FROM pg_tables WHERE schemaname=$1',[name])).rows.map(r=>r.tablename)
-      assert.ok(tables.every(t=>['users','psychologist_settings','auth_sessions','client_cards','protocol_stages','client_accounts','client_sessions','client_memberships','client_invitations','test_template_versions','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_external_results'].includes(t)))
+      assert.ok(tables.every(t=>['users','psychologist_settings','auth_sessions','client_cards','protocol_stages','client_accounts','client_sessions','client_memberships','client_invitations','test_template_versions','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_external_results','protocol_versions','client_card_stage_transitions','client_test_attempt_completion_context'].includes(t)))
       await a.query('DROP SCHEMA "'+name+'" CASCADE');assert.equal((await a.query('SELECT to_regnamespace($1) schema',[name])).rows[0].schema,null)
     }
     a.release();b.release()
@@ -1263,4 +1303,60 @@ test('global assignments pagination and analytics are real, complete, source-awa
   assert.ok(!foreignPage.items.some((item:{assignmentId:string})=>all.items.some((own:{assignmentId:string})=>own.assignmentId===item.assignmentId)))
   await assignmentService(db).create(other.id,foreignLinked.cardId,built(foreignVersion.versionId))
   assert.deepEqual(await get(tasks+'?limit=50'),all);assert.deepEqual(await get(analytics),data)
+})
+
+test('owner explicitly changes linked card stage, preserves old passage and pinned assignment, captures new stage at submit',async()=>{
+  const path=root+'/'+linked.cardId+'/stage-transition'
+  const preview=await req(path,undefined,psych());assert.equal(preview.status,200)
+  const initial=await preview.json()
+  assert.equal(initial.stageRevision,1);assert.equal(initial.stages.length,2);assert.deepEqual(initial.recommendations,[])
+  const target=initial.stages.find((s:{id:string})=>s.id!==initial.currentStageId).id
+  await denied(await req(path,undefined,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(root+'/'+unlinked+'/stage-transition',undefined,psych()),404,'NOT_FOUND')
+  await denied(await req(path,undefined,{...psych(),'X-Expected-Psychologist-Id':other.id}),409,'SESSION_CHANGED')
+  await denied(await req(path,undefined,client()),401,'UNAUTHENTICATED')
+  await denied(await req(path,{clientRequestId:randomUUID(),expectedStageRevision:1,targetStageId:randomUUID()},psych()),404,'NOT_FOUND')
+  await denied(await req(path,{clientRequestId:randomUUID(),expectedStageRevision:1,targetStageId:initial.currentStageId},psych()),422,'VALIDATION_ERROR')
+  const assign=(await assignmentService(db).create(owner.id,linked.cardId,built(ownVersion.versionId,{...schedule,mode:'afterCompletion',total:2,intervalDays:1,earlyOpeningDays:1}))).assignment
+  const first=(await (await req(occurrencePath(assign.id),undefined,client())).json()).items[0]
+  const old=await completeOccurrence(assign.id,first.id)
+  const secondSlot=(await (await req(occurrencePath(assign.id),undefined,client())).json()).items[1]
+  const secondPath=occurrencePath(assign.id)+'/'+secondSlot.id+'/attempt'
+  assert.equal((await req(secondPath,{},client())).status,201)
+  assert.equal((await req(secondPath,{expectedRevision:1,position:1,answers:requiredAnswers()},client(),'PATCH')).status,200)
+  const body={clientRequestId:randomUUID(),expectedStageRevision:1,targetStageId:target}
+  const countBefore=(await db.query('SELECT count(*)::int n FROM client_test_assignments WHERE card_id=$1',[linked.cardId])).rows[0].n
+  const changed=await req(path,body,psych());assert.equal(changed.status,201)
+  const receipt=(await changed.json()).transition
+  assert.equal(receipt.fromStageId,initial.currentStageId);assert.equal(receipt.toStageId,target);assert.equal(receipt.toRevision,2)
+  const replay=await req(path,body,psych());assert.equal(replay.status,200);assert.deepEqual((await replay.json()).transition,receipt)
+  await denied(await req(path,{...body,targetStageId:initial.currentStageId},psych()),409,'STAGE_TRANSITION_CONFLICT')
+  await denied(await req(path,{...body,clientRequestId:randomUUID()},psych()),409,'STAGE_TRANSITION_CONFLICT')
+  const complete=await req(secondPath+'/submit',{expectedRevision:2},client());assert.equal(complete.status,200)
+  const newAttempt=(await complete.json()).attempt
+  const projection=(await db.query(`SELECT t.id,t.stage_id,cc.stage_id AS effective,cc.stage_revision FROM client_test_attempts t
+    JOIN client_test_attempt_completion_context cc ON cc.attempt_id=t.id WHERE t.id=ANY($1::uuid[]) ORDER BY t.slot_no`,[[old.id,newAttempt.id]])).rows
+  assert.deepEqual(projection,[{id:old.id,stage_id:initial.currentStageId,effective:initial.currentStageId,stage_revision:1},{id:newAttempt.id,stage_id:initial.currentStageId,effective:target,stage_revision:2}])
+  const home=await req(path,undefined,psych());assert.equal(home.status,200);assert.equal((await home.json()).currentStageId,target)
+  const history=await req(root+'/'+linked.cardId+'/results?limit=50',undefined,psych());assert.equal(history.status,200)
+  const rows=(await history.json()).items.filter((r:{recordId:string})=>[old.id,newAttempt.id].includes(r.recordId))
+  assert.equal(rows.length,2);assert.equal(rows.find((r:{recordId:string})=>r.recordId===old.id).stage.id,initial.currentStageId);assert.equal(rows.find((r:{recordId:string})=>r.recordId===newAttempt.id).stage.id,target)
+  assert.equal((await db.query('SELECT count(*)::int n FROM client_test_assignments WHERE card_id=$1',[linked.cardId])).rows[0].n,countBefore)
+  const back=await req(path,{clientRequestId:randomUUID(),expectedStageRevision:2,targetStageId:initial.currentStageId},psych());assert.equal(back.status,201)
+  const oldReplay=await req(path,body,psych());assert.equal(oldReplay.status,200);assert.deepEqual((await oldReplay.json()).transition,receipt)
+  const latest=await req(path,undefined,psych());assert.equal((await latest.json()).stageRevision,3)
+  await db.query('SAVEPOINT direct_stage')
+  await assert.rejects(db.query('UPDATE client_cards SET stage_id=$2,stage_revision=4 WHERE id=$1',[linked.cardId,target]),{code:'23514'})
+  await db.query('ROLLBACK TO SAVEPOINT direct_stage');await db.query('RELEASE SAVEPOINT direct_stage')
+  await db.query('SAVEPOINT immutable_context')
+  await assert.rejects(db.query('UPDATE client_test_attempt_completion_context SET stage_id=$2 WHERE attempt_id=$1',[old.id,target]),{code:'23514'})
+  await db.query('ROLLBACK TO SAVEPOINT immutable_context');await db.query('RELEASE SAVEPOINT immutable_context')
+  assert.equal((await db.query('SELECT count(*)::int n FROM client_card_stage_transitions WHERE card_id=$1',[linked.cardId])).rows[0].n,2)
+  // Middleware sees committed unlocked session; transaction guard must still
+  // detect the locked row visible to its own SQL transaction.
+  await db.query('SAVEPOINT stage_lock')
+  await db.query('UPDATE auth_sessions SET locked_at=clock_timestamp(),lock_generation=$2 WHERE token_hash=$1',[hashSessionToken(ownerToken),randomUUID()])
+  await denied(await req(path,undefined,psych()),423,'SESSION_LOCKED')
+  await denied(await req(path,{clientRequestId:randomUUID(),expectedStageRevision:3,targetStageId:target},psych()),423,'SESSION_LOCKED')
+  await db.query('ROLLBACK TO SAVEPOINT stage_lock');await db.query('RELEASE SAVEPOINT stage_lock')
 })

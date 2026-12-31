@@ -17059,6 +17059,406 @@
           }
         }
       }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/stage-transition": {
+      "get": {
+        "tags": [
+          "Test Result History"
+        ],
+        "operationId": "previewCardStageTransition",
+        "summary": "Read current card stage and same-version target stages",
+        "description": "Read-only exact linked owned card and current psychologist session. Existing published protocol version only; recommendation list empty in stage-only slice. No query, no auto assignment or clinical rules. Local 30 reads/writes per minute per owner in this router.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact current stage revision and available stages",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardStageTransitionPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale actor identity",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Test Result History"
+        ],
+        "operationId": "confirmCardStageTransition",
+        "summary": "Confirm exact same-protocol stage change",
+        "description": "Explicit owner confirmation only. Same pinned published protocol version, different target stage, revision CAS. Exact clientRequestId replay returns original receipt before current revision check; changed/stale conflict409. Existing assignments unchanged, prior submissions retain stage, future terminal submissions capture current card stage. No recommendations/auto assignment. JSON <=16KiB, no query.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Original immutable transition receipt for exact replay",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardStageTransitionReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Stage transition committed",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardStageTransitionReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SESSION_CHANGED or STAGE_TRANSITION_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "STAGE_TRANSITION_CONFLICT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardStageTransitionRequest"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -25074,6 +25474,140 @@
             "minLength": 1,
             "maxLength": 128,
             "format": "password"
+          }
+        }
+      },
+      "CardStageTransitionPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "protocolVersionId",
+          "currentStageId",
+          "stageRevision",
+          "stages",
+          "recommendations"
+        ],
+        "properties": {
+          "protocolVersionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currentStageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stageRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "title",
+                "position"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "position": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "recommendations": {
+            "type": "array",
+            "maxItems": 0,
+            "description": "Reserved empty; recommendation configuration not implemented in this slice."
+          }
+        }
+      },
+      "CardStageTransitionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "clientRequestId",
+          "expectedStageRevision",
+          "targetStageId"
+        ],
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedStageRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483646
+          },
+          "targetStageId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CardStageTransitionReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "transition"
+        ],
+        "properties": {
+          "transition": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "protocolVersionId",
+              "fromStageId",
+              "toStageId",
+              "fromRevision",
+              "toRevision",
+              "changedAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "protocolVersionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "fromStageId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "toStageId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "fromRevision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "toRevision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "changedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
           }
         }
       }

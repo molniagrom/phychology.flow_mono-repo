@@ -28,7 +28,10 @@ export function attemptQueries(db:PoolClient){
       const scope=` WHERE a.id=$1 AND m.id=$2 AND m.client_id=$3 AND i.consumed_at IS NOT NULL AND i.revoked_at IS NULL`
       const params=[assignmentId,membershipId,clientId]
       if(lock){
-        // Obtain the exact scoped assignment row lock first; then calculate
+        // Lock card before assignment to serialize terminal context and stage transitions.
+        const card=await db.query(`SELECT c.id FROM client_test_assignments a JOIN client_cards c ON c.id=a.card_id JOIN client_memberships m ON m.card_id=a.card_id JOIN client_invitations i ON i.id=m.invitation_id AND i.card_id=m.card_id`+scope+' FOR UPDATE OF c',params)
+        if(!card.rowCount)return undefined
+        // Then obtain exact scoped assignment row lock; calculate
         // today and decisions under a fresh READ COMMITTED statement snapshot.
         const locked=await db.query(`SELECT a.id FROM client_test_assignments a JOIN client_memberships m ON m.card_id=a.card_id
           JOIN client_invitations i ON i.id=m.invitation_id AND i.card_id=m.card_id`+scope+' FOR UPDATE OF a',params)

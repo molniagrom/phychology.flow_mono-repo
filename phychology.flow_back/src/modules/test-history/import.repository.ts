@@ -14,7 +14,8 @@ export function importQueries(db:PoolClient){
           WHERE h.card_id=$1 AND h.owner_psychologist_id=$2 AND h.test_version_id=$3 AND h.protocol_version_id=$4 AND h.stage_id=$5 AND h.actual_date=$6::date
           UNION ALL SELECT 1 FROM client_test_attempts t JOIN client_test_assignments a ON a.id=t.assignment_id
           JOIN client_test_results r ON r.attempt_id=t.id AND r.assignment_id=a.id AND r.test_version_id=t.test_version_id
-          WHERE a.card_id=$1 AND a.owner_psychologist_id=$2 AND t.status='SUBMITTED' AND t.test_version_id=$3 AND t.protocol_version_id=$4 AND t.stage_id=$5
+          LEFT JOIN client_test_attempt_completion_context cc ON cc.attempt_id=t.id AND cc.card_id=a.card_id
+          WHERE a.card_id=$1 AND a.owner_psychologist_id=$2 AND t.status='SUBMITTED' AND t.test_version_id=$3 AND COALESCE(cc.protocol_version_id,t.protocol_version_id)=$4 AND COALESCE(cc.stage_id,t.stage_id)=$5
           AND (t.submitted_at AT TIME ZONE a.time_zone)::date=$6::date) duplicate`:`
         SELECT EXISTS(SELECT 1 FROM client_external_historical_results h
           WHERE h.card_id=$1 AND h.owner_psychologist_id=$2 AND h.method_version_id=$3 AND h.protocol_version_id=$4 AND h.stage_id=$5 AND h.actual_date=$6::date
