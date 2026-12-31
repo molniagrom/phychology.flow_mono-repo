@@ -80,62 +80,63 @@ async function operation<T>(run:CatalogTransactionRunner,work:(repo:TestTemplate
   }
 }
 
+function scoped(run:CatalogTransactionRunner,token:unknown,actor:TestTemplateActor):CatalogTransactionRunner{return work=>run(async repo=>{if(actor.role==='PSYCHOLOGIST')await repo.authorizePsych(token,actor.id);return work(repo)})}
 export function createTestTemplateRouter(role:Role,run:CatalogTransactionRunner=actualTransaction){
   const router=protectedRouter(role)
   router.get('/',async(req,res)=>{
     const actor=actorOf(role,res),page=pageQuery(req.originalUrl)
-    res.json(await operation(run,repo=>repo.listPublished(actor,page)))
+    res.json(await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.listPublished(actor,page)))
   })
   router.get('/versions/:versionId',async(req,res)=>{
     const actor=actorOf(role,res),id=validated(templateIdSchema,req.params.versionId)
-    res.json({template:await operation(run,repo=>repo.getPublished(actor,id))})
+    res.json({template:await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.getPublished(actor,id))})
   })
   router.get('/drafts',async(req,res)=>{
     const actor=actorOf(role,res),page=pageQuery(req.originalUrl)
-    res.json(await operation(run,repo=>repo.listDrafts(actor,page)))
+    res.json(await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.listDrafts(actor,page)))
   })
   router.post('/drafts',requireJson,json,async(req,res)=>{
     const actor=actorOf(role,res)
     let copyAllowed:boolean|undefined
     if(role==='ADMIN')copyAllowed=validated(copyPolicySchema,req.body).copyAllowed
     else validated(emptySchema,req.body)
-    res.status(201).json({draft:await operation(run,repo=>repo.createBlankDraft(actor,copyAllowed))})
+    res.status(201).json({draft:await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.createBlankDraft(actor,copyAllowed))})
   })
   router.post('/:templateId/draft',requireJson,json,async(req,res)=>{
     const actor=actorOf(role,res),id=validated(templateIdSchema,req.params.templateId)
     const {expectedVersionId}=validated(expectedVersionSchema,req.body)
-    res.status(201).json({draft:await operation(run,repo=>repo.startDraft(actor,id,expectedVersionId))})
+    res.status(201).json({draft:await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.startDraft(actor,id,expectedVersionId))})
   })
   router.get('/:templateId/draft',async(req,res)=>{
     const actor=actorOf(role,res),id=validated(templateIdSchema,req.params.templateId)
-    res.json({draft:await operation(run,repo=>repo.getDraft(actor,id))})
+    res.json({draft:await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.getDraft(actor,id))})
   })
   router.patch('/:templateId/draft',requireJson,json,async(req,res)=>{
     const actor=actorOf(role,res),id=validated(templateIdSchema,req.params.templateId)
     const body=validated(draftSaveSchema,req.body)
-    res.json({draft:await operation(run,repo=>repo.saveDraft(actor,id,body))})
+    res.json({draft:await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.saveDraft(actor,id,body))})
   })
   router.post('/:templateId/draft/scoring-preview',requireJson,json,async(req,res)=>{
     const actor=actorOf(role,res),id=validated(templateIdSchema,req.params.templateId)
     const body=validated(scoringPreviewSchema,req.body)
-    res.json(await operation(run,repo=>repo.previewScoring(actor,id,body)))
+    res.json(await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.previewScoring(actor,id,body)))
   })
   router.post('/:templateId/draft/publish',requireJson,json,async(req,res)=>{
     const actor=actorOf(role,res),id=validated(templateIdSchema,req.params.templateId)
     const {expectedRevision,expectedBaseVersionId,confirmScoringCopyAllowed}=validated(publishDraftSchema,req.body)
-    res.status(201).json({template:await operation(run,repo=>repo.publishDraft(actor,id,expectedRevision,expectedBaseVersionId,confirmScoringCopyAllowed))})
+    res.status(201).json({template:await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.publishDraft(actor,id,expectedRevision,expectedBaseVersionId,confirmScoringCopyAllowed))})
   })
   if(role==='ADMIN'){
     router.patch('/:templateId/copy-policy',requireJson,json,async(req,res)=>{
       const actor=actorOf(role,res),id=validated(templateIdSchema,req.params.templateId)
       const {copyAllowed}=validated(copyPolicySchema,req.body)
-      res.json(await operation(run,repo=>repo.setCopyPolicy(actor,id,copyAllowed)))
+      res.json(await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.setCopyPolicy(actor,id,copyAllowed)))
     })
   }else{
     router.post('/versions/:versionId/copy',requireJson,json,async(req,res)=>{
       const actor=actorOf(role,res),id=validated(templateIdSchema,req.params.versionId)
       validated(emptySchema,req.body)
-      res.status(201).json({draft:await operation(run,repo=>repo.copySharedVersion(actor,id))})
+      res.status(201).json({draft:await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.copySharedVersion(actor,id))})
     })
   }
   return router
@@ -145,11 +146,11 @@ export function createExternalTestLinkRouter(run:CatalogTransactionRunner=actual
   const router=protectedRouter('PSYCHOLOGIST')
   router.get('/',async(req,res)=>{
     const actor=actorOf('PSYCHOLOGIST',res),page=pageQuery(req.originalUrl)
-    res.json(await operation(run,repo=>repo.listExternalLinks(actor,page)))
+    res.json(await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.listExternalLinks(actor,page)))
   })
   router.post('/',requireJson,json,async(req,res)=>{
     const actor=actorOf('PSYCHOLOGIST',res),body=validated(externalLinkSchema,req.body)
-    res.status(201).json({link:await operation(run,repo=>repo.createExternalLink(actor,body))})
+    res.status(201).json({link:await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.createExternalLink(actor,body))})
   })
   return router
 }

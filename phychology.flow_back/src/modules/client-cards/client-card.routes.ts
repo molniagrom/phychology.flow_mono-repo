@@ -55,28 +55,29 @@ async function operation<T>(run:CardTransactionRunner,work:(repo:ClientCardRepos
     }
   }
 }
+function scoped<T extends {authorizePsych:(token:unknown,owner:string)=>Promise<unknown>}>(run:<R>(work:(repo:T)=>Promise<R>)=>Promise<R>,token:unknown,owner:string){return <R>(work:(repo:T)=>Promise<R>)=>run(async repo=>{await repo.authorizePsych(token,owner);return work(repo)})}
 export function createClientCardRouter(run:CardTransactionRunner=actualTransaction) {
   const router=Router()
   router.use(noStore,requireSameOrigin,cookieParser(),requirePsychologist,expectedActor)
   router.use(rateLimit({windowMs:60000,limit:20,standardHeaders:true,legacyHeaders:false,
     skip:req=>['GET','HEAD','OPTIONS'].includes(req.method),keyGenerator:(_req,res)=>'PSYCHOLOGIST:'+owner(res),handler:limiterResponse}))
   const json=express.json({limit:'16kb'})
-  router.get('/',async(req,res)=>{res.json(await operation(run,repo=>repo.list(owner(res),pageQuery(req.originalUrl))))})
+  router.get('/',async(req,res)=>{res.json(await operation(scoped(run,req.cookies?.pf_session,owner(res)), repo =>repo.list(owner(res),pageQuery(req.originalUrl))))})
   router.get('/:cardId',async(req,res)=>{
     const id=validated(uuid,req.params.cardId)
-    res.json({card:await operation(run,repo=>repo.get(owner(res),id))})
+    res.json({card:await operation(scoped(run,req.cookies?.pf_session,owner(res)), repo =>repo.get(owner(res),id))})
   })
   router.post('/',requireJson,json,async(req,res)=>{
     const input=validated(createSchema,req.body)
-    res.status(201).json(await operation(run,repo=>repo.create(owner(res),input)))
+    res.status(201).json(await operation(scoped(run,req.cookies?.pf_session,owner(res)), repo =>repo.create(owner(res),input)))
   })
   router.post('/:cardId/invitations/revoke',requireJson,json,async(req,res)=>{
     const id=validated(uuid,req.params.cardId),body=validated(expectedSchema,req.body)
-    res.json(await operation(run,repo=>repo.revoke(owner(res),id,body.expectedInvitationId)))
+    res.json(await operation(scoped(run,req.cookies?.pf_session,owner(res)), repo =>repo.revoke(owner(res),id,body.expectedInvitationId)))
   })
   router.post('/:cardId/invitations/reissue',requireJson,json,async(req,res)=>{
     const id=validated(uuid,req.params.cardId),body=validated(expectedSchema,req.body)
-    res.status(201).json(await operation(run,repo=>repo.reissue(owner(res),id,body.expectedInvitationId)))
+    res.status(201).json(await operation(scoped(run,req.cookies?.pf_session,owner(res)), repo =>repo.reissue(owner(res),id,body.expectedInvitationId)))
   })
   return router
 }

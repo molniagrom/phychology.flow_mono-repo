@@ -1,3 +1,4 @@
+import {validatePsychLockConfiguration} from './modules/auth/psych-lock.service.js'
 import { app } from './app.js'
 import { pool } from './db/pool.js'
 
@@ -12,7 +13,9 @@ if (!['development', 'test', 'production'].includes(process.env.NODE_ENV ?? ''))
 }
 
 try {
-  await pool.query('SELECT 1')
+  validatePsychLockConfiguration()
+  await pool.query('SELECT user_id,auto_lock_mode FROM psychologist_settings LIMIT 0')
+  await pool.query('SELECT last_activity_at,locked_at,lock_generation,family_id FROM auth_sessions LIMIT 0')
   app.listen(port, () => console.info('API started'))
 } catch {
   console.error('API failed to start')

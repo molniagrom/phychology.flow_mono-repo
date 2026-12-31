@@ -1,3 +1,3 @@
-const ru={home:'Главная',clients:'Клиенты',tasks:'Задания',analytics:'Аналитика',protocols:'Мои протоколы',protocolsMobile:'Протоколы',tests:'Тесты',settings:'Настройки',specialist:'Психолог',signOut:'Выйти',loading:'Загрузка…'}
-const en:typeof ru={home:'Home',clients:'Clients',tasks:'Assignments',analytics:'Analytics',protocols:'My protocols',protocolsMobile:'Protocols',tests:'Tests',settings:'Settings',specialist:'Psychologist',signOut:'Sign out',loading:'Loading…'}
+const ru={home:'Главная',clients:'Клиенты',tasks:'Задания',analytics:'Аналитика',protocols:'Мои протоколы',protocolsMobile:'Протоколы',tests:'Тесты',settings:'Настройки',lock:'Заблокировать',specialist:'Психолог',signOut:'Выйти',loading:'Загрузка…'}
+const en:typeof ru={home:'Home',clients:'Clients',tasks:'Assignments',analytics:'Analytics',protocols:'My protocols',protocolsMobile:'Protocols',tests:'Tests',settings:'Settings',lock:'Lock workspace',specialist:'Psychologist',signOut:'Sign out',loading:'Loading…'}
 export const dashboardShellCopy={ru,en}

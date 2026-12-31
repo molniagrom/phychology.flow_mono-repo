@@ -1,3 +1,4 @@
+import {createPsychLockRouter,createPsychSettingsRouter} from './modules/auth/psych-lock.routes.js'
 import cookieParser from 'cookie-parser'
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express'
 import { rateLimit } from 'express-rate-limit'
@@ -91,7 +92,9 @@ export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, ru
   app.use('/api/v1/auth', requireSameOrigin)
   app.post('/api/v1/auth/register', registerLimiter, requireJson, express.json({ limit: '16kb' }))
   app.post('/api/v1/auth/login', loginLimiter, requireJson, express.json({ limit: '16kb' }))
+  app.use('/api/v1/auth',createPsychLockRouter())
   app.use('/api/v1/auth', cookieParser(), authRouter)
+  app.use('/api/v1/psychologist/settings',createPsychSettingsRouter())
   app.use('/api/v1/admin/test-templates', createTestTemplateRouter('ADMIN', runCatalogTransaction))
   app.use('/api/v1/psychologist/test-templates', createTestTemplateRouter('PSYCHOLOGIST', runCatalogTransaction))
   app.use('/api/v1/psychologist/external-test-links', createExternalTestLinkRouter(runCatalogTransaction))

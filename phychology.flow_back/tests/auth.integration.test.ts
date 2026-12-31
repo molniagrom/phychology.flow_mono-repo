@@ -211,7 +211,7 @@ test('login, /me, logout and repeated logout use a revocable server session', as
   const logout = await request('/api/v1/auth/logout', { method: 'POST', headers: { Origin: origin, Cookie: replacementCookie } })
   assert.equal(logout.status, 204)
   assert.equal(await logout.text(), '')
-  assert.match(logout.headers.get('set-cookie') ?? '', /pf_session=;/)
+  assert.equal(logout.headers.get('set-cookie'),null)
   const oldCookie = await request('/api/v1/auth/me', { headers: { Cookie: replacementCookie } })
   assert.equal(oldCookie.status, 401)
 

@@ -202,3 +202,48 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* P0-B: server-confirmed lock preference, with no unsupported immediate option. */
+.psychologist-settings-lock {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.psychologist-settings-select {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  max-inline-size: 34rem;
+  font-weight: 600;
+}
+
+.psychologist-settings-select select {
+  min-inline-size: 0;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: var(--space-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+
+.psychologist-settings-select select:focus-visible {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+@media (max-width: 420px) {
+  .psychologist-settings-lock {
+    padding: var(--space-3);
+  }
+  .psychologist-settings-lock .psychologist-settings-actions .button {
+    flex: 1 1 auto;
+  }
+}

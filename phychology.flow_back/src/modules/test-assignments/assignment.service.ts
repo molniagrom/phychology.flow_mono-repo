@@ -1,3 +1,4 @@
+import {authorizePsychSession} from '../auth/psych-lock.service.js'
 import {randomUUID} from 'node:crypto'
 import type {Pool,PoolClient} from 'pg'
 import {clientIdentityRepository} from '../client-identity/client-identity.repository.js'
@@ -62,6 +63,7 @@ export function assignmentService(db:PoolClient){
     return {cardId:membership.card_id,clientId:authenticated.id}
   }
   return {
+    authorizePsych:(token:unknown,owner:string)=>authorizePsychSession(db,token,owner),
     async create(owner:string,cardId:string,input:AssignmentInput){
       // Lock owned card before replay checks/insert; no new transaction or release.
       const card=await requireOwnedLinkedCard(owner,cardId,true)

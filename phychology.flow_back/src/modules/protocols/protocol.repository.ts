@@ -1,3 +1,4 @@
+import {authorizePsychSession} from '../auth/psych-lock.service.js'
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import { protocolIdSchema, protocolInputSchema, protocolPageSchema, type ProtocolInput, type ProtocolPageInput } from './protocol.schemas.js'
@@ -132,6 +133,7 @@ export function protocolRepository(client: PoolClient) {
   }
 
   return {
+    authorizePsych:(token:unknown,owner:string)=>authorizePsychSession(client,token,owner),
     async createPublishedProtocol(actor: ProtocolActor, value: ProtocolInput): Promise<PublishedProtocol> {
       await assertActor(actor)
       const input = inputOf(value)

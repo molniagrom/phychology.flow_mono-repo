@@ -131,7 +131,7 @@
           "Authentication"
         ],
         "summary": "Sign in a psychologist",
-        "description": "Verifies the password, stores a session for 24 hours, and sets an HttpOnly pf_session cookie only after the database transaction commits. A valid previous cookie for the same user is revoked when replaced. Email is trimmed and lowercased; password is not normalized. The Origin header must exactly match APP_ORIGIN.",
+        "description": "Verifies the password, stores a session for 24 hours, and sets an HttpOnly pf_session cookie only after the database transaction commits. A same-owner previous cookie revokes its exact session family, including a rotated successor; new login creates a distinct family. Email is trimmed and lowercased; password is not normalized. The Origin header must exactly match APP_ORIGIN.",
         "operationId": "loginPsychologist",
         "requestBody": {
           "required": true,
@@ -180,7 +180,7 @@
           "Authentication"
         ],
         "summary": "Get the signed-in psychologist",
-        "description": "The server hashes the pf_session cookie and checks that its database session exists, has not been revoked, and has not expired.",
+        "description": "The server hashes the pf_session cookie and checks that its database session exists, has not been revoked, and has not expired. Requires effective unlocked session; locked 423 SESSION_LOCKED without user DTO. Read does not refresh idle activity.",
         "operationId": "getCurrentPsychologist",
         "security": [
           {
@@ -197,6 +197,9 @@
           "403": {
             "$ref": "#/components/responses/RoleForbidden"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -209,7 +212,7 @@
           "Authentication"
         ],
         "summary": "Sign out of the presented session",
-        "description": "The pf_session cookie is optional. If a valid-format cookie is present, the server revokes any matching active session. The cookie is cleared and repeated logout succeeds with 204. No request body is required. The Origin header must exactly match APP_ORIGIN.",
+        "description": "The pf_session cookie is optional. A matching psychologist session family (including a rotated successor reachable from old cookie before absolute expiry) is revoked atomically; repeated logout succeeds with 204, including locked state. No Set-Cookie clear; revoked cookie remains inert until replaced or expiry. No request body required. Exact APP_ORIGIN. Other roles and independent session families unaffected.",
         "operationId": "logoutPsychologist",
         "security": [
           {},
@@ -219,13 +222,10 @@
         ],
         "responses": {
           "204": {
-            "description": "Session revoked when present; no response body",
+            "description": "Exact matching family revoked when available; no response body or cookie clearing.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
-              },
-              "Set-Cookie": {
-                "$ref": "#/components/headers/ClearedSessionCookie"
               }
             }
           },
@@ -753,6 +753,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -862,6 +865,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -958,6 +964,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -1115,6 +1124,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -2515,6 +2527,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -2635,6 +2650,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -2763,6 +2781,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -2884,6 +2905,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -3000,6 +3024,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -3159,6 +3186,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -3340,6 +3370,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -3504,6 +3537,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -3649,6 +3685,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -3768,6 +3807,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -3881,6 +3923,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -4068,6 +4113,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -4288,6 +4336,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -4473,6 +4524,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -4703,6 +4757,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -4946,6 +5003,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -6817,6 +6877,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -7078,6 +7141,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -8476,6 +8542,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -8659,6 +8728,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -10113,6 +10185,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -10395,6 +10470,9 @@
               }
             }
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -10653,6 +10731,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -10796,6 +10877,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -10884,6 +10968,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -11044,6 +11131,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -11135,6 +11225,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -11341,6 +11434,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -11746,6 +11842,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -12139,6 +12238,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -12346,6 +12448,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -12549,6 +12654,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -12759,6 +12867,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -12952,6 +13063,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -13136,6 +13250,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -13291,6 +13408,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -13478,6 +13598,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -13620,6 +13743,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -13776,6 +13902,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -13951,6 +14080,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -14113,6 +14245,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -14810,6 +14945,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -15017,6 +15155,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -15221,6 +15362,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -15423,6 +15567,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -15614,6 +15761,9 @@
                 }
               }
             }
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -15811,6 +15961,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -15998,6 +16151,9 @@
               }
             }
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -16125,6 +16281,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -16264,6 +16423,9 @@
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -16381,6 +16543,513 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/lock-state": {
+      "get": {
+        "tags": [
+          "Psychologist Session Lock"
+        ],
+        "operationId": "readPsychologistLockState",
+        "summary": "Read neutral session lock state",
+        "description": "Strict cookie role and optional expected actor; read-only, no touch or mutation, no query, no PII or internal user/session ID. serverNow from DB clock, neutral challenge only while locked. Cross-site denied, no-store, no-referrer. Mode OFF or timed minute values only; Immediate not available. Local IP rate limit 120/min.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional actor precondition; omit for neutral cold locked session bootstrap."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read neutral session lock state",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PsychLockState"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/PsychLockSessionChanged"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/lock": {
+      "post": {
+        "tags": [
+          "Psychologist Session Lock"
+        ],
+        "operationId": "lockPsychologistSession",
+        "summary": "Manually lock exact psychologist session",
+        "description": "Manual lock always possible, including OFF; exact actor, explicit UTF-8 JSON {}, idempotent for locked session. No query, 4KiB, identity encoding.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Session precondition; cookie is the authority."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PsychLockEmpty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Manually lock exact psychologist session",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PsychLockState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/PsychLockSessionChanged"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/activity": {
+      "post": {
+        "tags": [
+          "Psychologist Session Lock"
+        ],
+        "operationId": "touchPsychologistActivity",
+        "summary": "Record deliberate activity of unlocked session",
+        "description": "Only exact unlocked psychologist actor before effective idle deadline. Does not revive locked session. Ordinary reads/polling not activity. Explicit UTF-8 JSON {}, <=4KiB, no query.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Session precondition; cookie is the authority."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PsychLockEmpty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Record deliberate activity of unlocked session",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PsychLockState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/PsychLockSessionChanged"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/unlock": {
+      "post": {
+        "tags": [
+          "Psychologist Session Lock"
+        ],
+        "operationId": "unlockPsychologistSession",
+        "summary": "Unlock exact current locked session",
+        "description": "Cookie and challenge + current password; no expected actor. Rechecks exact session/generation/expiry/password hash after KDF and rotates preserving absolute expiry. Challenge TTL 120s, IP limit 8/min plus account limiter. No query, explicit UTF-8 JSON <=4KiB. Stale challenge gives 409, failure never clears cookie. Fresh /me before client reveal.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PsychUnlockRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Unlock exact current locked session",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Rotated pf_session cookie, original absolute expiration preserved. No Set-Cookie clear on failure."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PsychLockState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidCredentials"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/PsychLockChallengeInvalid"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/settings": {
+      "get": {
+        "tags": [
+          "Psychologist Session Lock"
+        ],
+        "operationId": "readPsychologistLockSettings",
+        "summary": "Read own lock policy",
+        "description": "Only exact current unlocked psychologist; no profile/PII in DTO. No query. Actor local 60/min.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Session precondition; cookie is the authority."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read own lock policy",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PsychLockSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/PsychLockSessionChanged"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Psychologist Session Lock"
+        ],
+        "operationId": "updatePsychologistLockSettings",
+        "summary": "Change own lock policy",
+        "description": "Revision CAS, exact current actor and unlocked session. OFF never unlocks existing effective/manual lock. Account policy change preserves previous expired sessions; only current activity touched on actual mode change. No query, explicit UTF-8 JSON <=4KiB.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Session precondition; cookie is the authority."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PsychLockSettingsPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Change own lock policy",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PsychLockSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/PsychLockSettingsConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -24224,6 +24893,189 @@
             }
           }
         }
+      },
+      "PsychLockState": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "state",
+              "mode",
+              "serverNow",
+              "lockedAt",
+              "idleDeadline",
+              "lockChallenge"
+            ],
+            "properties": {
+              "state": {
+                "const": "UNLOCKED"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "OFF",
+                  "MIN_1",
+                  "MIN_3",
+                  "MIN_5",
+                  "MIN_10",
+                  "MIN_15"
+                ]
+              },
+              "serverNow": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "lockedAt": {
+                "type": "null"
+              },
+              "idleDeadline": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lockChallenge": {
+                "type": "null"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "state",
+              "mode",
+              "serverNow",
+              "lockedAt",
+              "idleDeadline",
+              "lockChallenge"
+            ],
+            "properties": {
+              "state": {
+                "const": "LOCKED"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "OFF",
+                  "MIN_1",
+                  "MIN_3",
+                  "MIN_5",
+                  "MIN_10",
+                  "MIN_15"
+                ]
+              },
+              "serverNow": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "lockedAt": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "idleDeadline": {
+                "type": "null"
+              },
+              "lockChallenge": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "pattern": "^[0-9]{10,12}\\.[A-Za-z0-9_-]{43}$",
+                "description": "Opaque short-lived session/generation-bound challenge, not authorization."
+              }
+            }
+          }
+        ]
+      },
+      "PsychLockSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "autoLockMode",
+          "revision"
+        ],
+        "properties": {
+          "autoLockMode": {
+            "type": "string",
+            "enum": [
+              "OFF",
+              "MIN_1",
+              "MIN_3",
+              "MIN_5",
+              "MIN_10",
+              "MIN_15"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "PsychLockSettingsPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedRevision",
+          "autoLockMode"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "autoLockMode": {
+            "type": "string",
+            "enum": [
+              "OFF",
+              "MIN_1",
+              "MIN_3",
+              "MIN_5",
+              "MIN_10",
+              "MIN_15"
+            ]
+          }
+        }
+      },
+      "PsychLockEmpty": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      },
+      "PsychUnlockRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lockChallenge",
+          "password"
+        ],
+        "properties": {
+          "lockChallenge": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "format": "password"
+          }
+        }
       }
     },
     "responses": {
@@ -24752,6 +25604,203 @@
                       "type": "string",
                       "enum": [
                         "SESSION_CHANGED"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "PsychSessionLocked": {
+        "description": "Psychologist session locked; no private data.",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          },
+          "Referrer-Policy": {
+            "schema": {
+              "type": "string",
+              "const": "no-referrer"
+            }
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "SESSION_LOCKED"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "PsychLockSessionChanged": {
+        "description": "Expected actor no longer matches current session.",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          },
+          "Referrer-Policy": {
+            "schema": {
+              "type": "string",
+              "const": "no-referrer"
+            }
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "SESSION_CHANGED"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "PsychLockChallengeInvalid": {
+        "description": "Missing, stale, expired or mismatched neutral challenge; full login fallback.",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          },
+          "Referrer-Policy": {
+            "schema": {
+              "type": "string",
+              "const": "no-referrer"
+            }
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "LOCK_CHALLENGE_INVALID"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "PsychLockSettingsConflict": {
+        "description": "Actor or preference revision changed.",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          },
+          "Referrer-Policy": {
+            "schema": {
+              "type": "string",
+              "const": "no-referrer"
+            }
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "SESSION_CHANGED",
+                        "SETTINGS_CONFLICT"
                       ]
                     },
                     "message": {

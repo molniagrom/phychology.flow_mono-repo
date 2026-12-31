@@ -1,3 +1,4 @@
+import {middlewareSession,runLock} from './psych-lock.service.js'
 import type { RequestHandler } from 'express'
 import { AuthError } from './auth.errors.js'
 import { loginSchema, registerSchema } from './auth.schemas.js'
@@ -42,16 +43,16 @@ export const login: RequestHandler = async (req, res) => {
   res.status(200).json({ user: result.user })
 }
 
-export const me: RequestHandler = (_req, res) => {
+export const me: RequestHandler = async (req, res) => {
   const user = res.locals.user
   if (!user) throw new AuthError(401, 'UNAUTHENTICATED', 'Необходимо войти')
-  res.status(200).json({ user })
+  res.status(200).json({ user:await runLock(service=>service.me(req.cookies?.pf_session,user.id)) })
 }
 
 export const requirePsychologist: RequestHandler = async (req, res, next) => {
   const token: unknown = req.cookies?.pf_session
   if (!isSessionToken(token)) throw new AuthError(401, 'UNAUTHENTICATED', 'Необходимо войти')
-  const user = await findUserBySession(hashSessionToken(token))
+  const user = await middlewareSession(token)
   if (!user) throw new AuthError(401, 'UNAUTHENTICATED', 'Необходимо войти')
   if (user.role !== 'PSYCHOLOGIST') throw new AuthError(403, 'FORBIDDEN', 'Доступ запрещён')
   res.locals.user = {
@@ -72,6 +73,6 @@ export const logout: RequestHandler = async (req, res) => {
     if (user?.role === 'PSYCHOLOGIST') setAuditActor(res, 'PSYCHOLOGIST', user.id)
     await revokeSession(hash)
   }
-  res.clearCookie('pf_session', sessionCookieOptions)
+  // The revoked cookie is inert. A delayed clear could delete a newer login cookie.
   res.status(204).end()
 }

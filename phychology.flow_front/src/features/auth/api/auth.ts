@@ -12,6 +12,6 @@ export async function loginPsychologist(input: LoginInput) {
   return decodeUser(await request('/auth/login', { method: 'POST', body: JSON.stringify(input) }))
 }
 
-export async function logoutPsychologist(): Promise<void> {
-  await request('/auth/logout', { method: 'POST' })
+export async function logoutPsychologist(signal?:AbortSignal): Promise<void> {
+  await request('/auth/logout', { method: 'POST', signal, redirect:'error',referrerPolicy:'no-referrer' })
 }

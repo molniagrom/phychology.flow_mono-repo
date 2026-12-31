@@ -1,3 +1,4 @@
+import {announcePsychologistLock} from '../../../shared/api/psychologistLockNotice.ts'
 import {z} from 'zod'
 import {ApiError,ProtocolError,request} from '../../../shared/api/http.ts'
 import {decode} from '../../../shared/api/validation.ts'
@@ -9,6 +10,7 @@ const options=(scope:ImportScope,signal?:AbortSignal)=>({headers:{'X-Expected-Ps
 async function binaryError(response:Response):Promise<never>{
  let code='HTTP_ERROR'
  try{const json:unknown=await response.json();const x=z.object({error:z.object({code:z.string().max(100)})}).safeParse(json);if(x.success)code=x.data.error.code}catch{/* no private content retained */}
+ announcePsychologistLock('/psychologist/client-cards',response.status,code)
  throw new ApiError(response.status,code)
 }
 export async function getImportTemplate(scope:ImportScope,signal?:AbortSignal){

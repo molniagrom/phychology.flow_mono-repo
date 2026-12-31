@@ -53,6 +53,7 @@ async function operation<T>(run:AssignmentTransactionRunner,work:(service:Assign
     }
   }
 }
+function scoped<T extends {authorizePsych:(token:unknown,owner:string)=>Promise<unknown>}>(run:<R>(work:(repo:T)=>Promise<R>)=>Promise<R>,token:unknown,owner:string){return <R>(work:(repo:T)=>Promise<R>)=>run(async repo=>{await repo.authorizePsych(token,owner);return work(repo)})}
 export function createPsychAssignmentRouter(run:AssignmentTransactionRunner=actual){
   const router=Router({mergeParams:true})
   router.use(noStore,requireSameOrigin,cookieParser(),requirePsychologist,expectedPsych)
@@ -61,24 +62,24 @@ export function createPsychAssignmentRouter(run:AssignmentTransactionRunner=actu
     handler:(_req,res)=>{res.status(429).json({error:{code:'RATE_LIMITED',message:'Слишком много запросов. Попробуйте позже'}})}}))
   router.get<{cardId:string}>('/',async(req,res)=>{
     const id=parse(assignmentId,req.params.cardId),page=pageQuery(req.originalUrl)
-    res.json(await operation(run,service=>service.listPsych(owner(res),id,page)))
+    res.json(await operation(scoped(run,req.cookies?.pf_session,owner(res)), service =>service.listPsych(owner(res),id,page)))
   })
   router.get<{cardId:string;assignmentId:string}>('/:assignmentId/occurrences',async(req,res)=>{
     requireNoQuery(req.originalUrl)
     const cardId=parse(assignmentId,req.params.cardId),id=parse(assignmentId,req.params.assignmentId)
-    res.json(await operation(run,service=>service.listPsychOccurrences(owner(res),cardId,id)))
+    res.json(await operation(scoped(run,req.cookies?.pf_session,owner(res)), service =>service.listPsychOccurrences(owner(res),cardId,id)))
   })
   router.post<{cardId:string;assignmentId:string;occurrenceId:string}>('/:assignmentId/occurrences/:occurrenceId/decision',requireJson,express.json({limit:'16kb'}),async(req,res)=>{
     requireNoQuery(req.originalUrl)
     const cardId=parse(assignmentId,req.params.cardId),id=parse(assignmentId,req.params.assignmentId),occurrenceId=parse(assignmentId,req.params.occurrenceId)
     const input=parse(occurrenceDecision,req.body)
-    const result=await operation(run,service=>service.decideOccurrence(owner(res),cardId,id,occurrenceId,input))
+    const result=await operation(scoped(run,req.cookies?.pf_session,owner(res)), service =>service.decideOccurrence(owner(res),cardId,id,occurrenceId,input))
     res.status(result.created?201:200).json({decision:result.decision,series:result.series})
   })
   router.post<{cardId:string}>('/',requireJson,express.json({limit:'16kb'}),async(req,res)=>{
     requireNoQuery(req.originalUrl)
     const id=parse(assignmentId,req.params.cardId),input=parse(assignmentCreate,req.body)
-    const result=await operation(run,service=>service.create(owner(res),id,input))
+    const result=await operation(scoped(run,req.cookies?.pf_session,owner(res)), service =>service.create(owner(res),id,input))
     res.status(result.created?201:200).json({assignment:result.assignment})
   })
   return router

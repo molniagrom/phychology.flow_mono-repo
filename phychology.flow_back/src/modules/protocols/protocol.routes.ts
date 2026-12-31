@@ -79,6 +79,7 @@ async function protocolOperation<T>(run: ProtocolTransactionRunner, work: (repo:
   }
 }
 
+function scoped<T extends {authorizePsych:(token:unknown,owner:string)=>Promise<unknown>}>(run:<R>(work:(repo:T)=>Promise<R>)=>Promise<R>,token:unknown,owner:string){return <R>(work:(repo:T)=>Promise<R>)=>run(async repo=>{await repo.authorizePsych(token,owner);return work(repo)})}
 export function createProtocolRouter(run: ProtocolTransactionRunner = defaultTransaction) {
   const router = Router()
   // Guard all operations, including paths that ultimately do not match a handler.
@@ -87,14 +88,14 @@ export function createProtocolRouter(run: ProtocolTransactionRunner = defaultTra
   router.get('/', async (req, res) => {
     const page = pageQuery(req.originalUrl)
     const actor = actorOf(res)
-    res.status(200).json(await protocolOperation(run, repo => repo.listAccessiblePublishedPage(actor, page)))
+    res.status(200).json(await protocolOperation(scoped(run,req.cookies?.pf_session,actorOf(res).id), repo => repo.listAccessiblePublishedPage(actor, page)))
   })
 
   router.get('/versions/:versionId', async (req, res) => {
     const parsed = protocolIdSchema.safeParse(req.params.versionId)
     if (!parsed.success) throw validationError()
     const actor = actorOf(res)
-    const protocol = await protocolOperation(run, repo => repo.getAccessibleVersion(actor, parsed.data))
+    const protocol = await protocolOperation(scoped(run,req.cookies?.pf_session,actorOf(res).id), repo => repo.getAccessibleVersion(actor, parsed.data))
     if (!protocol) throw new AuthError(404, 'NOT_FOUND', 'Протокол не найден')
     res.status(200).json({ protocol })
   })
@@ -103,7 +104,7 @@ export function createProtocolRouter(run: ProtocolTransactionRunner = defaultTra
     const parsed = protocolInputSchema.safeParse(req.body)
     if (!parsed.success) throw validationError()
     const actor = actorOf(res)
-    const protocol = await protocolOperation(run, repo => repo.createPublishedProtocol(actor, parsed.data))
+    const protocol = await protocolOperation(scoped(run,req.cookies?.pf_session,actorOf(res).id), repo => repo.createPublishedProtocol(actor, parsed.data))
     res.status(201).json({ protocol })
   })
 
@@ -113,7 +114,7 @@ export function createProtocolRouter(run: ProtocolTransactionRunner = defaultTra
     if (!template.success || !parsed.success) throw validationError()
     const actor = actorOf(res)
     const { expectedVersionId, title, stageTitles } = parsed.data
-    const protocol = await protocolOperation(run, repo =>
+    const protocol = await protocolOperation(scoped(run,req.cookies?.pf_session,actorOf(res).id), repo =>
       repo.publishNextVersion(actor, template.data, { title, stageTitles }, expectedVersionId))
     res.status(201).json({ protocol })
   })

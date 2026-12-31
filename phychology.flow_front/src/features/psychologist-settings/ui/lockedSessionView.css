@@ -1,0 +1,155 @@
+/* Neutral session privacy screen and manual confirmation. No account identity. */
+.locked-session {
+  display: grid;
+  place-items: center;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  padding: var(--space-4);
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.locked-session-card,
+.manual-lock-confirmation {
+  min-inline-size: 0;
+  inline-size: min(100%, 32rem);
+  padding: clamp(var(--space-4), 5vw, var(--space-8));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+
+.locked-session-card {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.locked-session-heading {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.locked-session-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 3rem;
+  block-size: 3rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--wash);
+  color: var(--accent-ink);
+  font-size: 1.625rem;
+}
+
+.locked-session-heading h1,
+.manual-lock-confirmation h2 {
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  line-height: 1.25;
+  margin: 0;
+}
+
+.locked-session-copy,
+.manual-lock-confirmation p {
+  color: var(--muted);
+  line-height: 1.55;
+  margin: 0;
+}
+
+.locked-session-form,
+.locked-session-field {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.locked-session-field {
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.locked-session-field input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+
+.locked-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.locked-session-actions .button,
+.locked-session-form .button,
+.manual-lock-confirmation .button {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.locked-session-error,
+.locked-session-notice {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-inline-start: 3px solid var(--accent-ink);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.locked-session-error {
+  color: var(--error);
+  border-inline-start-color: var(--error);
+}
+
+.manual-lock-confirmation {
+  inline-size: min(calc(100% - 2 * var(--space-4)), 32rem);
+  max-block-size: calc(100dvh - 2 * var(--space-4));
+  margin: auto;
+  overflow: auto;
+}
+
+.manual-lock-confirmation[open] {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.manual-lock-confirmation:not([open]),
+.locked-session [hidden] {
+  display: none !important;
+}
+
+.manual-lock-confirmation::backdrop {
+  background: rgb(10 21 28 / 72%);
+}
+
+.locked-session :is(button, input):focus-visible,
+.manual-lock-confirmation button:focus-visible {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+@media (max-width: 420px) {
+  .locked-session-actions,
+  .locked-session-form .button {
+    inline-size: 100%;
+  }
+  .locked-session-actions .button {
+    flex: 1 1 100%;
+  }
+}

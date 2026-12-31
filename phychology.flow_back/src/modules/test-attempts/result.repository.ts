@@ -1,3 +1,4 @@
+import {authorizePsychHash} from '../auth/psych-lock.service.js'
 import type {PoolClient} from 'pg'
 import type {ResultSnapshot} from './result.schemas.js'
 
@@ -29,11 +30,7 @@ export function resultQueries(db:PoolClient){
         [attemptId,occurrenceId,JSON.stringify(snapshot)])
       if(result.rowCount!==1)throw new Error('Result insert unavailable')
     },
-    async psychSessionActive(owner:string,tokenHash:string){
-      return Boolean((await db.query(`SELECT 1 FROM auth_sessions s JOIN users u ON u.id=s.user_id
-        WHERE s.token_hash=$1 AND s.user_id=$2 AND u.role='PSYCHOLOGIST'
-          AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() FOR SHARE OF s,u`,[tokenHash,owner])).rowCount)
-    },
+    async psychSessionActive(owner:string,tokenHash:string){return authorizePsychHash(db,tokenHash,owner)},
     async find(scope:ResultScope){
       const client='clientId' in scope
       const actor=client?[scope.membershipId,scope.clientId]:[scope.cardId,scope.owner]

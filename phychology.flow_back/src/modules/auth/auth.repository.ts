@@ -1,3 +1,4 @@
+import {revokeSessionFamily} from './session-family.repository.js'
 import { randomUUID } from 'node:crypto'
 import { pool } from '../../db/pool.js'
 import { AuthError, isPgError } from './auth.errors.js'
@@ -69,11 +70,7 @@ export async function replaceSession(
   try {
     await client.query('BEGIN')
     if (previousTokenHash) {
-      await client.query(
-        'UPDATE auth_sessions SET revoked_at = now() ' +
-          'WHERE token_hash = $1 AND user_id = $2 AND revoked_at IS NULL',
-        [previousTokenHash, userId],
-      )
+      await revokeSessionFamily(client,previousTokenHash,userId)
     }
     await client.query(
       'INSERT INTO auth_sessions (id, user_id, token_hash, expires_at) VALUES ($1, $2, $3, $4)',
@@ -104,9 +101,8 @@ export async function findUserBySession(tokenHash: string): Promise<SessionUser 
   return { id: row.id, displayName: row.displayName, email: row.email, role: row.role }
 }
 
-export async function revokeSession(tokenHash: string): Promise<void> {
-  await pool.query(
-    'UPDATE auth_sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL',
-    [tokenHash],
-  )
+export async function revokeSession(tokenHash:string):Promise<void>{
+  const db=await pool.connect();let discard=false
+  try{await db.query('BEGIN');await db.query("SET LOCAL lock_timeout='5s'");await db.query("SET LOCAL statement_timeout='10s'");await revokeSessionFamily(db,tokenHash);if((await db.query('COMMIT')).command!=='COMMIT')throw Error('Logout transaction unavailable')}
+  catch(error){try{await db.query('ROLLBACK')}catch{discard=true}throw error}finally{db.release(discard)}
 }

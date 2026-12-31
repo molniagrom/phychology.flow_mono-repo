@@ -1,3 +1,4 @@
+import {authorizePsychSession} from '../auth/psych-lock.service.js'
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 
@@ -79,6 +80,7 @@ export function clientCardRepository(client: PoolClient) {
     return current
   }
   return {
+    authorizePsych:(token:unknown,owner:string)=>authorizePsychSession(client,token,owner),
     get,
     async list(owner:string,{page,limit}:Page) {
       const result=await client.query<{total:number;items:Row[]}>(`

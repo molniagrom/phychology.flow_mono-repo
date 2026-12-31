@@ -14,15 +14,15 @@ async function guard(db:PoolClient){
 }
 test('actual owner/client contention writes one external completion and one correction per revision',async()=>{
   const a=await pool.connect(),b=await pool.connect(),schema='external_race_'+randomUUID().replaceAll('-','')
-  const allowed=['users','auth_sessions','client_accounts','client_sessions','client_cards','client_memberships','client_invitations','protocol_versions','protocol_stages',
+  const allowed=['users','psychologist_settings','auth_sessions','client_accounts','client_sessions','client_cards','client_memberships','client_invitations','protocol_versions','protocol_stages',
     'client_test_assignments','client_test_occurrences','external_methods','external_method_versions','client_external_results','client_external_result_corrections']
   let created=false,pending:Promise<unknown>|undefined
   try{
     await guard(a);await guard(b);assert.match(schema,/^external_race_[a-f0-9]{32}$/)
     await a.query('CREATE SCHEMA "'+schema+'"');created=true
     await a.query('SET search_path TO "'+schema+'"');await b.query('SET search_path TO "'+schema+'"')
-    await a.query(`CREATE TABLE users(id uuid PRIMARY KEY,role text);
-      CREATE TABLE auth_sessions(user_id uuid,token_hash text,revoked_at timestamptz,expires_at timestamptz);
+    await a.query(`CREATE TABLE users(id uuid PRIMARY KEY,role text,display_name text DEFAULT 'Synthetic',email_normalized text DEFAULT 'synthetic@example.test',password_hash text DEFAULT 'Synthetic');
+      CREATE TABLE auth_sessions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid,token_hash text,revoked_at timestamptz,expires_at timestamptz,created_at timestamptz DEFAULT now());
       CREATE TABLE client_accounts(id uuid PRIMARY KEY,login text,password_hash text,recovery_hash text,credential_version int);
       CREATE TABLE client_sessions(id uuid PRIMARY KEY,client_id uuid,credential_version int,token_hash bytea,expires_at timestamptz,revoked_at timestamptz);
       CREATE TABLE client_cards(id uuid PRIMARY KEY,owner_psychologist_id uuid,protocol_version_id uuid,stage_id uuid);
@@ -35,11 +35,13 @@ test('actual owner/client contention writes one external completion and one corr
       CREATE TABLE client_test_occurrences(id uuid PRIMARY KEY,assignment_id uuid,slot_no integer,UNIQUE(id,assignment_id,slot_no));`)
     const migrationPath='../migrations/1797682128560_create-external-method-results.mjs'
     const migration=await import(migrationPath) as {up(pgm:{sql(s:string):void}):void};let sql='';migration.up({sql(value){sql=value}});assert.ok(sql);await a.query(sql)
+    const lockMigration=await import('../migrations/1797682128563_create-psychologist-session-lock.mjs' as string) as {up(pgm:{sql(s:string):void}):void};let lockSql='';lockMigration.up({sql(value){lockSql=value}});await a.query(lockSql)
+    const familyMigration=await import('../migrations/1797682128564_create-psychologist-session-family.mjs' as string) as {up(pgm:{sql(s:string):void}):void};let familySql='';familyMigration.up({sql(value){familySql=value}});await a.query(familySql)
     const owner=randomUUID(),client=randomUUID(),card=randomUUID(),membership=randomUUID(),invitation=randomUUID(),protocol=randomUUID(),stage=randomUUID(),assignment=randomUUID(),occurrence=randomUUID()
     const ownerToken=newSessionToken(),token=randomBytes(32).toString('base64url')
     const tokenHash=createHash('sha256').update('client-session-v1\0').update(Buffer.from(token,'base64url')).digest()
-    await a.query("INSERT INTO users VALUES($1,'PSYCHOLOGIST')",[owner])
-    await a.query("INSERT INTO auth_sessions VALUES($1,$2,NULL,now()+interval '1 hour')",[owner,hashSessionToken(ownerToken)])
+    await a.query("INSERT INTO users(id,role) VALUES($1,'PSYCHOLOGIST')",[owner])
+    await a.query("INSERT INTO auth_sessions(user_id,token_hash,revoked_at,expires_at) VALUES($1,$2,NULL,now()+interval '1 hour')",[owner,hashSessionToken(ownerToken)])
     await a.query("INSERT INTO client_accounts VALUES($1,'CL-0000000000000000','Synthetic','Synthetic',1)",[client])
     await a.query("INSERT INTO client_sessions VALUES($1,$2,1,$3,now()+interval '1 hour',NULL)",[randomUUID(),client,tokenHash])
     await a.query("INSERT INTO protocol_versions VALUES($1,'Synthetic protocol')",[protocol])

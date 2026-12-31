@@ -1,3 +1,5 @@
+import {announcePsychologistLock} from './psychologistLockNotice.ts'
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
@@ -45,7 +47,9 @@ export async function request(path: string, init: RequestInit = {}): Promise<unk
         if (typeof message === 'string') fields[name] = message
       }
     }
-    throw new ApiError(response.status, typeof detail.code === 'string' ? detail.code : 'HTTP_ERROR', fields)
+    const code = typeof detail.code === 'string' ? detail.code : 'HTTP_ERROR'
+    announcePsychologistLock(path,response.status,code)
+    throw new ApiError(response.status, code, fields)
   }
   return data
 }

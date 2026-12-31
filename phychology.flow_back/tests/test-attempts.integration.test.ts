@@ -430,15 +430,17 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
 
     // Exercise the migration and two independent transactions, including the
     // deferred constraint, timestamp FK and release while contending on the same row.
-    await a.query(`ALTER TABLE users ADD COLUMN role text DEFAULT 'PSYCHOLOGIST';
-      CREATE TABLE auth_sessions(user_id uuid,token_hash text,revoked_at timestamptz,expires_at timestamptz);
+    await a.query(`ALTER TABLE users ADD COLUMN role text DEFAULT 'PSYCHOLOGIST',ADD COLUMN display_name text DEFAULT 'Synthetic',ADD COLUMN email_normalized text DEFAULT 'synthetic@example.test',ADD COLUMN password_hash text DEFAULT 'Synthetic';
+      CREATE TABLE auth_sessions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid,token_hash text,revoked_at timestamptz,expires_at timestamptz,created_at timestamptz DEFAULT now());
       ALTER TABLE client_test_assignments ADD CONSTRAINT client_test_assignments_result_visibility_check
         CHECK(result_visibility IN ('FULL','AFTER_REVIEW'))`)
     const resultsPath='../migrations/1797682128558_create-client-test-results.mjs'
     const resultsMigration=await import(resultsPath) as {up(pgm:{sql(s:string):void}):void}
     sql='';resultsMigration.up({sql(s){sql=s}});assert.ok(sql);await a.query(sql)
+    const lockMigration=await import('../migrations/1797682128563_create-psychologist-session-lock.mjs' as string) as {up(pgm:{sql(s:string):void}):void};let lockSql='';lockMigration.up({sql(value){lockSql=value}});await a.query(lockSql)
+    const familyMigration=await import('../migrations/1797682128564_create-psychologist-session-family.mjs' as string) as {up(pgm:{sql(s:string):void}):void};let familySql='';familyMigration.up({sql(value){familySql=value}});await a.query(familySql)
     const scoredVersion=randomUUID(),scoredAssignment=randomUUID(),session=newSessionToken()
-    await a.query("INSERT INTO auth_sessions VALUES($1,$2,NULL,now()+interval '1 hour')",[therapist,hashSessionToken(session)])
+    await a.query("INSERT INTO auth_sessions(user_id,token_hash,revoked_at,expires_at) VALUES($1,$2,NULL,now()+interval '1 hour')",[therapist,hashSessionToken(session)])
     const plan={schemaVersion:1,templateVersionId:scoredVersion,scales:[{id:randomUUID(),aggregation:'SUM',terms:[
       {kind:'NUMBER',questionId:question,reverse:false,min:-5,max:5,coefficientMilli:1000}]}]}
     await a.query("INSERT INTO test_template_versions(id,kind,title,author,instructions,questions,scoring_plan) SELECT $1,'SCORED',title,author,instructions,questions,$2::jsonb FROM test_template_versions WHERE id=$3",[scoredVersion,JSON.stringify(plan),version])
@@ -472,7 +474,7 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
     if(created){
       assert.match(name,/^attempt_race_[a-f0-9]{32}$/)
       const tables=(await a.query('SELECT tablename FROM pg_tables WHERE schemaname=$1',[name])).rows.map(r=>r.tablename)
-      assert.ok(tables.every(t=>['users','auth_sessions','client_cards','protocol_stages','client_accounts','client_sessions','client_memberships','client_invitations','test_template_versions','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_external_results'].includes(t)))
+      assert.ok(tables.every(t=>['users','psychologist_settings','auth_sessions','client_cards','protocol_stages','client_accounts','client_sessions','client_memberships','client_invitations','test_template_versions','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_external_results'].includes(t)))
       await a.query('DROP SCHEMA "'+name+'" CASCADE');assert.equal((await a.query('SELECT to_regnamespace($1) schema',[name])).rows[0].schema,null)
     }
     a.release();b.release()

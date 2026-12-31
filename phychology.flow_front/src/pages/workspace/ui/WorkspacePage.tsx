@@ -1,49 +1,38 @@
-import { useEffect } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Navigate, useNavigate } from 'react-router'
-import { sessionOptions, SESSION_KEY, PSYCHOLOGIST_LOGOUT_KEY } from '@/entities/session'
-import { clearProtocolCache } from '@/entities/protocol/protocolCache'
-import { clearTemplateCache } from '@/entities/test-template/templateCache'
-import { clearClientCardCache } from '@/entities/client-card/clientCardCache'
-import { logoutPsychologist } from '@/features/auth'
+import { useEffect,useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Navigate } from 'react-router'
+import { sessionOptions } from '@/entities/session'
 import { Dashboard } from '@/widgets/demo-dashboard'
 import { Brand } from '@/widgets/site-shell'
 import { type Site } from '@/shared/config'
 import type { Language } from '@/shared/i18n'
 import { dashboardTabPath, type DashboardTab } from '@/widgets/demo-dashboard/model/dashboardNavigation'
+import {usePsychologistLock} from '@/features/psychologist-settings/model/usePsychologistLock'
+import {LockedSessionView,ManualLockConfirmation} from '@/features/psychologist-settings/ui/LockedSessionView'
 
-export function ProtectedWorkspace({ site, language, tab }: { site: Site; language: Language; tab: DashboardTab }) {
-  const session = useQuery(sessionOptions)
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
-  useEffect(() => {
-    if (!session.isFetching && (session.isSuccess || session.isError)) {
-      void clearProtocolCache(queryClient, session.isSuccess ? session.data?.id : undefined)
-      void clearTemplateCache(queryClient,'PSYCHOLOGIST',session.isSuccess?session.data?.id:undefined)
-      void clearClientCardCache(queryClient,session.isSuccess?session.data?.id:undefined)
-    }
-  }, [queryClient, session.isFetching, session.isSuccess, session.isError, session.data?.id])
-  const logout = useMutation({
-    mutationKey: PSYCHOLOGIST_LOGOUT_KEY,
-    mutationFn: logoutPsychologist,
-    retry: false,
-    onError: async () => {
-      await queryClient.invalidateQueries({ queryKey: SESSION_KEY })
-    },
-    onSuccess: async () => {
-      await queryClient.cancelQueries({ queryKey: SESSION_KEY })
-      queryClient.removeQueries({ queryKey: SESSION_KEY })
-      queryClient.setQueryData(SESSION_KEY, null)
-      await clearProtocolCache(queryClient)
-      await clearTemplateCache(queryClient,'PSYCHOLOGIST')
-      await clearClientCardCache(queryClient)
-      navigate(site.link('/login'), { replace: true })
-    },
-  })
-  if (session.isPending || (session.isFetching && ((tab !== 'protocols' && tab !== 'tests' && tab !== 'clients') || !session.data))) return <main className="auth-main"><p className="loading-status" role="status">{site.copy.authChecking}</p></main>
-  if (session.isError) return <main className="auth-main"><p role="alert">{site.copy.authSessionError} <button type="button" onClick={() => void session.refetch()}>{site.copy.authRetry}</button></p></main>
-  if (!session.data) return <Navigate to={site.link('/login')} replace />
-  const retiring = session.isFetching || logout.isPending
-  const dashboard = <Dashboard key={session.data.id + ':' + tab} tab={tab} language={language} brand={<Brand to={site.link('/')} />} dashboardTabLink={item => site.link(dashboardTabPath(item))} actorId={session.data.id} sessionVerified={!retiring} onSignOut={() => logout.mutate()} signOutPending={logout.isPending} signOutError={logout.isError} />
-  return tab === 'protocols' || tab === 'tests' || tab === 'clients' ? <>{retiring && <main className="auth-main"><p className="loading-status" role="status">{logout.isPending ? site.copy.authSigningOut : site.copy.authChecking}</p></main>}<div hidden={retiring}>{dashboard}</div></> : dashboard
+type Props={site:Site;language:Language;tab:DashboardTab}
+type ReadyProps=Props&{actorId:string;retiring:boolean;lock:ReturnType<typeof usePsychologistLock>}
+function ReadyWorkspace({site,language,tab,actorId,retiring,lock}:ReadyProps){
+ const [confirm,setConfirm]=useState(false)
+ const concealed=retiring||lock.concealing
+ return <>
+  {concealed&&<main className="auth-main"><p className="loading-status" role="status">{site.copy.authChecking}</p></main>}
+  <div hidden={concealed} inert={concealed}><Dashboard key={actorId+':'+tab} tab={tab} language={language} brand={<Brand to={site.link('/')} />} dashboardTabLink={item=>site.link(dashboardTabPath(item))} actorId={actorId} sessionVerified={!retiring} onSignOut={lock.signOut} signOutPending={false} signOutError={false} onRequestLock={()=>setConfirm(true)} onAccessChanged={lock.actorChanged} onStatusChanged={lock.refresh}/></div>
+  {confirm&&!concealed&&<ManualLockConfirmation language={language} onCancel={()=>setConfirm(false)} onConfirm={()=>{setConfirm(false);void lock.lock()}}/>}
+ </>
+}
+export function ProtectedWorkspace({site,language,tab}:Props) {
+ const lock=usePsychologistLock()
+ const {gate,actorChanged}=lock
+ const actorId=gate.kind==='ready'?gate.actorId:null
+ // Existing query key remains the authoritative actor guard for mounted private features.
+ const session=useQuery({...sessionOptions,enabled:actorId!==null,staleTime:Infinity,refetchOnWindowFocus:false,refetchOnMount:false})
+ const ready=actorId!==null&&session.isSuccess&&session.data?.id===actorId
+ useEffect(()=>{
+  if(actorId!==null&&(session.isError||session.isSuccess&&session.data?.id!==actorId))queueMicrotask(actorChanged)
+ },[actorId,session.isError,session.isSuccess,session.data?.id,actorChanged])
+ if(gate.kind==='login')return <Navigate to={site.link('/login')} replace/>
+ if(gate.kind!=='ready')return <LockedSessionView language={language} state={gate.kind} error={gate.error} canUnlock={gate.canUnlock} onUnlock={lock.unlock} onRetry={lock.retry} onSignOut={lock.signOut} onLoginFallback={lock.signOut}/>
+ if(!ready)return <main className="auth-main"><p className="loading-status" role="status">{site.copy.authChecking}</p></main>
+ return <ReadyWorkspace key={gate.actorId+':'+tab} actorId={gate.actorId} site={site} language={language} tab={tab} retiring={session.isFetching} lock={lock}/>
 }

@@ -1,3 +1,4 @@
+import {authorizePsychSession} from '../auth/psych-lock.service.js'
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import type { ProtocolActor } from '../protocols/protocol.repository.js'
@@ -133,6 +134,7 @@ export function testTemplateRepository(client:PoolClient){
   }
 
   return {
+    authorizePsych:(token:unknown,owner:string)=>authorizePsychSession(client,token,owner),
     async listPublished(actor:TestTemplateActor,input:PageInput){
       await assertActor(actor)
       return pageOf(actor,input,`SELECT ${pubBase},jsonb_array_length(v.questions) AS "questionCount"
