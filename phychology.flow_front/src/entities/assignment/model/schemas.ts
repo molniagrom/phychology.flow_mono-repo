@@ -12,11 +12,13 @@ const recurringCommon={...scheduleCommon,total:z.int().min(2).max(60),intervalDa
 const calendarSchedule=z.strictObject({...recurringCommon,mode:z.literal('calendar'),missedPolicy:z.enum(['continue','pause'])})
 const completionSchedule=z.strictObject({...recurringCommon,mode:z.literal('afterCompletion')})
 const scheduleInput=z.discriminatedUnion('mode',[singleSchedule,calendarSchedule,completionSchedule])
-const singleScheduleSchema=singleSchedule.extend({opensOn:civil,availability:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE'])})
- .refine(s=>Date.parse(s.firstDate+'T00:00:00Z')-Date.parse(s.opensOn+'T00:00:00Z')===s.earlyOpeningDays*86400000)
-const recurringProjection={opensOn:civil,availability:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE','PAUSED','COMPLETED','ENDED_WITH_MISSES']),completed:z.int().min(0).max(60),cancelled:z.int().min(0).max(60),nextOccurrenceId:uuid.nullable(),nextPlannedDate:civil.nullable(),nextOpensOn:civil.nullable()}
+const singleScheduleSchema=singleSchedule.extend({opensOn:civil,availability:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE','FINISHED']),finishedAt:stamp.optional()})
+ .refine(s=>Date.parse(s.firstDate+'T00:00:00Z')-Date.parse(s.opensOn+'T00:00:00Z')===s.earlyOpeningDays*86400000&&(s.availability==='FINISHED')===(s.finishedAt!==undefined))
+const recurringProjection={opensOn:civil,availability:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE','PAUSED','COMPLETED','ENDED_WITH_MISSES','FINISHED']),finishedAt:stamp.optional(),completed:z.int().min(0).max(60),cancelled:z.int().min(0).max(60),nextOccurrenceId:uuid.nullable(),nextPlannedDate:civil.nullable(),nextOpensOn:civil.nullable()}
 const validSeries=(s:z.infer<typeof calendarSchedule>&z.infer<z.ZodObject<typeof recurringProjection>>|z.infer<typeof completionSchedule>&z.infer<z.ZodObject<typeof recurringProjection>>)=>{
  if(s.completed+s.cancelled>s.total||Date.parse(s.firstDate+'T00:00:00Z')-Date.parse(s.opensOn+'T00:00:00Z')!==s.earlyOpeningDays*86400000)return false
+ if((s.availability==='FINISHED')!==(s.finishedAt!==undefined))return false
+ if(s.availability==='FINISHED')return s.completed<s.total&&s.nextOccurrenceId===null&&s.nextPlannedDate===null&&s.nextOpensOn===null
  const terminal=s.availability==='COMPLETED'||s.availability==='ENDED_WITH_MISSES'
  if(terminal)return s.nextOccurrenceId===null&&s.nextPlannedDate===null&&s.nextOpensOn===null&&(s.availability==='COMPLETED'?s.completed===s.total:s.completed<s.total&&s.mode==='calendar')
  return s.completed<s.total&&s.nextOccurrenceId!==null&&s.nextPlannedDate!==null&&s.nextOpensOn!==null&&Date.parse(s.nextPlannedDate+'T00:00:00Z')-Date.parse(s.nextOpensOn+'T00:00:00Z')===s.earlyOpeningDays*86400000
@@ -58,7 +60,7 @@ const contentSchema=z.discriminatedUnion('kind',[
  builtInAssignmentContentSchema,
  z.strictObject({kind:z.literal('EXTERNAL'),title,url:externalInputSchema.shape.url}),
 ])
-export const clientDetailSchema=clientSchema.extend({content:contentSchema}).refine(a=>a.source.kind===a.content.kind&&a.source.title===a.content.title&&a.schedule.mode==='single'&&a.schedule.availability!=='NOT_YET_OPEN')
+export const clientDetailSchema=clientSchema.extend({content:contentSchema}).refine(a=>a.source.kind===a.content.kind&&a.source.title===a.content.title&&a.schedule.mode==='single'&&a.schedule.availability!=='NOT_YET_OPEN'&&a.schedule.availability!=='FINISHED')
 export type PsychAssignment=z.infer<typeof psychSchema>
 export type ClientAssignment=z.infer<typeof clientSchema>
 export type ClientAssignmentDetail=z.infer<typeof clientDetailSchema>

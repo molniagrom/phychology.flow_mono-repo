@@ -6,17 +6,19 @@ import { clearProtocolCache, createProtocol, protocolKey, protocolPageOptions, P
 import type { Language } from '@/shared/i18n'
 import { ProtocolEditor, type EditTarget, type PublishOutcome } from './ProtocolEditor'
 import { protocolCopy, type ProtocolCopy } from '../model/protocolCopy'
+import {StageRecommendationsWorkspace} from '@/features/manage-stage-transition/ui/StageRecommendationsWorkspace'
 import '../protocols.css'
 
 const isAccessBoundary = (error: unknown): error is ApiError => error instanceof ApiError &&
   (error.status === 401 || error.status === 403 || (error.status === 409 && error.code === 'SESSION_CHANGED'))
 
-function ProtocolGroup({ scope, items, copy, editing, open }: {
+function ProtocolGroup({ scope, items, copy, editing, open, recommendations }: {
   scope: PublishedProtocol['scope']
   items: PublishedProtocol[]
   copy: ProtocolCopy
   editing: boolean
   open: (protocol: PublishedProtocol) => void
+  recommendations: (protocol: PublishedProtocol) => void
 }) {
   const personal = scope === 'PERSONAL'
   return (
@@ -31,9 +33,11 @@ function ProtocolGroup({ scope, items, copy, editing, open }: {
                 <h3>{protocol.title}</h3><span className="protocols-badge">{copy.version} {protocol.versionNumber}</span>
               </div>
               <ol className="protocols-stages">{protocol.stages.map(stage => <li key={stage.id}>{stage.title}</li>)}</ol>
-              {personal && <div className="protocols-actions">
-                <button className="button button-outline" type="button" disabled={editing} onClick={() => open(protocol)}>{copy.edit}</button>
-              </div>}
+              <div className="protocols-actions">
+                <button className="button button-outline" type="button" disabled={editing} onClick={()=>recommendations(protocol)}>{copy.recommendations}</button>
+              {personal &&
+                <button className="button button-outline" type="button" disabled={editing} onClick={() => open(protocol)}>{copy.edit}</button>}
+              </div>
             </li>
           ))}
         </ul>}
@@ -46,6 +50,7 @@ export function ProtocolWorkspace({ actorId, language, verified }: { actorId: st
   const client = useQueryClient()
   const [page, setPage] = useState(1)
   const [target, setTarget] = useState<EditTarget | null>(null)
+  const [recommendationTarget,setRecommendationTarget]=useState<PublishedProtocol|null>(null)
   const [editorKey, setEditorKey] = useState(0)
   const [saved, setSaved] = useState(false)
   const mounted = useRef(false)
@@ -62,6 +67,7 @@ export function ProtocolWorkspace({ actorId, language, verified }: { actorId: st
     authRecheck.current = true
     live.current = false
     setSaved(false)
+    setRecommendationTarget(null)
     setCheckingIdentity(true)
     try {
       await clearProtocolCache(client)
@@ -142,7 +148,7 @@ export function ProtocolWorkspace({ actorId, language, verified }: { actorId: st
     <div className="protocols-workspace">
       <header className="protocols-header">
         <div><h1 ref={heading} tabIndex={-1}>{copy.title}</h1><p className="protocols-muted">{copy.intro}</p></div>
-        <button className="button button-gold" type="button" disabled={!!target || !ready} onClick={() => open({ kind: 'create' })}>{copy.create}</button>
+        <button className="button button-gold" type="button" disabled={!!target || !!recommendationTarget || !ready} onClick={() => open({ kind: 'create' })}>{copy.create}</button>
       </header>
       {!privacyBlocked && saved && <p role="status" className="protocols-status">{copy.published}</p>}
       {target && <div hidden={privacyBlocked}><ProtocolEditor key={editorKey} target={target} current={current} copy={copy} pending={mutation.isPending} ready={ready}
@@ -152,12 +158,13 @@ export function ProtocolWorkspace({ actorId, language, verified }: { actorId: st
         {query.error instanceof ApiError && query.error.code === 'SESSION_CHANGED' ? copy.sessionChanged : query.error instanceof ApiError && [401, 403].includes(query.error.status) ? copy.forbidden : copy.loadError}{' '}
         <button className="text-button" type="button" onClick={() => { authRecheck.current = false; void query.refetch() }}>{copy.retry}</button>
       </p>}
-      {ready && <>
+      {recommendationTarget&&<StageRecommendationsWorkspace key={actorId+':'+recommendationTarget.versionId} actorId={actorId} protocol={recommendationTarget} verified={!privacyBlocked&&ready} language={language} accessBoundary={()=>void recheckIdentity()} close={()=>{setRecommendationTarget(null);heading.current?.focus()}}/>}
+      {ready && !recommendationTarget && <>
         <p className="protocols-meta">{copy.total}: {query.data.total}</p>
         {query.data.total === 0 && <p className="protocols-status">{copy.empty}</p>}
         <div className="protocols-grid">
-          <ProtocolGroup scope="GLOBAL" items={items.filter(item => item.scope === 'GLOBAL')} copy={copy} editing={!!target} open={protocol => open({ kind: 'version', protocol })} />
-          <ProtocolGroup scope="PERSONAL" items={items.filter(item => item.scope === 'PERSONAL')} copy={copy} editing={!!target} open={protocol => open({ kind: 'version', protocol })} />
+          <ProtocolGroup scope="GLOBAL" items={items.filter(item => item.scope === 'GLOBAL')} copy={copy} editing={!!target||!!recommendationTarget} recommendations={setRecommendationTarget} open={protocol => open({ kind: 'version', protocol })} />
+          <ProtocolGroup scope="PERSONAL" items={items.filter(item => item.scope === 'PERSONAL')} copy={copy} editing={!!target||!!recommendationTarget} recommendations={setRecommendationTarget} open={protocol => open({ kind: 'version', protocol })} />
         </div>
         <nav className="protocols-pagination" aria-label={copy.page}>
           <button type="button" className="button button-outline" disabled={page === 1} onClick={() => setPage(value => Math.max(1, value - 1))}>{copy.previous}</button>

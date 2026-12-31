@@ -4,11 +4,11 @@ export type DecisionRow={id:string;revision:number;kind:'CANCEL'|'TRANSFER';prev
   plannedDate:string|null;opensOn:string|null;createdAt:string;deadlineDate:string|null;boundaryOccurrenceId:string|null}
 export type DecisionDto=Omit<DecisionRow,'deadlineDate'|'boundaryOccurrenceId'>
 export type OccurrenceRow={id:string;slotNo:number;plannedDate:string;opensOn:string;submittedAt:string|null;completedOn:string|null;decisions:DecisionRow[]}
-export type OccurrenceStatus='NOT_YET_OPEN'|'AVAILABLE_EARLY'|'AVAILABLE'|'MISSED'|'SUBMITTED'|'PAUSED'|'CANCELLED'
+export type OccurrenceStatus='NOT_YET_OPEN'|'AVAILABLE_EARLY'|'AVAILABLE'|'MISSED'|'SUBMITTED'|'PAUSED'|'CANCELLED'|'FINISHED'
 export type ClientOccurrenceDto={id:string;slotNo:number;nominalPlannedDate:string;nominalOpensOn:string;plannedDate:string;opensOn:string;
   submittedAt:string|null;completedOn:string|null;status:OccurrenceStatus}
 export type OccurrenceDto=ClientOccurrenceDto&{decisionRevision:number;decisions:DecisionDto[];canCancel:boolean;transferWindow:{earliestDate:string;latestDate:string}|null}
-export type SeriesState={items:OccurrenceDto[];completed:number;total:number;cancelled:number;nextOccurrenceId:string|null}
+export type SeriesState={items:OccurrenceDto[];completed:number;total:number;cancelled:number;nextOccurrenceId:string|null;finishedAt?:string}
 export function decisionDto(row:DecisionRow):DecisionDto{
   return {id:row.id,revision:row.revision,kind:row.kind,previousPlannedDate:row.previousPlannedDate,previousOpensOn:row.previousOpensOn,
     plannedDate:row.plannedDate,opensOn:row.opensOn,createdAt:new Date(row.createdAt).toISOString()}
@@ -18,7 +18,8 @@ export function clientOccurrence(item:OccurrenceDto):ClientOccurrenceDto{
     plannedDate:item.plannedDate,opensOn:item.opensOn,submittedAt:item.submittedAt,completedOn:item.completedOn,status:item.status}
 }
 export function clientSeries(state:SeriesState){return {...state,items:state.items.map(clientOccurrence)}}
-export function seriesState(schedule:SeriesSchedule,today:string,rows:OccurrenceRow[]):SeriesState{
+export function seriesState(schedule:SeriesSchedule,today:string,rows:OccurrenceRow[],finish?:{finishedAt?:string|null;finishedDate?:string|null}):SeriesState{
+  const closed=!!finish?.finishedAt;if(closed&&finish?.finishedDate)today=finish.finishedDate
   const ordered=[...rows].sort((a,b)=>a.slotNo-b.slotNo)
   const effective=ordered.map((row,index)=>{
     const latest=row.decisions.at(-1)
@@ -34,15 +35,15 @@ export function seriesState(schedule:SeriesSchedule,today:string,rows:Occurrence
   const next=pending[0],paused=schedule.mode==='calendar'&&schedule.missedPolicy==='pause'&&effective.some(value=>value.missed)
   const items:OccurrenceDto[]=effective.map(value=>{
     const {row,latest,plannedDate,opensOn}=value
-    const status:OccurrenceStatus=row.submittedAt?'SUBMITTED':value.cancelled?'CANCELLED':value.missed?'MISSED':
+    const status:OccurrenceStatus=row.submittedAt?'SUBMITTED':value.cancelled?'CANCELLED':value.missed?'MISSED':closed?'FINISHED':
       paused?'PAUSED':row.id!==next?.row.id||today<opensOn?'NOT_YET_OPEN':today<plannedDate?'AVAILABLE_EARLY':'AVAILABLE'
     return {id:row.id,slotNo:row.slotNo,nominalPlannedDate:row.plannedDate,nominalOpensOn:row.opensOn,plannedDate,opensOn,status,
       submittedAt:row.submittedAt?new Date(row.submittedAt).toISOString():null,completedOn:row.completedOn,
-      decisionRevision:latest?.revision??0,decisions:row.decisions.map(decisionDto),canCancel:status==='MISSED',transferWindow:null}
+      decisionRevision:latest?.revision??0,decisions:row.decisions.map(decisionDto),canCancel:!closed&&status==='MISSED',transferWindow:null}
   })
   // Conservative, explicitly bounded transfer: no competing unresolved miss
   // or current transferred slot, no due/window overlap, no invented final deadline.
-  if(schedule.mode==='calendar'){
+  if(!closed&&schedule.mode==='calendar'){
     const misses=items.filter(i=>i.status==='MISSED')
     const candidate=next?items.find(i=>i.id===next.row.id):undefined
     if(misses.length===1&&candidate&&candidate.decisionRevision===0&&candidate.opensOn>today){
@@ -62,5 +63,5 @@ export function seriesState(schedule:SeriesSchedule,today:string,rows:Occurrence
     }
   }
   return {items,completed:items.filter(item=>item.status==='SUBMITTED').length,total:schedule.total,
-    cancelled:items.filter(item=>item.status==='CANCELLED').length,nextOccurrenceId:next?.row.id??null}
+    cancelled:items.filter(item=>item.status==='CANCELLED').length,nextOccurrenceId:closed?null:next?.row.id??null,...(closed?{finishedAt:new Date(finish!.finishedAt!).toISOString()}:{})}
 }

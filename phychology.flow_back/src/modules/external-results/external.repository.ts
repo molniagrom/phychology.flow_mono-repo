@@ -4,7 +4,7 @@ import type {MethodField,ExternalValue,ResultCreate,ResultCorrect} from './exter
 export type MethodDescriptor={methodId:string;versionId:string;versionNumber:number;title:string}
 export type MethodRow=MethodDescriptor&{fields:unknown}
 export type Actor={role:'PSYCHOLOGIST'|'CLIENT';id:string}
-export type ExternalContext={assignmentId:string;occurrenceId:string;membershipId:string;methodVersionId:string;ownerId:string;clientId:string;protocolVersionId:string;stageId:string;opensOn:string;today:string}
+export type ExternalContext={assignmentId:string;occurrenceId:string;membershipId:string;methodVersionId:string;ownerId:string;clientId:string;protocolVersionId:string;stageId:string;opensOn:string;today:string;finishedAt:Date|null}
 type ResultRow={recordId:string;revision:number;date:string;enteredAt:Date;authorRole:Actor['role'];authorId:string;requestId:string;method:MethodDescriptor;protocol:{versionId:string;title:string};stage:{id:string;title:string};initialValues:unknown;values:unknown}
 type CorrectionRow={revision:number;actorRole:Actor['role'];actorId:string;values:unknown}
 const methodProjection=`m.id AS "methodId",v.id AS "versionId",v.version_number AS "versionNumber",v.title,v.fields`
@@ -50,7 +50,7 @@ export function externalQueries(db:PoolClient){
         if(!(await db.query('SELECT a.id'+joins+where+' FOR UPDATE OF a',params)).rowCount)return undefined
       }
       return (await db.query<ExternalContext>(`SELECT a.id AS "assignmentId",o.id AS "occurrenceId",m.id AS "membershipId",v.id AS "methodVersionId",
-        c.owner_psychologist_id AS "ownerId",m.client_id AS "clientId",c.protocol_version_id AS "protocolVersionId",c.stage_id AS "stageId",
+        c.owner_psychologist_id AS "ownerId",m.client_id AS "clientId",c.protocol_version_id AS "protocolVersionId",c.stage_id AS "stageId",(SELECT f.finished_at FROM client_test_assignment_finishes f WHERE f.assignment_id=a.id) AS "finishedAt",
         to_char(a.opens_on,'YYYY-MM-DD') AS "opensOn",to_char((clock_timestamp() AT TIME ZONE a.time_zone)::date,'YYYY-MM-DD') today`+joins+where,params)).rows[0]
     },
     async result(context:ExternalContext){

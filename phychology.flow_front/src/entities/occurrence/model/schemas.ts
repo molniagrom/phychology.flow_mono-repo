@@ -7,7 +7,7 @@ export type OccurrenceDecision=z.infer<typeof decisionSchema>
 const occurrenceBase=z.strictObject({
  id:uuid,slotNo:z.int().min(1).max(60),plannedDate:civil,opensOn:civil,
  nominalPlannedDate:civil,nominalOpensOn:civil,
- status:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE','MISSED','SUBMITTED','PAUSED','CANCELLED']),
+ status:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE','MISSED','SUBMITTED','PAUSED','CANCELLED','FINISHED']),
  submittedAt:z.iso.datetime().nullable(),completedOn:civil.nullable(),
 })
 function validOccurrence(item:z.infer<typeof occurrenceBase>){
@@ -25,12 +25,13 @@ export const psychOccurrenceSchema=psychBase.refine(item=>{
  }
  return item.plannedDate===plannedDate&&item.opensOn===opensOn&&cancelled===(item.status==='CANCELLED')
 })
-const commonList={completed:z.int().min(0).max(60),cancelled:z.int().min(0).max(60),total:z.int().min(2).max(60),nextOccurrenceId:uuid.nullable()}
-function validList(list:{items:z.infer<typeof occurrenceSchema>[];completed:number;cancelled:number;total:number;nextOccurrenceId:string|null}){
+const commonList={completed:z.int().min(0).max(60),cancelled:z.int().min(0).max(60),total:z.int().min(2).max(60),nextOccurrenceId:uuid.nullable(),finishedAt:z.iso.datetime().optional()}
+function validList(list:{items:z.infer<typeof occurrenceSchema>[];completed:number;cancelled:number;total:number;nextOccurrenceId:string|null;finishedAt?:string}){
  const current=list.items.find(item=>item.id===list.nextOccurrenceId)
+ if(list.finishedAt!==undefined&&list.nextOccurrenceId!==null||list.finishedAt===undefined&&list.items.some(i=>i.status==='FINISHED'))return false
  return list.items.length<=list.total&&list.completed===list.items.filter(i=>i.status==='SUBMITTED').length&&list.cancelled===list.items.filter(i=>i.status==='CANCELLED').length&&list.completed+list.cancelled<=list.total&&
   new Set(list.items.map(i=>i.id)).size===list.items.length&&list.items.every((i,index)=>i.slotNo===index+1)&&
-  (list.nextOccurrenceId===null?list.items.every(i=>i.status==='SUBMITTED'||i.status==='MISSED'||i.status==='CANCELLED'):!!current&&current.status!=='SUBMITTED'&&current.status!=='MISSED'&&current.status!=='CANCELLED')&&
+  (list.nextOccurrenceId===null?list.items.every(i=>i.status==='SUBMITTED'||i.status==='MISSED'||i.status==='CANCELLED'||i.status==='FINISHED'):!!current&&current.status!=='SUBMITTED'&&current.status!=='MISSED'&&current.status!=='CANCELLED'&&current.status!=='FINISHED')&&
   list.items.every(i=>!(i.status==='AVAILABLE'||i.status==='AVAILABLE_EARLY')||i.id===list.nextOccurrenceId)
 }
 export const occurrenceListSchema=z.strictObject({...commonList,items:z.array(occurrenceSchema).min(1).max(60)}).refine(validList)

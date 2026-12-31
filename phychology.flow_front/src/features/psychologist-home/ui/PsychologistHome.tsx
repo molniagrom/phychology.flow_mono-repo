@@ -11,7 +11,7 @@ export function PsychologistHome({actorId,verified,language,links}:HomeProps){
  const data=state.kind==='ready'?state.data:null
  const metrics=data?[data.metrics.linkedClients,data.metrics.assignments,data.metrics.completedPassages,data.metrics.activeInvitations]:null
  const metricLabels=[copy.linked,copy.assignments,copy.passages,copy.invitations]
- const availability={NOT_YET_OPEN:copy.notOpen,AVAILABLE_EARLY:copy.early,AVAILABLE:copy.available,PAUSED:copy.paused,COMPLETED:copy.completed,ENDED_WITH_MISSES:copy.ended}
+ const availability={NOT_YET_OPEN:copy.notOpen,AVAILABLE_EARLY:copy.early,AVAILABLE:copy.available,PAUSED:copy.paused,COMPLETED:copy.completed,ENDED_WITH_MISSES:copy.ended,FINISHED:copy.finished}
  return <section className="dashboard-real-home">
   <div className="dashboard-welcome"><div><h1>{copy.welcome}</h1><p>{copy.summary}</p></div><Link className="button button-gold" to={links.clients}><Icon name="users"/>{copy.allCards}</Link></div>
   {data?<>

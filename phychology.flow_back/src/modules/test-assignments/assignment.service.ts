@@ -9,25 +9,25 @@ import {storedSchedule} from '../therapy-domain/series-row.js'
 import {seriesState,clientSeries,clientOccurrence,decisionDto} from '../therapy-domain/series-state.js'
 import {openingWindow} from '../therapy-domain/series-schedule.js'
 
-type Schedule=AssignmentInput['schedule']&{opensOn:string;availability:Availability|'COMPLETED'|'ENDED_WITH_MISSES'|'PAUSED';completed?:number;cancelled?:number;nextOccurrenceId?:string|null;nextPlannedDate?:string|null;nextOpensOn?:string|null}
+type Schedule=AssignmentInput['schedule']&{opensOn:string;availability:Availability|'COMPLETED'|'ENDED_WITH_MISSES'|'PAUSED'|'FINISHED';finishedAt?:string;completed?:number;cancelled?:number;nextOccurrenceId?:string|null;nextPlannedDate?:string|null;nextOpensOn?:string|null}
 type BuiltInSource={kind:'BUILT_IN';title:string;versionId:string;versionNumber:number;resultVisibility:'FULL'|'AFTER_REVIEW'|'SCORES_ONLY'}
 type ExternalSource={kind:'EXTERNAL';title:string;url:string;sourceNote:string;methodVersionId?:string;externalCompleted?:boolean}
 export type PsychAssignment={id:string;cardId:string;protocolVersionId:string;stageId:string;createdAt:string;schedule:Schedule;source:BuiltInSource|ExternalSource}
 export type ClientAssignment={id:string;createdAt:string;schedule:Schedule;source:Omit<BuiltInSource,'resultVisibility'>|Pick<ExternalSource,'kind'|'title'|'methodVersionId'|'externalCompleted'>}
 
 export class AssignmentError extends Error{
-  constructor(public readonly code:'NOT_FOUND'|'ASSIGNMENT_CONFLICT'|'ASSIGNMENT_NOT_OPEN'|'VALIDATION_ERROR'|'UNAUTHENTICATED'|'SESSION_CHANGED'|'OCCURRENCE_NOT_CURRENT'|'OCCURRENCE_PAUSED'|'OCCURRENCE_DECISION_CONFLICT'|'OCCURRENCE_TRANSFER_INVALID'){super(code)}
+  constructor(public readonly code:'NOT_FOUND'|'ASSIGNMENT_CONFLICT'|'ASSIGNMENT_NOT_OPEN'|'VALIDATION_ERROR'|'UNAUTHENTICATED'|'SESSION_CHANGED'|'OCCURRENCE_NOT_CURRENT'|'OCCURRENCE_PAUSED'|'OCCURRENCE_DECISION_CONFLICT'|'OCCURRENCE_TRANSFER_INVALID'|'ASSIGNMENT_FINISHED'){super(code)}
 }
-function state(r:AssignmentRow){return seriesState(storedSchedule(r),r.today,r.occurrences)}
+export function assignmentState(r:AssignmentRow){return seriesState(storedSchedule(r),r.today,r.occurrences,r)}
 function schedule(r:AssignmentRow):Schedule{
-  if(r.mode==='single')return {mode:'single',total:1,firstDate:r.firstDate,timeZone:r.timeZone,earlyOpeningDays:r.earlyOpeningDays,opensOn:r.opensOn,availability:r.availability}
-  const summary=state(r),next=summary.items.find(o=>o.id===summary.nextOccurrenceId)
+  if(r.mode==='single')return {mode:'single',total:1,firstDate:r.firstDate,timeZone:r.timeZone,earlyOpeningDays:r.earlyOpeningDays,opensOn:r.opensOn,availability:r.finishedAt?'FINISHED':r.availability,...(r.finishedAt?{finishedAt:new Date(r.finishedAt).toISOString()}:{})}
+  const summary=assignmentState(r),next=summary.items.find(o=>o.id===summary.nextOccurrenceId)
   const common={total:r.total,firstDate:r.firstDate,timeZone:r.timeZone,earlyOpeningDays:r.earlyOpeningDays,intervalDays:r.intervalDays!,
-    opensOn:r.opensOn,availability:next?next.status as Availability|'PAUSED':summary.completed===r.total?'COMPLETED' as const:'ENDED_WITH_MISSES' as const,
-    completed:summary.completed,cancelled:summary.cancelled,nextOccurrenceId:summary.nextOccurrenceId,nextPlannedDate:next?.plannedDate??null,nextOpensOn:next?.opensOn??null}
+    opensOn:r.opensOn,availability:r.finishedAt?'FINISHED' as const:next?next.status as Availability|'PAUSED':summary.completed===r.total?'COMPLETED' as const:'ENDED_WITH_MISSES' as const,
+    ...(summary.finishedAt?{finishedAt:summary.finishedAt}:{}),completed:summary.completed,cancelled:summary.cancelled,nextOccurrenceId:summary.nextOccurrenceId,nextPlannedDate:next?.plannedDate??null,nextOpensOn:next?.opensOn??null}
   return r.mode==='calendar'?{...common,mode:'calendar',missedPolicy:r.missedPolicy??'continue'}:{...common,mode:'afterCompletion'}
 }
-function psychDto(r:AssignmentRow):PsychAssignment{
+export function psychDto(r:AssignmentRow):PsychAssignment{
   const source:PsychAssignment['source']=r.kind==='BUILT_IN'
     ?{kind:'BUILT_IN',versionId:r.versionId!,versionNumber:r.versionNumber!,title:r.versionTitle!,resultVisibility:r.resultVisibility!}
     :{kind:'EXTERNAL',title:r.externalTitle!,url:r.externalUrl!,sourceNote:r.externalSourceNote!,...(r.externalMethodVersionId?{methodVersionId:r.externalMethodVersionId,externalCompleted:r.externalCompleted}:{})}
@@ -62,16 +62,7 @@ export function assignmentService(db:PoolClient){
     if(!membership)throw new AssignmentError('NOT_FOUND')
     return {cardId:membership.card_id,clientId:authenticated.id}
   }
-  return {
-    authorizePsych:(token:unknown,owner:string)=>authorizePsychSession(db,token,owner),
-    async create(owner:string,cardId:string,input:AssignmentInput){
-      // Lock owned card before replay checks/insert; no new transaction or release.
-      const card=await requireOwnedLinkedCard(owner,cardId,true)
-      const existing=await queries.findByRequest(owner,cardId,input.clientRequestId)
-      if(existing){
-        if(!matches(existing,input))throw new AssignmentError('ASSIGNMENT_CONFLICT')
-        return {created:false,assignment:psychDto(existing)}
-      }
+  async function validate(owner:string,input:AssignmentInput){
       const {schedule:s,source:src}=input
       if(!await queries.hasTimeZone(s.timeZone))throw new AssignmentError('VALIDATION_ERROR')
       if(src.kind==='BUILT_IN'){
@@ -83,6 +74,19 @@ export function assignmentService(db:PoolClient){
         if(!externalHttpsUrl(src.url))throw new AssignmentError('VALIDATION_ERROR')
         if(src.methodVersionId&&!await queries.accessibleExternalMethod(owner,src.methodVersionId))throw new AssignmentError('NOT_FOUND')
       }
+  }
+  return {
+    validate,
+    authorizePsych:(token:unknown,owner:string)=>authorizePsychSession(db,token,owner),
+    async create(owner:string,cardId:string,input:AssignmentInput){
+      // Lock owned card before replay checks/insert; no new transaction or release.
+      const card=await requireOwnedLinkedCard(owner,cardId,true)
+      const existing=await queries.findByRequest(owner,cardId,input.clientRequestId)
+      if(existing){
+        if(!matches(existing,input))throw new AssignmentError('ASSIGNMENT_CONFLICT')
+        return {created:false,assignment:psychDto(existing)}
+      }
+      await validate(owner,input)
       const row=await queries.insert(randomUUID(),owner,cardId,card,input)
       if(!row)throw new Error('Inserted assignment is unavailable')
       return {created:true,assignment:psychDto(row)}
@@ -98,11 +102,13 @@ export function assignmentService(db:PoolClient){
       return {...result,items:result.items.map(clientDto)}
     },
     async decideOccurrence(owner:string,cardId:string,assignmentId:string,occurrenceId:string,input:OccurrenceDecisionInput){
-      // Same assignment row lock as client attempt writes; no reverse client account lock.
+      // Same card then assignment locks as transition/attempt paths; no reverse account lock.
+      await requireOwnedLinkedCard(owner,cardId,true)
       if(!await queries.lockOwnedAssignment(owner,cardId,assignmentId))throw new AssignmentError('NOT_FOUND')
       const row=await queries.findOwnedAssignment(owner,cardId,assignmentId)
       if(!row||row.mode!=='calendar'||row.kind!=='BUILT_IN')throw new AssignmentError('NOT_FOUND')
-      const summary=state(row),occurrence=summary.items.find(item=>item.id===occurrenceId)
+      if(row.finishedAt)throw new AssignmentError('ASSIGNMENT_FINISHED')
+      const summary=assignmentState(row),occurrence=summary.items.find(item=>item.id===occurrenceId)
       if(!occurrence)throw new AssignmentError('NOT_FOUND')
       const replay=await queries.findDecisionByRequest(assignmentId,owner,input.clientRequestId)
       if(replay){
@@ -124,25 +130,26 @@ export function assignmentService(db:PoolClient){
         previousPlannedDate:occurrence.plannedDate,previousOpensOn:occurrence.opensOn,plannedDate,opensOn,boundaryOccurrenceId,deadlineDate})
       const refreshed=await queries.findOwnedAssignment(owner,cardId,assignmentId)
       if(!decision||!refreshed)throw new Error('Decision write unavailable')
-      return {created:true,decision:decisionDto(decision),series:state(refreshed)}
+      return {created:true,decision:decisionDto(decision),series:assignmentState(refreshed)}
     },
     async listPsychOccurrences(owner:string,cardId:string,assignmentId:string){
       await requireOwnedLinkedCard(owner,cardId)
       const row=await queries.findOwnedAssignment(owner,cardId,assignmentId)
       if(!row||row.mode==='single'||row.kind!=='BUILT_IN')throw new AssignmentError('NOT_FOUND')
-      return state(row)
+      return assignmentState(row)
     },
     async listClientOccurrences(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string){
       const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
       const row=await queries.findMembershipAssignment(cardId,membershipId,clientId,assignmentId)
       if(!row||row.mode==='single'||row.kind!=='BUILT_IN')throw new AssignmentError('NOT_FOUND')
-      return clientSeries(state(row))
+      return clientSeries(assignmentState(row))
     },
     async getOccurrenceContent(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,occurrenceId:string){
       const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
       const row=await queries.findMembershipAssignment(cardId,membershipId,clientId,assignmentId)
       if(!row||row.mode==='single'||row.kind!=='BUILT_IN'||!row.versionId)throw new AssignmentError('NOT_FOUND')
-      const occurrence=state(row).items.find(item=>item.id===occurrenceId)
+      if(row.finishedAt)throw new AssignmentError('ASSIGNMENT_FINISHED')
+      const occurrence=assignmentState(row).items.find(item=>item.id===occurrenceId)
       if(!occurrence)throw new AssignmentError('NOT_FOUND')
       if(occurrence.status==='PAUSED')throw new AssignmentError('OCCURRENCE_PAUSED')
       if(occurrence.status==='NOT_YET_OPEN')throw new AssignmentError('ASSIGNMENT_NOT_OPEN')
@@ -156,6 +163,7 @@ export function assignmentService(db:PoolClient){
       const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
       const row=await queries.findMembershipAssignment(cardId,membershipId,clientId,assignmentId)
       if(!row||row.mode!=='single')throw new AssignmentError('NOT_FOUND')
+      if(row.finishedAt)throw new AssignmentError('ASSIGNMENT_FINISHED')
       // Repository provides authoritative DB civil-date status; use case owns content access policy.
       if(row.availability==='NOT_YET_OPEN')throw new AssignmentError('ASSIGNMENT_NOT_OPEN')
       if(row.kind==='EXTERNAL'){

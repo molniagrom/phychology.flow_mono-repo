@@ -49,6 +49,7 @@ async function operation<T>(run:AssignmentTransactionRunner,work:(service:Assign
       case 'OCCURRENCE_DECISION_CONFLICT':throw new AuthError(409,'OCCURRENCE_DECISION_CONFLICT','Решение или прохождение изменилось')
       case 'OCCURRENCE_TRANSFER_INVALID':throw new AuthError(422,'OCCURRENCE_TRANSFER_INVALID','Нет безопасного окна переноса на эту дату')
       case 'OCCURRENCE_NOT_CURRENT':throw new AuthError(409,'OCCURRENCE_NOT_CURRENT','Прохождение не является текущим')
+      case 'ASSIGNMENT_FINISHED':throw new AuthError(409,'ASSIGNMENT_FINISHED','Assignment finished')
       case 'ASSIGNMENT_NOT_OPEN':throw new AuthError(409,'ASSIGNMENT_NOT_OPEN','Назначение ещё недоступно')
     }
   }

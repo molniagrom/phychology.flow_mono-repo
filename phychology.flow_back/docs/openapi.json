@@ -7470,7 +7470,7 @@
             }
           },
           "409": {
-            "description": "Stale actor or assignment not yet open",
+            "description": "Stale actor or assignment not yet open; ASSIGNMENT_FINISHED for closed unfinished work.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -7506,7 +7506,8 @@
                           "type": "string",
                           "enum": [
                             "SESSION_CHANGED",
-                            "ASSIGNMENT_NOT_OPEN"
+                            "ASSIGNMENT_NOT_OPEN",
+                            "ASSIGNMENT_FINISHED"
                           ]
                         },
                         "message": {
@@ -7652,7 +7653,7 @@
             }
           },
           "409": {
-            "description": "Session changed or assignment not open",
+            "description": "Session changed or assignment not open; ASSIGNMENT_FINISHED for closed unfinished work.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -7688,7 +7689,8 @@
                           "type": "string",
                           "enum": [
                             "SESSION_CHANGED",
-                            "ASSIGNMENT_NOT_OPEN"
+                            "ASSIGNMENT_NOT_OPEN",
+                            "ASSIGNMENT_FINISHED"
                           ]
                         },
                         "message": {
@@ -7869,7 +7871,7 @@
             }
           },
           "409": {
-            "description": "Session, assignment opening, or revision/lifecycle conflict",
+            "description": "Session, assignment opening, or revision/lifecycle conflict; ASSIGNMENT_FINISHED for closed unfinished work.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -7906,7 +7908,8 @@
                           "enum": [
                             "SESSION_CHANGED",
                             "ASSIGNMENT_NOT_OPEN",
-                            "ATTEMPT_CONFLICT"
+                            "ATTEMPT_CONFLICT",
+                            "ASSIGNMENT_FINISHED"
                           ]
                         },
                         "message": {
@@ -8072,7 +8075,7 @@
             }
           },
           "409": {
-            "description": "Session, assignment opening, or revision/lifecycle conflict",
+            "description": "Session, assignment opening, or revision/lifecycle conflict; ASSIGNMENT_FINISHED for closed unfinished work.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -8109,7 +8112,8 @@
                           "enum": [
                             "SESSION_CHANGED",
                             "ASSIGNMENT_NOT_OPEN",
-                            "ATTEMPT_CONFLICT"
+                            "ATTEMPT_CONFLICT",
+                            "ASSIGNMENT_FINISHED"
                           ]
                         },
                         "message": {
@@ -8277,7 +8281,7 @@
             }
           },
           "409": {
-            "description": "Session, assignment opening, or revision/lifecycle conflict",
+            "description": "Session, assignment opening, or revision/lifecycle conflict; ASSIGNMENT_FINISHED for closed unfinished work.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -8314,7 +8318,8 @@
                           "enum": [
                             "SESSION_CHANGED",
                             "ASSIGNMENT_NOT_OPEN",
-                            "ATTEMPT_CONFLICT"
+                            "ATTEMPT_CONFLICT",
+                            "ASSIGNMENT_FINISHED"
                           ]
                         },
                         "message": {
@@ -9054,7 +9059,7 @@
             }
           },
           "409": {
-            "description": "Actor, current date/slot, pause or lifecycle conflict",
+            "description": "Actor, current date/slot, pause or lifecycle conflict; ASSIGNMENT_FINISHED for closed unfinished work.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -9093,7 +9098,8 @@
                             "ASSIGNMENT_NOT_OPEN",
                             "OCCURRENCE_NOT_CURRENT",
                             "OCCURRENCE_PAUSED",
-                            "ATTEMPT_CONFLICT"
+                            "ATTEMPT_CONFLICT",
+                            "ASSIGNMENT_FINISHED"
                           ]
                         },
                         "message": {
@@ -9248,7 +9254,7 @@
             }
           },
           "409": {
-            "description": "Actor, current date/slot, pause or lifecycle conflict",
+            "description": "Actor, current date/slot, pause or lifecycle conflict; ASSIGNMENT_FINISHED for closed unfinished work.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -9287,7 +9293,8 @@
                             "ASSIGNMENT_NOT_OPEN",
                             "OCCURRENCE_NOT_CURRENT",
                             "OCCURRENCE_PAUSED",
-                            "ATTEMPT_CONFLICT"
+                            "ATTEMPT_CONFLICT",
+                            "ASSIGNMENT_FINISHED"
                           ]
                         },
                         "message": {
@@ -9477,7 +9484,7 @@
             }
           },
           "409": {
-            "description": "Actor, current date/slot, pause or lifecycle conflict",
+            "description": "Actor, current date/slot, pause or lifecycle conflict; ASSIGNMENT_FINISHED for closed unfinished work.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -9516,7 +9523,8 @@
                             "ASSIGNMENT_NOT_OPEN",
                             "OCCURRENCE_NOT_CURRENT",
                             "OCCURRENCE_PAUSED",
-                            "ATTEMPT_CONFLICT"
+                            "ATTEMPT_CONFLICT",
+                            "ASSIGNMENT_FINISHED"
                           ]
                         },
                         "message": {
@@ -9691,7 +9699,7 @@
             }
           },
           "409": {
-            "description": "Actor, current date/slot, pause or lifecycle conflict",
+            "description": "Actor, current date/slot, pause or lifecycle conflict; ASSIGNMENT_FINISHED for closed unfinished work.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -9730,7 +9738,8 @@
                             "ASSIGNMENT_NOT_OPEN",
                             "OCCURRENCE_NOT_CURRENT",
                             "OCCURRENCE_PAUSED",
-                            "ATTEMPT_CONFLICT"
+                            "ATTEMPT_CONFLICT",
+                            "ASSIGNMENT_FINISHED"
                           ]
                         },
                         "message": {
@@ -9907,7 +9916,7 @@
             }
           },
           "409": {
-            "description": "Actor, current date/slot, pause or lifecycle conflict",
+            "description": "Actor, current date/slot, pause or lifecycle conflict; ASSIGNMENT_FINISHED for closed unfinished work.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -9946,7 +9955,8 @@
                             "ASSIGNMENT_NOT_OPEN",
                             "OCCURRENCE_NOT_CURRENT",
                             "OCCURRENCE_PAUSED",
-                            "ATTEMPT_CONFLICT"
+                            "ATTEMPT_CONFLICT",
+                            "ASSIGNMENT_FINISHED"
                           ]
                         },
                         "message": {
@@ -10365,7 +10375,7 @@
             }
           },
           "409": {
-            "description": "Session or decision conflict",
+            "description": "Session or decision conflict; ASSIGNMENT_FINISHED for closed unfinished work.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -10401,7 +10411,8 @@
                           "type": "string",
                           "enum": [
                             "SESSION_CHANGED",
-                            "OCCURRENCE_DECISION_CONFLICT"
+                            "OCCURRENCE_DECISION_CONFLICT",
+                            "ASSIGNMENT_FINISHED"
                           ]
                         },
                         "message": {
@@ -17067,7 +17078,7 @@
         ],
         "operationId": "previewCardStageTransition",
         "summary": "Read current card stage and same-version target stages",
-        "description": "Read-only exact linked owned card and current psychologist session. Existing published protocol version only; recommendation list empty in stage-only slice. No query, no auto assignment or clinical rules. Local 30 reads/writes per minute per owner in this router.",
+        "description": "Read-only exact linked owned card and current psychologist session. Existing published protocol version only; legacy recommendation list remains empty; use owner-specific recommendation endpoint for configured items. No query, no auto assignment or clinical rules. Local 30 reads/writes per minute per owner in this router.",
         "security": [
           {
             "PfSession": []
@@ -17244,7 +17255,7 @@
         ],
         "operationId": "confirmCardStageTransition",
         "summary": "Confirm exact same-protocol stage change",
-        "description": "Explicit owner confirmation only. Same pinned published protocol version, different target stage, revision CAS. Exact clientRequestId replay returns original receipt before current revision check; changed/stale conflict409. Existing assignments unchanged, prior submissions retain stage, future terminal submissions capture current card stage. No recommendations/auto assignment. JSON <=16KiB, no query.",
+        "description": "Explicit owner confirmation only. Same pinned published protocol version, different target stage, revision CAS. Exact clientRequestId replay returns original receipt before current revision check; changed/stale conflict409. Existing assignments unchanged, prior submissions retain stage, future terminal submissions capture current card stage. Legacy stage-only explicit confirmation, no selected assignments; use /confirm for stage plan. No auto assignment. JSON <=16KiB, no query.",
         "security": [
           {
             "PfSession": []
@@ -17454,6 +17465,827 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CardStageTransitionRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/protocols/versions/{protocolVersionId}/stages/{stageId}/recommendations": {
+      "get": {
+        "tags": [
+          "Test Result History"
+        ],
+        "operationId": "getStageRecommendations",
+        "summary": "Read owner-specific stage recommendations",
+        "description": "Exact accessible published protocol version and stage; owner-specific even for GLOBAL. No scoring keys or clinical defaults. No query; 30 requests/minute per owner.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "protocolVersionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "stageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read, write or exact immutable replay",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageRecommendations"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Actor, stage selection, replay or recommendation revision conflict",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "STAGE_TRANSITION_CONFLICT",
+                            "RECOMMENDATIONS_CONFLICT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Test Result History"
+        ],
+        "operationId": "putStageRecommendations",
+        "summary": "Replace owner-specific stage recommendation list",
+        "description": "Explicit save with revision CAS (0 absent). Max20 unique logical method identities, exact published built-in versions or owned external method versions. No assignment writes. JSON <=128KiB, no query.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "protocolVersionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "stageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read, write or exact immutable replay",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageRecommendations"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Actor, stage selection, replay or recommendation revision conflict",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "STAGE_TRANSITION_CONFLICT",
+                            "RECOMMENDATIONS_CONFLICT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StageRecommendationWrite"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/stage-transition/preview": {
+      "post": {
+        "tags": [
+          "Test Result History"
+        ],
+        "operationId": "previewCardStagePlan",
+        "summary": "Preview explicit stage and assignment changes",
+        "description": "Read-only exact owned linked card; max20 selected inputs, exact version/schedule and supported visibility. Digest binds stage/config revisions, selection and matching active progress; no write. Multiple active matches reported but cannot be resolved in this slice. JSON <=128KiB, no query.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read, write or exact immutable replay",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagePlanPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Actor, stage selection, replay or recommendation revision conflict",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "STAGE_TRANSITION_CONFLICT",
+                            "RECOMMENDATIONS_CONFLICT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StagePlanPreviewRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/client-cards/{cardId}/stage-transition/confirm": {
+      "post": {
+        "tags": [
+          "Test Result History"
+        ],
+        "operationId": "confirmCardStagePlan",
+        "summary": "Confirm stage and selected assignment changes",
+        "description": "Atomic stage transition and explicit CREATE, CONTINUE, FINISH_AND_NEW; no automatic assignments. Exact immutable request replay before stale check (200), new commit201. Existing assignment preserved on CONTINUE; finish records leave past results intact, block unfinished work. More than one active match fails closed. JSON <=128KiB, no query.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read, write or exact immutable replay",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagePlanReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Committed atomically",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagePlanReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Actor, stage selection, replay or recommendation revision conflict",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "STAGE_TRANSITION_CONFLICT",
+                            "RECOMMENDATIONS_CONFLICT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StagePlanConfirmRequest"
               }
             }
           }
@@ -20543,8 +21375,13 @@
             "enum": [
               "NOT_YET_OPEN",
               "AVAILABLE_EARLY",
-              "AVAILABLE"
+              "AVAILABLE",
+              "FINISHED"
             ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -20707,7 +21544,8 @@
               "AVAILABLE",
               "COMPLETED",
               "ENDED_WITH_MISSES",
-              "PAUSED"
+              "PAUSED",
+              "FINISHED"
             ]
           },
           "completed": {
@@ -20752,6 +21590,10 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 60
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -20813,7 +21655,8 @@
               "AVAILABLE_EARLY",
               "AVAILABLE",
               "COMPLETED",
-              "ENDED_WITH_MISSES"
+              "ENDED_WITH_MISSES",
+              "FINISHED"
             ]
           },
           "completed": {
@@ -20858,6 +21701,10 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 60
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -20902,7 +21749,8 @@
               "MISSED",
               "SUBMITTED",
               "PAUSED",
-              "CANCELLED"
+              "CANCELLED",
+              "FINISHED"
             ],
             "description": "NOT_YET_OPEN includes a future overlapping early window blocked by an earlier unresolved slot."
           },
@@ -20982,6 +21830,10 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 60
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -21501,7 +22353,8 @@
               "MISSED",
               "SUBMITTED",
               "PAUSED",
-              "CANCELLED"
+              "CANCELLED",
+              "FINISHED"
             ],
             "description": "NOT_YET_OPEN includes a future overlapping early window blocked by an earlier unresolved slot."
           },
@@ -21619,6 +22472,10 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 60
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -25104,7 +25961,8 @@
               "AVAILABLE",
               "PAUSED",
               "COMPLETED",
-              "ENDED_WITH_MISSES"
+              "ENDED_WITH_MISSES",
+              "FINISHED"
             ]
           },
           "completed": {
@@ -25137,6 +25995,10 @@
           },
           "linkOnly": {
             "type": "boolean"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -25607,6 +26469,514 @@
                 "type": "string",
                 "format": "date-time"
               }
+            }
+          }
+        }
+      },
+      "StageRecommendationInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "versionId"
+            ],
+            "properties": {
+              "kind": {
+                "const": "BUILT_IN"
+              },
+              "versionId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "methodVersionId",
+              "title",
+              "url",
+              "sourceNote"
+            ],
+            "properties": {
+              "kind": {
+                "const": "EXTERNAL"
+              },
+              "methodVersionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 2048,
+                "description": "Validated public-looking HTTPS URL under existing external URL policy; server does not fetch."
+              },
+              "sourceNote": {
+                "type": "string",
+                "maxLength": 500
+              }
+            }
+          }
+        ]
+      },
+      "StageRecommendationItem": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "versionId",
+              "title",
+              "versionNumber",
+              "templateKind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "BUILT_IN"
+              },
+              "versionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              },
+              "versionNumber": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "templateKind": {
+                "enum": [
+                  "SCORED",
+                  "UNSCORED"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "methodVersionId",
+              "title",
+              "url",
+              "sourceNote",
+              "versionNumber"
+            ],
+            "properties": {
+              "kind": {
+                "const": "EXTERNAL"
+              },
+              "methodVersionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 2048,
+                "description": "Validated public-looking HTTPS URL under existing external URL policy; server does not fetch."
+              },
+              "sourceNote": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "versionNumber": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        ]
+      },
+      "StageRecommendations": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "items"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/StageRecommendationItem"
+            }
+          }
+        }
+      },
+      "StageRecommendationWrite": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedRevision",
+          "items"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483646
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/StageRecommendationInput"
+            }
+          }
+        }
+      },
+      "StagePlanAssignment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "clientRequestId",
+          "schedule",
+          "source"
+        ],
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/AssignmentScheduleInput"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "versionId",
+                  "resultVisibility"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "BUILT_IN"
+                  },
+                  "versionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "resultVisibility": {
+                    "type": "string",
+                    "enum": [
+                      "FULL",
+                      "AFTER_REVIEW",
+                      "SCORES_ONLY"
+                    ],
+                    "description": "AFTER_REVIEW for either kind, FULL only for UNSCORED, SCORES_ONLY only for SCORED."
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "title",
+                  "url",
+                  "methodVersionId"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "EXTERNAL"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri",
+                    "maxLength": 2048,
+                    "description": "Validated public-looking HTTPS URL; no userinfo, query, IP/private/local host or outbound server fetch."
+                  },
+                  "sourceNote": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "default": ""
+                  },
+                  "methodVersionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "StagePlanPreviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedStageRevision",
+          "targetStageId",
+          "expectedRecommendationsRevision",
+          "items"
+        ],
+        "properties": {
+          "expectedStageRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483646
+          },
+          "targetStageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRecommendationsRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483646
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/StagePlanAssignment"
+            }
+          }
+        }
+      },
+      "StagePlanPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "previewHash",
+          "items"
+        ],
+        "properties": {
+          "previewHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "clientRequestId",
+                "logicalId",
+                "conflicts"
+              ],
+              "properties": {
+                "clientRequestId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "logicalId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "conflicts": {
+                  "type": "array",
+                  "maxItems": 200,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "assignment"
+                    ],
+                    "properties": {
+                      "assignment": {
+                        "$ref": "#/components/schemas/PsychAssignment"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "StagePlanConfirmRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedStageRevision",
+          "targetStageId",
+          "expectedRecommendationsRevision",
+          "items",
+          "clientRequestId",
+          "previewHash",
+          "resolutions"
+        ],
+        "properties": {
+          "expectedStageRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483646
+          },
+          "targetStageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRecommendationsRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483646
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/StagePlanAssignment"
+            }
+          },
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "previewHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "resolutions": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "itemRequestId",
+                "action",
+                "assignmentIds"
+              ],
+              "properties": {
+                "itemRequestId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "action": {
+                  "enum": [
+                    "CREATE",
+                    "CONTINUE",
+                    "FINISH_AND_NEW"
+                  ]
+                },
+                "assignmentIds": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "StagePlanReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "transition",
+          "createdAssignmentIds",
+          "continuedAssignmentIds",
+          "finishedAssignmentIds"
+        ],
+        "properties": {
+          "transition": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "protocolVersionId",
+              "fromStageId",
+              "toStageId",
+              "fromRevision",
+              "toRevision",
+              "changedAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "protocolVersionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "fromStageId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "toStageId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "fromRevision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "toRevision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "changedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          "createdAssignmentIds": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "continuedAssignmentIds": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "finishedAssignmentIds": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         }

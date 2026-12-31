@@ -42,6 +42,7 @@ async function operation<T>(run:AttemptTransactionRunner,work:(service:AttemptSe
       case 'SESSION_CHANGED':throw new AuthError(409,'SESSION_CHANGED','Сессия изменилась. Обновите страницу')
       case 'OCCURRENCE_PAUSED':throw new AuthError(409,'OCCURRENCE_PAUSED','Психолог уточняет расписание')
       case 'OCCURRENCE_NOT_CURRENT':throw new AuthError(409,'OCCURRENCE_NOT_CURRENT','Прохождение не является текущим')
+      case 'ASSIGNMENT_FINISHED':throw new AuthError(409,'ASSIGNMENT_FINISHED','Assignment finished')
       case 'ASSIGNMENT_NOT_OPEN':throw new AuthError(409,'ASSIGNMENT_NOT_OPEN','Назначение ещё недоступно')
       case 'ATTEMPT_CONFLICT':throw new AuthError(409,'ATTEMPT_CONFLICT','Прохождение уже изменилось. Обновите данные')
       case 'ATTEMPT_INCOMPLETE':throw new AuthError(422,'ATTEMPT_INCOMPLETE','Ответьте на обязательные вопросы',error.fields)

@@ -9,7 +9,7 @@ import type {AssignmentPage} from '../test-assignments/assignment.schemas.js'
 import {externalQueries,type Actor,type MethodRow} from './external.repository.js'
 import {canonicalValues,methodFields,type MethodCreate,type MethodAppend,type ResultCreate,type ResultCorrect} from './external.schemas.js'
 export class ExternalError extends Error{
-  constructor(public readonly code:'NOT_FOUND'|'UNAUTHENTICATED'|'SESSION_CHANGED'|'VALIDATION_ERROR'|'VERSION_CONFLICT'|'ASSIGNMENT_NOT_OPEN'|'EXTERNAL_RESULT_CONFLICT'){super(code)}
+  constructor(public readonly code:'NOT_FOUND'|'UNAUTHENTICATED'|'SESSION_CHANGED'|'VALIDATION_ERROR'|'VERSION_CONFLICT'|'ASSIGNMENT_NOT_OPEN'|'ASSIGNMENT_FINISHED'|'EXTERNAL_RESULT_CONFLICT'){super(code)}
 }
 function methodDto(row:MethodRow){
   const parsed=methodFields.safeParse(row.fields)
@@ -48,6 +48,7 @@ export function externalService(db:PoolClient){
     if(!data)throw new ExternalError('NOT_FOUND')
     const definition=await method(data.ownerId,data.methodVersionId)
     const row=await queries.result(data)
+    if(!row&&data.finishedAt)throw new ExternalError('ASSIGNMENT_FINISHED')
     if(!row&&data.today<data.opensOn)throw new ExternalError('ASSIGNMENT_NOT_OPEN')
     return {data,definition,row}
   }

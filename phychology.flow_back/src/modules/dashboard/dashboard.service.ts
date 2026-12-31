@@ -9,13 +9,13 @@ import {dashboardQueries,type DashboardAssignmentRow} from './dashboard.reposito
 export class DashboardError extends Error{constructor(){super('UNAUTHENTICATED')}}
 function preview(row:DashboardAssignmentRow){
   const linkOnly=row.kind==='EXTERNAL'&&!row.externalMethodVersionId
-  const summary=seriesState(storedSchedule(row),row.today,row.occurrences)
+  const summary=seriesState(storedSchedule(row),row.today,row.occurrences,row)
   const next=summary.items.find(item=>item.id===summary.nextOccurrenceId)
   const completed=linkOnly?null:row.kind==='EXTERNAL'?(row.externalCompleted?1:0):summary.completed
   if(next&&!['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE','PAUSED'].includes(next.status))throw new Error('Invalid next dashboard occurrence')
-  const availability=completed===row.total?'COMPLETED' as const:next?next.status as 'NOT_YET_OPEN'|'AVAILABLE_EARLY'|'AVAILABLE'|'PAUSED':'ENDED_WITH_MISSES' as const
+  const availability=row.finishedAt?'FINISHED' as const:completed===row.total?'COMPLETED' as const:next?next.status as 'NOT_YET_OPEN'|'AVAILABLE_EARLY'|'AVAILABLE'|'PAUSED':'ENDED_WITH_MISSES' as const
   return {assignmentId:row.assignmentId,cardId:row.cardId,pseudonym:row.pseudonym,title:row.title,kind:row.kind,mode:row.mode,availability,
-    completed,total:row.total,nextPlannedDate:completed===row.total?null:next?.plannedDate??null,linkOnly}
+    ...(summary.finishedAt?{finishedAt:summary.finishedAt}:{}),completed,total:row.total,nextPlannedDate:completed===row.total?null:next?.plannedDate??null,linkOnly}
 }
 export function dashboardService(db:PoolClient){
   const queries=dashboardQueries(db)

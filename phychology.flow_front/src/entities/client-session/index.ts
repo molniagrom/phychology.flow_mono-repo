@@ -35,7 +35,7 @@ async function clientRequest(path:string,{body,headers,signal,omit,method}:Optio
   const fields:Record<string,string>={}
   try{
    const data=await response.json() as {error?:{code?:unknown;fields?:unknown}}
-   if(typeof data?.error?.code==='string'&&['INVITATION_UNAVAILABLE','INVALID_CREDENTIALS','SESSION_CHANGED','CREDENTIALS_CHANGED','ASSIGNMENT_NOT_OPEN','ATTEMPT_CONFLICT','ATTEMPT_INCOMPLETE','OCCURRENCE_NOT_CURRENT','OCCURRENCE_PAUSED'].includes(data.error.code))code=data.error.code
+   if(typeof data?.error?.code==='string'&&['INVITATION_UNAVAILABLE','INVALID_CREDENTIALS','SESSION_CHANGED','CREDENTIALS_CHANGED','ASSIGNMENT_NOT_OPEN','ASSIGNMENT_FINISHED','ATTEMPT_CONFLICT','ATTEMPT_INCOMPLETE','OCCURRENCE_NOT_CURRENT','OCCURRENCE_PAUSED'].includes(data.error.code))code=data.error.code
    if(code==='ATTEMPT_INCOMPLETE'&&data.error?.fields&&typeof data.error.fields==='object'&&!Array.isArray(data.error.fields)){
     const entries=Object.entries(data.error.fields)
     if(entries.length<=60&&entries.every(([key,value])=>uuid.safeParse(key).success&&value==='REQUIRED'))for(const [key] of entries)fields[key]='REQUIRED'

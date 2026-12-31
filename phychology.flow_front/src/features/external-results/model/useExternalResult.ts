@@ -30,7 +30,7 @@ export function useExternalResult(scope:ExternalResultScope,accessBoundary:()=>v
   if(retired.current||document.hidden)return
   const controller=new AbortController();active.current=controller
   void (async()=>{try{const result=await getExternalResult(exact,controller.signal);await verify(controller.signal);if(!controller.signal.aborted&&!retired.current){setData(result);setState(result.record?'ready':'edit');setDate('');setEntries({})}}
-   catch(e){if(controller.signal.aborted||retired.current||authError(e))return;setState(e instanceof ApiError&&e.code==='ASSIGNMENT_NOT_OPEN'?'not-open':'error')}
+   catch(e){if(controller.signal.aborted||retired.current||authError(e))return;setState(e instanceof ApiError&&(e.code==='ASSIGNMENT_NOT_OPEN'||e.code==='ASSIGNMENT_FINISHED')?'not-open':'error')}
    finally{if(active.current===controller)active.current=null}})()
   return()=>controller.abort()
  // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -61,6 +61,7 @@ export function useExternalResult(scope:ExternalResultScope,accessBoundary:()=>v
    setData(result);setPending(null);setEntries({});setDate('');setState('ready')
   }catch(e){
    if(controller.signal.aborted||retired.current||authError(e))return
+   if(e instanceof ApiError&&e.code==='ASSIGNMENT_FINISHED'){setData(null);setEntries({});setPending(null);setDate('');setChecked(false);setState('not-open');return}
    if(state==='uncertain'||!(e instanceof ApiError)||e.status>=500||e.status===429){setState('uncertain');return}
    if(e.status===409){setConflict(true);setState('uncertain');return}
    setState('error')
@@ -70,7 +71,7 @@ export function useExternalResult(scope:ExternalResultScope,accessBoundary:()=>v
   if(state!=='uncertain'||active.current||retired.current||document.hidden)return
   const controller=new AbortController();active.current=controller;setCheckBusy(true);setChecked(false)
   try{const latest=await getExternalResult(exact,controller.signal);await verify(controller.signal);if(!controller.signal.aborted&&!retired.current){setData(latest);setChecked(true)}}
-  catch(e){if(!controller.signal.aborted&&!retired.current)authError(e)}
+  catch(e){if(!controller.signal.aborted&&!retired.current){if(e instanceof ApiError&&e.code==='ASSIGNMENT_FINISHED'){setData(null);setEntries({});setPending(null);setDate('');setChecked(false);setState('not-open')}else authError(e)}}
   finally{if(active.current===controller){active.current=null;if(!controller.signal.aborted&&!retired.current)setCheckBusy(false)}}
  }
  function editScore(id:string,entry:ScoreEntry){if(state==='edit')setEntries(old=>({...old,[id]:entry}))}

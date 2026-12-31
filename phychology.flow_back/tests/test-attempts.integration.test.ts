@@ -29,7 +29,7 @@ import type {AssignmentTransactionRunner} from '../src/modules/test-assignments/
 import {addCalendarDays} from '../src/modules/therapy-domain/series-schedule.js'
 
 const origin=process.env.APP_ORIGIN??'',root='/api/v1/psychologist/client-cards',clientRoot='/api/v1/client/memberships'
-const tables=['protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_external_historical_results','client_external_historical_result_releases','client_history_import_batches','client_history_import_items','client_card_stage_transitions','client_test_attempt_completion_context']
+const tables=['psychologist_stage_recommendations','client_stage_transition_confirmations','client_test_assignment_finishes','protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_external_historical_results','client_external_historical_result_releases','client_history_import_batches','client_history_import_items','client_card_stage_transitions','client_test_attempt_completion_context']
 let db:PoolClient,server:Server,url:string,owner:ProtocolActor,other:ProtocolActor,emptyOwner:ProtocolActor,admin:TestTemplateActor,ownerToken:string,otherToken:string,emptyToken:string
 let ownVersion:{versionId:string;templateId:string;versionNumber:number;title:string},foreignVersion:typeof ownVersion,globalVersion:typeof ownVersion
 let linked:{cardId:string;membershipId:string;clientId:string;cookie:string},second:typeof linked,foreignLinked:typeof linked,unlinked:string
@@ -283,6 +283,7 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
       CREATE TABLE client_memberships(id uuid PRIMARY KEY,card_id uuid,client_id uuid,invitation_id uuid);
       CREATE TABLE client_invitations(id uuid PRIMARY KEY,card_id uuid,consumed_at timestamptz,revoked_at timestamptz);
       CREATE TABLE test_template_versions(id uuid PRIMARY KEY,kind text,title text,author text,instructions text,questions jsonb,scoring_plan jsonb);
+      CREATE TABLE client_test_assignment_finishes(assignment_id uuid PRIMARY KEY,finished_at timestamptz);
       CREATE TABLE client_test_assignments(id uuid PRIMARY KEY,card_id uuid,owner_psychologist_id uuid,kind text,test_version_id uuid,
         protocol_version_id uuid,stage_id uuid,time_zone text,opens_on date,first_date date,early_opening_days integer);`)
     const migrationPath='../migrations/1797682128554_create-client-test-attempts.mjs'
@@ -489,6 +490,7 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
     const stageMigration=await import('../migrations/1797682128565_create-client-card-stage-transitions.mjs' as string) as {up(pgm:{sql(s:string):void}):void}
     let stageSql='';stageMigration.up({sql(value){stageSql=value}});await a.query(stageSql)
     await a.query('CREATE TRIGGER client_card_guard BEFORE INSERT OR UPDATE ON client_cards FOR EACH ROW EXECUTE FUNCTION guard_client_card()')
+    await a.query('CREATE TABLE client_stage_transition_confirmations(transition_id uuid PRIMARY KEY,request_digest text,created_assignment_ids uuid[],continued_assignment_ids uuid[],finished_assignment_ids uuid[])')
     assert.deepEqual((await a.query('SELECT to_jsonb(t) snapshot FROM client_test_attempts t WHERE id=$1',[legacyAttempt])).rows[0].snapshot,preserved)
     assert.equal((await a.query('SELECT count(*)::int n FROM client_test_attempt_completion_context')).rows[0].n,0)
     const newAssignment=randomUUID()
@@ -514,7 +516,7 @@ test('real concurrent start, draft CAS and submit replay serialize exactly one a
     if(created){
       assert.match(name,/^attempt_race_[a-f0-9]{32}$/)
       const tables=(await a.query('SELECT tablename FROM pg_tables WHERE schemaname=$1',[name])).rows.map(r=>r.tablename)
-      assert.ok(tables.every(t=>['users','psychologist_settings','auth_sessions','client_cards','protocol_stages','client_accounts','client_sessions','client_memberships','client_invitations','test_template_versions','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_external_results','protocol_versions','client_card_stage_transitions','client_test_attempt_completion_context'].includes(t)))
+      assert.ok(tables.every(t=>['users','psychologist_settings','auth_sessions','client_cards','protocol_stages','client_accounts','client_sessions','client_memberships','client_invitations','test_template_versions','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_external_results','protocol_versions','client_card_stage_transitions','client_test_attempt_completion_context','client_stage_transition_confirmations','client_test_assignment_finishes'].includes(t)))
       await a.query('DROP SCHEMA "'+name+'" CASCADE');assert.equal((await a.query('SELECT to_regnamespace($1) schema',[name])).rows[0].schema,null)
     }
     a.release();b.release()
@@ -1359,4 +1361,120 @@ test('owner explicitly changes linked card stage, preserves old passage and pinn
   await denied(await req(path,undefined,psych()),423,'SESSION_LOCKED')
   await denied(await req(path,{clientRequestId:randomUUID(),expectedStageRevision:3,targetStageId:target},psych()),423,'SESSION_LOCKED')
   await db.query('ROLLBACK TO SAVEPOINT stage_lock');await db.query('RELEASE SAVEPOINT stage_lock')
+})
+
+test('explicit stage recommendations, edit/continue/finish and new, frozen replay and immutable old submitted history',async()=>{
+  const path=root+'/'+linked.cardId+'/stage-transition'
+  const current=await (await req(path,undefined,psych())).json()
+  const target=current.stages.find((s:{id:string})=>s.id!==current.currentStageId).id
+  const config=(stageId:string)=>'/api/v1/psychologist/protocols/versions/'+current.protocolVersionId+'/stages/'+stageId+'/recommendations'
+  const v1=await publish(owner,'Synthetic stage suggestion')
+  const repo=testTemplateRepository(db),draft=await repo.startDraft(owner,v1.templateId,v1.versionId)
+  const saved=await repo.saveDraft(owner,draft.templateId,{expectedRevision:draft.revision,expectedBaseVersionId:draft.baseVersionId,
+    title:'Synthetic stage suggestion v2',author:'',instructions:'Generic',questions:[{id:randomUUID(),type:'TEXT',prompt:'Optional neutral text',required:false}]})
+  const v2=await repo.publishDraft(owner,saved.templateId,saved.revision,saved.baseVersionId)
+  const empty=await req(config(target),undefined,psych());assert.equal(empty.status,200);assert.deepEqual(await empty.json(),{revision:0,items:[]})
+  await denied(await req(config(target),undefined,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(config(target),{expectedRevision:0,items:[{kind:'BUILT_IN',versionId:foreignVersion.versionId}]},psych(),'PUT'),404,'NOT_FOUND')
+  await denied(await req(config(target),{expectedRevision:0,items:[{kind:'BUILT_IN',versionId:v1.versionId},{kind:'BUILT_IN',versionId:v2.versionId}]},psych(),'PUT'),422,'VALIDATION_ERROR')
+  const write=await req(config(target),{expectedRevision:0,items:[{kind:'BUILT_IN',versionId:v2.versionId}]},psych(),'PUT')
+  assert.equal(write.status,200);const configured=await write.json();assert.equal(configured.revision,1);assert.equal(configured.items[0].versionId,v2.versionId);assert.equal(configured.items[0].templateKind,'UNSCORED')
+  await denied(await req(config(target),{expectedRevision:0,items:[]},psych(),'PUT'),409,'RECOMMENDATIONS_CONFLICT')
+  const oldInput=built(v1.versionId,{...schedule,mode:'afterCompletion',total:3,intervalDays:1,earlyOpeningDays:1})
+  const old=(await assignmentService(db).create(owner.id,linked.cardId,oldInput)).assignment
+  const oldSlots=(await (await req(occurrencePath(old.id),undefined,client())).json()).items
+  const firstPath=occurrencePath(old.id)+'/'+oldSlots[0].id+'/attempt'
+  const first=await req(firstPath,{},client());assert.equal(first.status,201)
+  assert.equal((await req(firstPath+'/submit',{expectedRevision:1},client())).status,200)
+  const firstId=(await first.json()).attempt.id
+  const next=(await (await req(occurrencePath(old.id),undefined,client())).json()).items[1]
+  const secondPath=occurrencePath(old.id)+'/'+next.id+'/attempt'
+  assert.equal((await req(secondPath,{},client())).status,201)
+  const nextItem=built(v2.versionId,oldInput.schedule)
+  const plan={expectedStageRevision:current.stageRevision,targetStageId:target,expectedRecommendationsRevision:1,items:[nextItem]}
+  const getPreview=async (input:unknown)=>{const response=await req(path+'/preview',input,psych());assert.equal(response.status,200,await response.clone().text());return response.json()}
+  const preview=await getPreview(plan)
+  assert.equal(preview.items[0].logicalId,v1.templateId);assert.equal(preview.items[0].conflicts.length,1);assert.equal(preview.items[0].conflicts[0].assignment.id,old.id)
+  const transitionBefore=(await db.query('SELECT count(*)::int n FROM client_card_stage_transitions WHERE card_id=$1',[linked.cardId])).rows[0].n
+  const choose={...plan,clientRequestId:randomUUID(),previewHash:preview.previewHash,resolutions:[{itemRequestId:nextItem.clientRequestId,action:'CONTINUE',assignmentIds:[old.id]}]}
+  await denied(await req(path+'/confirm',{...choose,resolutions:[{itemRequestId:nextItem.clientRequestId,action:'CREATE',assignmentIds:[]}]},psych()),409,'STAGE_TRANSITION_CONFLICT')
+  const confirmed=await req(path+'/confirm',choose,psych());assert.equal(confirmed.status,201,await confirmed.clone().text())
+  const receipt=await confirmed.json();assert.deepEqual(receipt.continuedAssignmentIds,[old.id]);assert.deepEqual(receipt.createdAssignmentIds,[]);assert.deepEqual(receipt.finishedAssignmentIds,[])
+  const replay=await req(path+'/confirm',choose,psych());assert.equal(replay.status,200);assert.deepEqual(await replay.json(),receipt)
+  await denied(await req(path+'/confirm',{...choose,previewHash:'f'.repeat(64)},psych()),409,'STAGE_TRANSITION_CONFLICT')
+  const still=await req(secondPath,undefined,client());assert.equal(still.status,200);assert.equal((await still.json()).attempt.status,'DRAFT')
+  const versionPinned=await db.query('SELECT test_version_id FROM client_test_assignments WHERE id=$1',[old.id]);assert.equal(versionPinned.rows[0].test_version_id,v1.versionId)
+  const replaceItem=built(v2.versionId)
+  const replacePlan={expectedStageRevision:receipt.transition.toRevision,targetStageId:current.currentStageId,expectedRecommendationsRevision:0,items:[replaceItem]}
+  const replacePreview=await getPreview(replacePlan);assert.equal(replacePreview.items[0].conflicts[0].assignment.id,old.id)
+  const replace={...replacePlan,clientRequestId:randomUUID(),previewHash:replacePreview.previewHash,resolutions:[{itemRequestId:replaceItem.clientRequestId,action:'FINISH_AND_NEW',assignmentIds:[old.id]}]}
+  const replaced=await req(path+'/confirm',replace,psych());assert.equal(replaced.status,201,await replaced.clone().text())
+  const final=await replaced.json();assert.deepEqual(final.finishedAssignmentIds,[old.id]);assert.equal(final.createdAssignmentIds.length,1)
+  const after=await (await req(occurrencePath(old.id),undefined,client())).json()
+  assert.equal(after.completed,1);assert.equal(after.total,3);assert.equal(after.nextOccurrenceId,null);assert.ok(after.finishedAt)
+  assert.equal(after.items[0].status,'SUBMITTED');assert.equal(after.items[1].status,'FINISHED')
+  await denied(await req(secondPath,undefined,client()),409,'ASSIGNMENT_FINISHED')
+  await denied(await req(secondPath,{},client()),409,'ASSIGNMENT_FINISHED')
+  await denied(await req(secondPath,{expectedRevision:1,position:0,answers:[]},client(),'PATCH'),409,'ASSIGNMENT_FINISHED')
+  await denied(await req(secondPath+'/submit',{expectedRevision:1},client()),409,'ASSIGNMENT_FINISHED')
+  await denied(await req(occurrencePath(old.id)+'/'+next.id,undefined,client()),409,'ASSIGNMENT_FINISHED')
+  const completed=await req(firstPath,undefined,client());assert.equal(completed.status,200);assert.equal((await completed.json()).attempt.status,'SUBMITTED')
+  const oldReceipt=await req(path+'/confirm',choose,psych());assert.equal(oldReceipt.status,200);assert.deepEqual(await oldReceipt.json(),receipt)
+  const items=(await (await req(psychPath()+'?limit=50',undefined,psych())).json()).items
+  const closed=items.find((i:{id:string})=>i.id===old.id);assert.equal(closed.schedule.availability,'FINISHED')
+  const fresh=items.find((i:{id:string})=>i.id===final.createdAssignmentIds[0]);assert.equal(fresh.source.versionId,v2.versionId);assert.equal(fresh.stageId,current.currentStageId)
+  const history=await db.query('SELECT status FROM client_test_attempts WHERE id=$1',[firstId]);assert.equal(history.rows[0].status,'SUBMITTED')
+  assert.equal((await db.query('SELECT count(*)::int n FROM client_card_stage_transitions WHERE card_id=$1',[linked.cardId])).rows[0].n,transitionBefore+2)
+  assert.equal((await db.query('SELECT count(*)::int n FROM client_test_assignment_finishes WHERE assignment_id=$1',[old.id])).rows[0].n,1)
+})
+
+test('recommendation preview stale and ambiguous conflicts fail closed; external replacement and late row failure are atomic',async()=>{
+  const base=await stageTransitionService(db).preview(ownerToken,owner.id,linked.cardId)
+  const stageA=base.stages[0]!.id,stageB=base.stages[1]!.id
+  const c=await linkedCard(owner,base.protocolVersionId,stageA,linked)
+  const service=stageTransitionService(db).recommendations
+  const testVersion=await publish(owner,'Synthetic conflict candidate')
+  const otherVersion=await publish(owner,'Synthetic second selected candidate')
+  const method=(await externalService(db).createMethod(ownerToken,owner.id,{clientRequestId:randomUUID(),title:'Synthetic measurement',fields:[{label:'Value',min:'0.00',max:'10.00'}]})).method
+  const extSource={kind:'EXTERNAL' as const,methodVersionId:method.versionId,title:'Synthetic external entry',url:'https://example.org/synthetic',sourceNote:''}
+  const config=await service.put(ownerToken,owner.id,base.protocolVersionId,stageB,{expectedRevision:0,items:[{kind:'BUILT_IN',versionId:testVersion.versionId},extSource]})
+  assert.equal(config.revision,1);assert.deepEqual(config.items.map(i=>i.kind),['BUILT_IN','EXTERNAL'])
+  const input=built(testVersion.versionId)
+  const emptyPlan={expectedStageRevision:1,targetStageId:stageB,expectedRecommendationsRevision:1,items:[input]}
+  const preview=await service.previewPlan(ownerToken,owner.id,c.cardId,emptyPlan);assert.deepEqual(preview.items[0]!.conflicts,[])
+  const first=await assignmentService(db).create(owner.id,c.cardId,built(testVersion.versionId))
+  await assert.rejects(service.confirmPlan(ownerToken,owner.id,c.cardId,{...emptyPlan,clientRequestId:randomUUID(),previewHash:preview.previewHash,resolutions:[{itemRequestId:input.clientRequestId,action:'CREATE',assignmentIds:[]}]}),{code:'STAGE_TRANSITION_CONFLICT'})
+  const second=await assignmentService(db).create(owner.id,c.cardId,built(testVersion.versionId))
+  const ambiguous=await service.previewPlan(ownerToken,owner.id,c.cardId,emptyPlan);assert.equal(ambiguous.items[0]!.conflicts.length,2)
+  const ambiguousIds=ambiguous.items[0]!.conflicts.map(r=>r.assignment.id)
+  assert.deepEqual(new Set(ambiguousIds),new Set([first.assignment.id,second.assignment.id]))
+  await assert.rejects(service.confirmPlan(ownerToken,owner.id,c.cardId,{...emptyPlan,clientRequestId:randomUUID(),previewHash:ambiguous.previewHash,resolutions:[{itemRequestId:input.clientRequestId,action:'FINISH_AND_NEW',assignmentIds:ambiguousIds}]}),{code:'STAGE_TRANSITION_CONFLICT'})
+  const oldExternal=(await assignmentService(db).create(owner.id,c.cardId,{clientRequestId:randomUUID(),schedule,source:extSource})).assignment
+  const replacement={clientRequestId:randomUUID(),schedule,source:extSource}
+  const newBuilt=built(otherVersion.versionId)
+  const plan={expectedStageRevision:1,targetStageId:stageB,expectedRecommendationsRevision:1,items:[replacement,newBuilt]}
+  const selection=await service.previewPlan(ownerToken,owner.id,c.cardId,plan)
+  assert.equal(selection.items[0]!.conflicts[0]!.assignment.id,oldExternal.id);assert.deepEqual(selection.items[1]!.conflicts,[])
+  const request={...plan,clientRequestId:randomUUID(),previewHash:selection.previewHash,resolutions:[{itemRequestId:replacement.clientRequestId,action:'FINISH_AND_NEW' as const,assignmentIds:[oldExternal.id]},{itemRequestId:newBuilt.clientRequestId,action:'CREATE' as const,assignmentIds:[]}]}
+  const metrics=async()=> (await db.query(`SELECT (SELECT count(*)::int FROM client_card_stage_transitions WHERE card_id=$1) AS transitions,
+    (SELECT count(*)::int FROM client_test_assignments WHERE card_id=$1) AS assignments,
+    (SELECT count(*)::int FROM client_test_assignment_finishes WHERE assignment_id=$2) AS finishes`,[c.cardId,oldExternal.id])).rows[0]
+  const before=await metrics()
+  // A late insert failure after stage event + closure + first assignment must
+  // roll back the entire confirmation, not leave a half-replaced series.
+  await db.query(`CREATE FUNCTION reject_synthetic_stage_selection() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+    IF NEW.client_request_id='${newBuilt.clientRequestId}'::uuid THEN RAISE EXCEPTION 'Synthetic rollback check' USING ERRCODE='23514'; END IF; RETURN NEW; END; $$;
+    CREATE TRIGGER reject_synthetic_stage_selection BEFORE INSERT ON client_test_assignments FOR EACH ROW EXECUTE FUNCTION reject_synthetic_stage_selection()`)
+  await db.query('SAVEPOINT stage_atomic')
+  await assert.rejects(service.confirmPlan(ownerToken,owner.id,c.cardId,request),{code:'23514'})
+  await db.query('ROLLBACK TO SAVEPOINT stage_atomic');await db.query('RELEASE SAVEPOINT stage_atomic')
+  assert.deepEqual(await metrics(),before)
+  await db.query('DROP TRIGGER reject_synthetic_stage_selection ON client_test_assignments; DROP FUNCTION reject_synthetic_stage_selection()')
+  const successful=await service.confirmPlan(ownerToken,owner.id,c.cardId,request)
+  assert.equal(successful.created,true);assert.equal(successful.createdAssignmentIds.length,2);assert.deepEqual(successful.finishedAssignmentIds,[oldExternal.id])
+  const oldPath=clientPath(c.membershipId)+'/'+oldExternal.id+'/external-result'
+  await denied(await req(oldPath,undefined,client(c)),409,'ASSIGNMENT_FINISHED')
+  await denied(await req(oldPath,{clientRequestId:randomUUID(),date:schedule.firstDate,values:[{fieldId:method.fields[0]!.id,value:'0.00'}]},client(c)),409,'ASSIGNMENT_FINISHED')
+  await assert.rejects(stageTransitionService(db).confirm(ownerToken,owner.id,c.cardId,{clientRequestId:request.clientRequestId,expectedStageRevision:1,targetStageId:stageB}),{code:'STAGE_TRANSITION_CONFLICT'})
+  assert.deepEqual(await metrics(),{transitions:before.transitions+1,assignments:before.assignments+2,finishes:before.finishes+1})
 })

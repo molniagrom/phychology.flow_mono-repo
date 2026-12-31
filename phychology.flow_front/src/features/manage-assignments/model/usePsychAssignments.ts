@@ -123,7 +123,7 @@ export function usePsychAssignments({actorId,cardId,verified,accessBoundary}:{ac
  function changeVersion(value:string){setVersionId(value);setVisibility('')}
  function changeVisibility(value:string){setVisibility(availableVisibility(selectedVersion?.kind,value)?value:'')}
  function fillSavedLink(id:string){if(catalog?.kind==='EXTERNAL'){const item=catalog.items.find(x=>x.id===id);if(item){setTitle(item.title);setUrl(item.url);setSourceNote(item.sourceNote)}}}
- function openSubmitted(id:string){if(canAct()&&data?.items.some(item=>item.id===id&&(item.source.kind==='BUILT_IN'||!!item.source.methodVersionId))&&!busy&&!editor)setSubmittedSelection(id)}
+ function openSubmitted(id:string){if(canAct()&&data?.items.some(item=>item.id===id&&(item.schedule.mode!=='single'||item.schedule.availability!=='FINISHED')&&(item.source.kind==='BUILT_IN'||!!item.source.methodVersionId))&&!busy&&!editor)setSubmittedSelection(id)}
  function closeSubmitted(){setSubmittedSelection(null)}
  function changeSourcePage(value:number){setSourcePage(value);changeVersion('')}
  return {

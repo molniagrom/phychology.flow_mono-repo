@@ -216,3 +216,248 @@
     flex: 1 1 auto;
   }
 }
+
+/* Explicit stage recommendations and per-transition decisions. Both live
+   inside the established psychologist cabinet, without clinical emphasis. */
+.stage-rec-editor,
+.stage-rec-form,
+.stage-rec-list,
+.stage-rec-row,
+.stage-rec-conflict,
+.stage-rec-summary,
+.stage-rec-schedule {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--ink);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.stage-rec-editor {
+  gap: var(--space-4);
+}
+
+.stage-rec-editor [hidden],
+.stage-rec-form [hidden] {
+  display: none !important;
+}
+
+.stage-rec-list,
+.stage-rec-summary {
+  padding: 0;
+  list-style: none;
+}
+
+.stage-rec-row,
+.stage-rec-conflict {
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+
+.stage-rec-conflict {
+  border-color: var(--edge);
+  border-inline-start: 3px solid var(--accent-ink);
+  background: var(--wash);
+}
+
+.stage-rec-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.stage-rec-actions > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.stage-rec-field {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.stage-rec-field :is(input:not([type="checkbox"],[type="radio"]),select,textarea) {
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.stage-rec-editor .button,
+.stage-rec-form .button,
+.stage-rec-actions .button {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 100%;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.stage-rec-editor :is(button,input,select,textarea):focus-visible,
+.stage-rec-form :is(button,input,select,textarea):focus-visible {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+.stage-rec-editor fieldset,
+.stage-rec-form fieldset {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.stage-rec-editor legend,
+.stage-rec-form legend {
+  max-inline-size: 100%;
+  padding-inline: var(--space-1);
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.stage-rec-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.stage-rec-choice :is(input[type="radio"],input[type="checkbox"]) {
+  flex: none;
+  inline-size: 1.2rem;
+  block-size: 1.2rem;
+  min-inline-size: 1.2rem;
+  min-block-size: 1.2rem;
+  margin: .15rem 0 0;
+  accent-color: var(--accent-ink);
+}
+
+.stage-rec-choice:has(input:checked) {
+  border-color: var(--accent-ink);
+  background: var(--canvas);
+}
+
+.stage-rec-choice:has(input:focus-visible) {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+.stage-rec-choice:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+.stage-rec-choice > span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.stage-rec-schedule {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr));
+}
+
+.stage-rec-summary dl {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.stage-rec-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .stage-rec-schedule {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .stage-rec-actions .button {
+    flex: 1 1 auto;
+  }
+}
+
+.stage-rec-source {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.stage-rec-source > strong {
+  font-weight: 600;
+}
+.stage-rec-row .assignments-meta {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+}
+.stage-rec-row .assignments-meta dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.stage-rec-row .assignments-meta dt {
+  color: var(--muted);
+  font-size: var(--label);
+}
+.stage-rec-row .assignments-badge {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* Keep review facts compact on wide screens and readable within 320px.
+   The conflict warning and all decisions remain expanded and visible. */
+.stage-rec-row :is(.assignments-meta,.stage-transition-meta) {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr));
+  gap: var(--space-3);
+}
+
+@media (max-width: 520px) {
+  .stage-rec-row,
+  .stage-rec-conflict,
+  .stage-rec-editor fieldset,
+  .stage-rec-form fieldset {
+    padding: var(--space-2);
+  }
+  .stage-rec-row :is(.assignments-meta,.stage-transition-meta) {
+    grid-template-columns: minmax(0,1fr);
+    gap: var(--space-2);
+  }
+}

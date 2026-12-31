@@ -1,7 +1,7 @@
 import type {OccurrenceRow} from './series-state.js'
 import type {SeriesSchedule} from './series-schedule.js'
 export type SeriesRowFields={mode:'single'|'calendar'|'afterCompletion';total:number;firstDate:string;earlyOpeningDays:number;
-  intervalDays:number|null;missedPolicy:'continue'|'pause'|null;today:string;occurrences:OccurrenceRow[]}
+  intervalDays:number|null;missedPolicy:'continue'|'pause'|null;today:string;occurrences:OccurrenceRow[];finishedAt?:string|null;finishedDate?:string|null}
 export function storedSchedule(row:SeriesRowFields):SeriesSchedule{
   const common={firstDate:row.firstDate,earlyOpeningDays:row.earlyOpeningDays}
   if(row.mode==='single')return {...common,mode:'single',total:1}

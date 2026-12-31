@@ -49,7 +49,7 @@ export function usePsychSeries({actorId,cardId,assignmentId,total,accessBoundary
  function openSubmitted(item:PsychOccurrence){if(state.kind==='ready'&&!retired.current&&!draft&&!pending&&!busy&&state.data.items.some(i=>i.id===item.id&&i.slotNo===item.slotNo&&i.status==='SUBMITTED'))setSelected(item)}
  function closeSubmitted(){setSelected(null)}
  function choose(item:PsychOccurrence,kind:'CANCEL'|'TRANSFER'){
-  if(state.kind!=='ready'||retired.current||draft||pending||busy||selected)return
+  if(state.kind!=='ready'||state.data.finishedAt||retired.current||draft||pending||busy||selected)return
   const actual=state.data.items.find(i=>i.id===item.id&&i.decisionRevision===item.decisionRevision&&i.status==='MISSED')
   if(!actual||kind==='CANCEL'&&!actual.canCancel||kind==='TRANSFER'&&!actual.transferWindow)return
   setDraft({item:actual,kind,plannedDate:'',confirm:kind==='CANCEL',requestId:crypto.randomUUID()});setIssue(null);setNotice(false)
@@ -91,13 +91,13 @@ export function usePsychSeries({actorId,cardId,assignmentId,total,accessBoundary
    setState({kind:'ready',data:validData(result.series)});setDraft(null);setPending(null);setChecked(false);setIssue(null);setNotice(true);changedRef.current?.()
   },err=>{
    if(replay||unknown(err)){setPending(operation);setDraft(null);setIssue('uncertain');return}
-   if(err instanceof ApiError&&err.code==='OCCURRENCE_DECISION_CONFLICT'){setIssue('conflict');refreshAfterFailure();return}
+   if(err instanceof ApiError&&(err.code==='OCCURRENCE_DECISION_CONFLICT'||err.code==='ASSIGNMENT_FINISHED')){setIssue('conflict');refreshAfterFailure();return}
    if(err instanceof ApiError&&err.code==='OCCURRENCE_TRANSFER_INVALID'){setIssue('invalid');refreshAfterFailure();return}
    setIssue('failed')
   })
  }
  function submit(){
-  if(!draft||!draft.confirm||!validDraft(draft)||pending||busy||state.kind!=='ready')return
+  if(!draft||!draft.confirm||!validDraft(draft)||pending||busy||state.kind!=='ready'||state.data.finishedAt)return
   const current=state.data.items.find(i=>i.id===draft.item.id&&i.decisionRevision===draft.item.decisionRevision&&i.status==='MISSED')
   if(!current){setIssue('conflict');refreshAfterFailure();return}
   const parsed=occurrenceDecisionInputSchema.safeParse({expectedRevision:draft.item.decisionRevision,clientRequestId:draft.requestId,kind:draft.kind,...(draft.kind==='TRANSFER'?{plannedDate:draft.plannedDate}:{})})

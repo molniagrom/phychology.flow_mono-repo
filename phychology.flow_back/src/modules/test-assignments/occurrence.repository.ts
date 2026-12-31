@@ -1,6 +1,8 @@
 /** Shared SQL projection, caller query has assignment alias a. Only submitted
  * timestamps leave this storage projection; draft existence is never projected. */
 export const seriesColumns=`
+  (SELECT f.finished_at FROM client_test_assignment_finishes f WHERE f.assignment_id=a.id) AS "finishedAt",
+  (SELECT to_char((f.finished_at AT TIME ZONE a.time_zone)::date,'YYYY-MM-DD') FROM client_test_assignment_finishes f WHERE f.assignment_id=a.id) AS "finishedDate",
   a.schedule_mode AS mode,a.total_slots AS total,a.interval_days AS "intervalDays",a.missed_policy AS "missedPolicy",
   to_char((statement_timestamp() AT TIME ZONE a.time_zone)::date,'YYYY-MM-DD') AS today,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('id',o.id,'slotNo',o.slot_no,

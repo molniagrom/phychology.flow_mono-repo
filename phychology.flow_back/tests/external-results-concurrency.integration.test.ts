@@ -15,7 +15,7 @@ async function guard(db:PoolClient){
 test('actual owner/client contention writes one external completion and one correction per revision',async()=>{
   const a=await pool.connect(),b=await pool.connect(),schema='external_race_'+randomUUID().replaceAll('-','')
   const allowed=['users','psychologist_settings','auth_sessions','client_accounts','client_sessions','client_cards','client_memberships','client_invitations','protocol_versions','protocol_stages',
-    'client_test_assignments','client_test_occurrences','external_methods','external_method_versions','client_external_results','client_external_result_corrections']
+    'client_test_assignments','client_test_occurrences','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_test_assignment_finishes']
   let created=false,pending:Promise<unknown>|undefined
   try{
     await guard(a);await guard(b);assert.match(schema,/^external_race_[a-f0-9]{32}$/)
@@ -30,6 +30,7 @@ test('actual owner/client contention writes one external completion and one corr
       CREATE TABLE client_invitations(id uuid PRIMARY KEY,card_id uuid,consumed_at timestamptz,revoked_at timestamptz);
       CREATE TABLE protocol_versions(id uuid PRIMARY KEY,title text);
       CREATE TABLE protocol_stages(version_id uuid,id uuid,title text,PRIMARY KEY(version_id,id));
+      CREATE TABLE client_test_assignment_finishes(assignment_id uuid PRIMARY KEY,finished_at timestamptz);
       CREATE TABLE client_test_assignments(id uuid PRIMARY KEY,card_id uuid,owner_psychologist_id uuid,kind text,schedule_mode text,
         opens_on date,time_zone text,protocol_version_id uuid,stage_id uuid,test_version_id uuid,result_visibility text);
       CREATE TABLE client_test_occurrences(id uuid PRIMARY KEY,assignment_id uuid,slot_no integer,UNIQUE(id,assignment_id,slot_no));`)

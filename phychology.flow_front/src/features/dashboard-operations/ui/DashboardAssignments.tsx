@@ -10,7 +10,7 @@ export function DashboardAssignments({actorId,verified,language,clientsLink}:{ac
  const copy=operationsCopy[language],{state,page,change,retry}=useDashboardAssignments(actorId,verified)
  const heading=useRef<HTMLHeadingElement>(null)
  const data=state.kind==='ready'?state.data:null,last=data?dashboardAssignmentLastPage(data.total,data.limit):1
- const availability={NOT_YET_OPEN:copy.notOpen,AVAILABLE_EARLY:copy.early,AVAILABLE:copy.available,PAUSED:copy.paused,COMPLETED:copy.completed,ENDED_WITH_MISSES:copy.ended}
+ const availability={NOT_YET_OPEN:copy.notOpen,AVAILABLE_EARLY:copy.early,AVAILABLE:copy.available,PAUSED:copy.paused,COMPLETED:copy.completed,ENDED_WITH_MISSES:copy.ended,FINISHED:copy.finished}
  const mode={single:copy.single,calendar:copy.calendar,afterCompletion:copy.afterCompletion}
  return <section className="dashboard-operations">
   <div className="dashboard-welcome"><div><h1 ref={heading} tabIndex={-1}>{copy.assignments}</h1><p>{copy.assignmentsIntro}</p></div><Link className="button button-gold" to={clientsLink}><Icon name="users"/>{copy.clients}</Link></div>

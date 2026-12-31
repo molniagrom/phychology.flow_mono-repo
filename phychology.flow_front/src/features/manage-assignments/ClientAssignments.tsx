@@ -28,7 +28,7 @@ export function ClientAssignments({actorId,membershipId,language,close,accessBou
    {!state.data.items.length?<p>{copy.empty}</p>:<ul className="assignments-list">{state.data.items.map(item=><li className="assignments-item" key={item.id}>
     <div className="assignments-heading"><h3>{item.source.title}</h3>{!(recurring&&selected?.id===item.id)&&<Availability schedule={item.schedule} copy={copy}/>}</div>
     <p className="assignments-muted">{item.source.kind==='BUILT_IN'?copy.builtIn+' · '+copy.version+' '+item.source.versionNumber:copy.external}</p>{item.source.kind==='EXTERNAL'&&item.source.externalCompleted&&<p>{externalResultsCopy[language].completed}</p>}{!(recurring&&selected?.id===item.id)&&<ScheduleMeta schedule={item.schedule} copy={copy} client/>}
-    {(item.schedule.mode!=='single'||item.schedule.availability!=='NOT_YET_OPEN')&&<button type="button" className="button button-outline" disabled={!!selected} onClick={()=>open(item)}>{item.schedule.mode==='single'?copy.details:copy.seriesOpen}</button>}
+    {(item.schedule.mode!=='single'||(item.schedule.availability!=='NOT_YET_OPEN'&&item.schedule.availability!=='FINISHED'))&&<button type="button" className="button button-outline" disabled={!!selected} onClick={()=>open(item)}>{item.schedule.mode==='single'?copy.details:copy.seriesOpen}</button>}
    </li>)}</ul>}
    {selected&&<section className="assignments-detail">
     <div className="assignments-heading"><h3 ref={detailHeading} tabIndex={-1}>{detail?.content.title??selected.source.title}</h3>{!recurring&&!configured&&detail?.content.kind!=='BUILT_IN'&&<button type="button" className="button button-outline" onClick={closeDetail}>{copy.closeDetail}</button>}</div>
