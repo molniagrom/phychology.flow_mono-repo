@@ -1,6 +1,6 @@
 # Golden Orbit — настройки кабинета психолога
 
-> Статус: P0-A минимальная страница реализована и проверена; P0-B ручная и минутная блокировка реализована и проверена на isolated test DB. Immediate и смена identity остаются предложениями к согласованию, не реализованы. Исходная точка: dev `0ca1d97`, планировочный checkpoint `6257c53`, локальная БД — миграция №18.
+> Статус: P0-A минимальная страница реализована и проверена; P0-B ручная и минутная блокировка реализована и проверена на isolated test DB. Immediate и смена identity остаются предложениями к согласованию, не реализованы. Исходная точка: dev `0ca1d97`, планировочный checkpoint `6257c53`, исходная локальная БД — миграция №18; после отдельного разрешения P0-B обычная dev на №20 (см. rollout ниже).
 
 ## Зачем
 
@@ -83,10 +83,13 @@
 
 - №19 `1797682128563_create-psychologist-session-lock.mjs` — account settings и per-session lock/idle state, нейтральный OFF backfill.
 - №20 `1797682128564_create-psychologist-session-family.mjs` — additive session family lineage, backfill family=id, stable root/self-FK и immutable exact owner/absolute TTL guards. Нужна для logout/rotation races; №19 не переписывалась.
-- Обе миграции применены **только** к изолированной `phychology_flow_test`, ledger20. Обычная локальная `phychology_flow_dev` остаётся ledger18, production не менялась. Обновлённый backend требует обе миграции на старте: не запускать новую версию на обычной БД до отдельного разрешения Алины и безопасного preflight. Никакой автоматической migration/down/deploy. Для production отдельно provision challenge key и review реальных deployment/rate limits. P0-B не разрешает real-data pilot.
+- Обе миграции сначала были применены только к изолированной `phychology_flow_test`, ledger20. Затем Алина отдельно разрешила обычную dev migration: см. подтверждённый rollout ниже. Обновлённый backend требует обе миграции на старте; production не менялась. Никакой автоматической migration/down/deploy. Для production отдельно provision challenge key и review реальных deployment/rate limits. P0-B не разрешает real-data pilot.
 
 ### Фактические проверки P0-B
 
 - Frontend 114/114, ESLint/build. AppSec после family fix approved, targeted4/4. Backend focused24/24 + new real integration; итоговый полный набор 152/152 (0 failed/skipped), обе TS проверки exit0. Guarded test DB ledger20: 36 scoped zero, audit71 неизменён.
 - Actual Chromium → real API → test PostgreSQL PASS: ledger20, manual OFF две вкладки и cold reload; 12 direct GET + activity423, neutral шесть полей, incorrect password очищает ввод, success rotate при том же absolute expiresAt, foreign/expired-form/stale challenge без clear-cookie; persisted MIN_1. Status/me/dashboard GET не продлевают last_activity; synthetic DB aging -2m (не ожидание wall-clock) блокирует обе вкладки, real unlock. Undelivered POST lock abort network — concealed даже Check Again, затем реальный server lock и signout, old cookie401; admin/client200. Реальная browser конкурентная logout race и exact BroadcastChannel timing отдельно не воспроизводились; есть backend integration concurrency и design mock для UI. Ledger20, 37 таблиц baseline restored: 36 scoped zero и audit71 сохранён; собственные test servers остановлены. Изолированный harness, не production commit.
 - Design Chromium mock 12/12 комбинаций, 192 control checks, offline, delayed BroadcastChannel, 409 retry. Mock отдельно от actual E2E/PG; не полный WCAG audit.
+### Подтверждённый local dev rollout P0-B
+
+После полного review и отдельного разрешения Алины на clean dev `197190c` две миграции применены последовательно к `phychology_flow_dev`, точное loopback:5432 соединение с ролью `flow_app` подтверждено. Ledger 18 → 19 → 20. Все 36 прежних таблиц и их индивидуальные счётчики сохранены (133 строки суммарно). Новая psychologist_settings — 3 строки, OFF/revision1; итог 37 таблиц, 136 строк суммарно. Для 12 существующих auth_sessions backfill last_activity_at=created_at, lock fields null, family_id=id; FK и trigger проверены. Нет изменения legacy email/name/password или реальных правил идентификации. Собственный runtime не перезапускался, GitHub/push/deploy не выполнялись. Production не затронута. Immediate остаётся выключенным/недоступным до отдельной lease-политики; псевдонимная авторизация и recovery — HOLD до решения психолога/Алины.
