@@ -44,6 +44,6 @@ export function ProtectedWorkspace({ site, language, tab }: { site: Site; langua
   if (session.isError) return <main className="auth-main"><p role="alert">{site.copy.authSessionError} <button type="button" onClick={() => void session.refetch()}>{site.copy.authRetry}</button></p></main>
   if (!session.data) return <Navigate to={site.link('/login')} replace />
   const retiring = session.isFetching || logout.isPending
-  const dashboard = <Dashboard key={session.data.id + ':' + tab} tab={tab} language={language} brand={<Brand to={site.link('/')} />} dashboardTabLink={item => site.link(dashboardTabPath(item))} userName={session.data.displayName} actorId={session.data.id} sessionVerified={!retiring} onSignOut={() => logout.mutate()} signOutPending={logout.isPending} signOutError={logout.isError} />
+  const dashboard = <Dashboard key={session.data.id + ':' + tab} tab={tab} language={language} brand={<Brand to={site.link('/')} />} dashboardTabLink={item => site.link(dashboardTabPath(item))} actorId={session.data.id} sessionVerified={!retiring} onSignOut={() => logout.mutate()} signOutPending={logout.isPending} signOutError={logout.isError} />
   return tab === 'protocols' || tab === 'tests' || tab === 'clients' ? <>{retiring && <main className="auth-main"><p className="loading-status" role="status">{logout.isPending ? site.copy.authSigningOut : site.copy.authChecking}</p></main>}<div hidden={retiring}>{dashboard}</div></> : dashboard
 }

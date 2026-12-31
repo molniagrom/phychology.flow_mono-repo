@@ -7,7 +7,7 @@ import { Landing } from '@/pages/landing'
 import { ProtectedWorkspace } from '@/pages/workspace'
 import { dashboardPath, type Site } from '@/shared/config'
 import type { Language } from '@/shared/i18n'
-import { dashboardTabFromHash, dashboardTabPath, type DashboardTab } from '@/widgets/demo-dashboard/model/dashboardNavigation'
+import { dashboardTabFromHash, dashboardTabPath, dashboardTabs } from '@/widgets/demo-dashboard/model/dashboardNavigation'
 
 const AdminAccountsPage = lazy(() => import('@/pages/admin-accounts').then(m => ({ default: m.AdminAccountsPage })))
 const AdminGuard = lazy(() => import('./AdminGuard').then(m => ({ default: m.AdminGuard })))
@@ -56,7 +56,7 @@ export function AppRoutes({ site, language }: { site: Site; language: Language }
       <Route path="/login" element={<Screen title={copy.loginTitle}><AuthPage page="login" site={site} /></Screen>} />
       <Route path="/register" element={<Screen title={copy.registerTitle}><AuthPage page="register" site={site} /></Screen>} />
       <Route path={dashboardPath} element={<LegacyDashboardHash site={site}><Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab="home" /></Screen></LegacyDashboardHash>} />
-      {(['clients', 'tasks', 'analytics', 'protocols', 'tests'] as DashboardTab[]).map(tab => <Route key={tab} path={dashboardTabPath(tab)} element={<Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab={tab} /></Screen>} />)}
+      {dashboardTabs.filter(tab => tab !== 'home').map(tab => <Route key={tab} path={dashboardTabPath(tab)} element={<Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab={tab} /></Screen>} />)}
       <Route path="/psychologist/mobile" element={<LegacyDashboardHash site={site}><Screen title={copy.dashboardTitle}><ProtectedWorkspace site={site} language={language} tab="home" /></Screen></LegacyDashboardHash>} />
       {import.meta.env.DEV && PsyJulyPreview && <Route path="/dev/psy-july-preview" element={<Screen title={language === 'ru' ? 'Прототип Т‑0' : 'T‑0 prototype'}><Suspense fallback={<p role="status">{language === 'ru' ? 'Загружаем прототип…' : 'Loading prototype…'}</p>}><PsyJulyPreview language={language} /></Suspense></Screen>} />}
       <Route path="*" element={<Navigate to={site.link('/')} replace />} />

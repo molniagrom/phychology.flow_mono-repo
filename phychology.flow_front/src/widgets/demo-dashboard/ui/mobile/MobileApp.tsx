@@ -8,9 +8,9 @@ import { EditorForm, Modal, type Editor } from './Editor'
 import { historicalMetrics, weeklyCompletion } from '../../model/mockService'
 import { useTherapy } from '../../model/useTherapy'
 import type { Task } from '../../model/types'
-import { dashboardTabs, dashboardTabPath } from '../../model/dashboardNavigation'
+import { dashboardPrimaryTabs, dashboardTabPath } from '../../model/dashboardNavigation'
 import '../../styles/mobile.css'
-const tabs = dashboardTabs.filter(tab => tab !== 'protocols' && tab !== 'tests')
+const tabs = dashboardPrimaryTabs.filter(tab => tab !== 'protocols' && tab !== 'tests')
 const icons: IconName[] = ['home', 'users', 'squareCheck', 'chart']
 export function MobileApp({ language }: { language: Language }) {
   const location = useLocation()

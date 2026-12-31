@@ -1,19 +1,19 @@
 import {Link} from 'react-router'
 import {Icon,type IconName} from '@/shared/ui'
-import {translations,type Language} from '@/shared/i18n'
+import {type Language} from '@/shared/i18n'
 import {homeCopy} from '../model/copy'
 import {usePsychologistHome} from '../model/usePsychologistHome'
 
-type HomeProps={actorId:string;verified:boolean;language:Language;userName:string;links:{clients:string;tests:string;protocols:string}}
+type HomeProps={actorId:string;verified:boolean;language:Language;links:{clients:string;tests:string;protocols:string}}
 const icons:IconName[]=['users','clipboard','squareCheck','mail']
-export function PsychologistHome({actorId,verified,language,userName,links}:HomeProps){
+export function PsychologistHome({actorId,verified,language,links}:HomeProps){
  const copy=homeCopy[language],{state,retry}=usePsychologistHome(actorId,verified)
  const data=state.kind==='ready'?state.data:null
  const metrics=data?[data.metrics.linkedClients,data.metrics.assignments,data.metrics.completedPassages,data.metrics.activeInvitations]:null
  const metricLabels=[copy.linked,copy.assignments,copy.passages,copy.invitations]
  const availability={NOT_YET_OPEN:copy.notOpen,AVAILABLE_EARLY:copy.early,AVAILABLE:copy.available,PAUSED:copy.paused,COMPLETED:copy.completed,ENDED_WITH_MISSES:copy.ended}
  return <section className="dashboard-real-home">
-  <div className="dashboard-welcome"><div><h1>{translations[language].authGreeting} {userName}</h1><p>{copy.summary}</p></div><Link className="button button-gold" to={links.clients}><Icon name="users"/>{copy.allCards}</Link></div>
+  <div className="dashboard-welcome"><div><h1>{copy.welcome}</h1><p>{copy.summary}</p></div><Link className="button button-gold" to={links.clients}><Icon name="users"/>{copy.allCards}</Link></div>
   {data?<>
    <ul className="dashboard-metrics" aria-label={copy.summary}>{metricLabels.map((label,index)=><li key={label} className="dashboard-card dashboard-metric"><span className={'dashboard-tile '+(index===0||index===3?'gold':'blue')}><Icon name={icons[index]}/></span><span><strong>{metrics?.[index]}</strong><span className="dashboard-metric-label">{label}</span></span></li>)}</ul>
    <p className="dashboard-home-note">{copy.metricsNote}</p>
