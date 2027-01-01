@@ -1,0 +1,265 @@
+/* Intake lives in the existing client account / psychologist card. */
+.intake-workspace {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  color: var(--ink);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.intake-workspace [hidden] {
+  display: none !important;
+}
+
+.intake-heading,
+.intake-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-inline-size: 0;
+}
+
+.intake-actions { justify-content: flex-start; }
+
+.intake-heading > *,
+.intake-actions > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.intake-heading h2 {
+  font-size: clamp(1.25rem, 2.2vw, 1.75rem);
+  line-height: 1.3;
+}
+
+.intake-panel,
+.intake-fields {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.intake-panel {
+  padding: clamp(var(--space-3), 2vw, var(--space-6));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--paper);
+}
+
+.intake-step {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: var(--label);
+}
+
+.intake-question {
+  font-size: clamp(1.2rem, 2.2vw, 1.5rem);
+  line-height: 1.45;
+  letter-spacing: -.02em;
+}
+
+.intake-example {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--accent-ink);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  line-height: 1.55;
+}
+
+.intake-example ol {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding-inline-start: var(--space-6);
+}
+
+.intake-field {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.intake-workspace :is(textarea,input:not([type="checkbox"])) {
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.intake-workspace textarea {
+  resize: vertical;
+  min-block-size: 7rem;
+}
+
+.intake-percent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-inline-size: 14rem;
+  min-inline-size: 0;
+}
+
+.intake-percent > input {
+  flex: 1 1 0;
+}
+
+.intake-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.intake-check input[type="checkbox"] {
+  flex: none;
+  inline-size: 1.2rem;
+  block-size: 1.2rem;
+  min-inline-size: 1.2rem;
+  min-block-size: 1.2rem;
+  margin: .15rem 0 0;
+  accent-color: var(--accent-ink);
+}
+
+.intake-check:has(input:checked) {
+  border-color: var(--accent-ink);
+  background: var(--wash);
+}
+
+.intake-check:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+.intake-check > span { min-inline-size: 0; }
+
+.intake-workspace .button {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 100%;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.intake-workspace :is(button,input,textarea):focus-visible,
+.intake-check:has(input:focus-visible) {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+.intake-workspace :is(h2,h3):focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 4px;
+}
+
+.intake-muted {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+.intake-error,
+.intake-status,
+.intake-notice {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--accent-ink);
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  color: var(--ink);
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.intake-error {
+  color: var(--error);
+  border-inline-start-color: var(--error);
+}
+
+.intake-summary,
+.intake-principles {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.intake-summary-row {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+
+.intake-summary-row h3 {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.intake-principles > li {
+  display: grid;
+  gap: var(--space-1);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--line);
+  min-inline-size: 0;
+}
+
+.intake-answer-value {
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .intake-actions .button {
+    flex: 1 1 auto;
+  }
+  .intake-example,
+  .intake-summary-row {
+    padding: var(--space-2);
+  }
+}

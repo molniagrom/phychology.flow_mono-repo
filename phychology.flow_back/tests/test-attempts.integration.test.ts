@@ -16,6 +16,8 @@ import {attemptService} from '../src/modules/test-attempts/attempt.service.js'
 import {externalService} from '../src/modules/external-results/external.service.js'
 import type {ExternalTransactionRunner} from '../src/modules/external-results/external.routes.js'
 import {dashboardService} from '../src/modules/dashboard/dashboard.service.js'
+import {intakeService} from '../src/modules/intake/intake.service.js'
+import type {IntakeTransactionRunner} from '../src/modules/intake/intake.routes.js'
 import {stageTransitionService} from '../src/modules/client-cards/stage-transition.service.js'
 import type {StageTransitionRunner} from '../src/modules/client-cards/stage-transition.routes.js'
 import type {DashboardTransactionRunner} from '../src/modules/dashboard/dashboard.routes.js'
@@ -29,7 +31,7 @@ import type {AssignmentTransactionRunner} from '../src/modules/test-assignments/
 import {addCalendarDays} from '../src/modules/therapy-domain/series-schedule.js'
 
 const origin=process.env.APP_ORIGIN??'',root='/api/v1/psychologist/client-cards',clientRoot='/api/v1/client/memberships'
-const tables=['psychologist_stage_recommendations','client_stage_transition_confirmations','client_test_assignment_finishes','protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_external_historical_results','client_external_historical_result_releases','client_history_import_batches','client_history_import_items','client_card_stage_transitions','client_test_attempt_completion_context']
+const tables=['client_intakes','psychologist_stage_recommendations','client_stage_transition_confirmations','client_test_assignment_finishes','protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_external_historical_results','client_external_historical_result_releases','client_history_import_batches','client_history_import_items','client_card_stage_transitions','client_test_attempt_completion_context']
 let db:PoolClient,server:Server,url:string,owner:ProtocolActor,other:ProtocolActor,emptyOwner:ProtocolActor,admin:TestTemplateActor,ownerToken:string,otherToken:string,emptyToken:string
 let ownVersion:{versionId:string;templateId:string;versionNumber:number;title:string},foreignVersion:typeof ownVersion,globalVersion:typeof ownVersion
 let linked:{cardId:string;membershipId:string;clientId:string;cookie:string},second:typeof linked,foreignLinked:typeof linked,unlinked:string
@@ -125,7 +127,12 @@ async function startServer(){
     try{const result=await work(stageTransitionService(db));await db.query('RELEASE SAVEPOINT stage_http');return result}
     catch(e){await db.query('ROLLBACK TO SAVEPOINT stage_http');await db.query('RELEASE SAVEPOINT stage_http');throw e}
   }
-  server=createServer(createApp(undefined,undefined,undefined,undefined,runner,runAttempt,runHistory,runExternal,runDashboard,stageRunner))
+  const intakeRunner:IntakeTransactionRunner=async work=>{
+    await db.query('SAVEPOINT intake_http')
+    try{const result=await work(intakeService(db));await db.query('RELEASE SAVEPOINT intake_http');return result}
+    catch(e){await db.query('ROLLBACK TO SAVEPOINT intake_http');await db.query('RELEASE SAVEPOINT intake_http');throw e}
+  }
+  server=createServer(createApp(undefined,undefined,undefined,undefined,runner,runAttempt,runHistory,runExternal,runDashboard,stageRunner,intakeRunner))
   await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)})
   const addr=server.address();assert.ok(addr&&typeof addr!=='string');url='http://127.0.0.1:'+addr.port
 }
@@ -1477,4 +1484,41 @@ test('recommendation preview stale and ambiguous conflicts fail closed; external
   await denied(await req(oldPath,{clientRequestId:randomUUID(),date:schedule.firstDate,values:[{fieldId:method.fields[0]!.id,value:'0.00'}]},client(c)),409,'ASSIGNMENT_FINISHED')
   await assert.rejects(stageTransitionService(db).confirm(ownerToken,owner.id,c.cardId,{clientRequestId:request.clientRequestId,expectedStageRevision:1,targetStageId:stageB}),{code:'STAGE_TRANSITION_CONFLICT'})
   assert.deepEqual(await metrics(),{transitions:before.transitions+1,assignments:before.assignments+2,finishes:before.finishes+1})
+})
+
+test('primary intake private draft, explicit submit, scope isolation, zero and paired NA, idempotent immutable lifecycle',async()=>{
+  const path=clientRoot+'/'+linked.membershipId+'/intake',ownerPath=root+'/'+linked.cardId+'/intake'
+  const initial=await req(path,undefined,client());assert.equal(initial.status,200);const blank=await initial.json()
+  assert.equal(blank.status,'NOT_STARTED');assert.equal(blank.revision,0);assert.equal(blank.position,1)
+  const ownerInitial=await req(ownerPath,undefined,psych());assert.equal(ownerInitial.status,200);assert.deepEqual(await ownerInitial.json(),{schemaVersion:1,status:'NOT_STARTED',submittedAt:null,answers:null})
+  await denied(await req(path,undefined,client(foreignLinked)),404,'NOT_FOUND')
+  await denied(await req(ownerPath,undefined,psych(other,otherToken)),404,'NOT_FOUND')
+  await denied(await req(root+'/'+unlinked+'/intake',undefined,psych()),404,'NOT_FOUND')
+  await denied(await req(path,undefined,{...client(),'X-Expected-Client-Id':randomUUID()}),409,'SESSION_CHANGED')
+  await denied(await req(path+'/submit',{schemaVersion:1,expectedRevision:0},client()),422,'INTAKE_INCOMPLETE')
+  const answers={q1:'  Synthetic alias  ',q2:0,q3:100,q4:'NOT_APPLICABLE',q5:'NOT_APPLICABLE',q6:0,q7:'  Synthetic neutral response  ',q8:['  First  ','Second','Third']}
+  const incomplete={schemaVersion:1,expectedRevision:0,position:4,answers:{...answers,q7:null}}
+  const invalid={...incomplete,answers:{...answers,q5:0}}
+  await denied(await req(path,invalid,client(),'PATCH'),422,'VALIDATION_ERROR')
+  const saved=await req(path,incomplete,client(),'PATCH');assert.equal(saved.status,200);const draft=await saved.json()
+  assert.equal(draft.status,'DRAFT');assert.equal(draft.revision,1);assert.equal(draft.position,4);assert.equal(draft.answers.q2,0)
+  const draftReplay=await req(path,incomplete,client(),'PATCH');assert.equal(draftReplay.status,200);assert.deepEqual(await draftReplay.json(),draft)
+  assert.deepEqual(await (await req(ownerPath,undefined,psych())).json(),{schemaVersion:1,status:'DRAFT',submittedAt:null,answers:null})
+  const independent=await req(clientRoot+'/'+second.membershipId+'/intake',undefined,client(second));assert.equal((await independent.json()).status,'NOT_STARTED')
+  await denied(await req(path+'/submit',{schemaVersion:1,expectedRevision:1},client()),422,'INTAKE_INCOMPLETE')
+  await denied(await req(path,{...incomplete,position:5},client(),'PATCH'),409,'INTAKE_CONFLICT')
+  const complete=await req(path,{schemaVersion:1,expectedRevision:1,position:8,answers},client(),'PATCH');assert.equal(complete.status,200)
+  const receipt=await req(path+'/submit',{schemaVersion:1,expectedRevision:2},client());assert.equal(receipt.status,200);const final=await receipt.json()
+  assert.equal(final.status,'SUBMITTED');assert.equal(final.revision,3);assert.equal(final.answers.q1,'Synthetic alias');assert.equal(final.answers.q7,'Synthetic neutral response');assert.deepEqual(final.answers.q8,['First','Second','Third'])
+  assert.deepEqual(await (await req(path+'/submit',{schemaVersion:1,expectedRevision:2},client())).json(),final)
+  await denied(await req(path+'/submit',{schemaVersion:1,expectedRevision:3},client()),409,'INTAKE_CONFLICT')
+  await denied(await req(path,{schemaVersion:1,expectedRevision:3,position:1,answers},client(),'PATCH'),409,'INTAKE_CONFLICT')
+  assert.deepEqual(await (await req(ownerPath,undefined,psych())).json(),{schemaVersion:1,status:'SUBMITTED',submittedAt:final.submittedAt,answers:final.answers})
+  await db.query('SAVEPOINT intake_locked')
+  await db.query('UPDATE auth_sessions SET locked_at=clock_timestamp(),lock_generation=$2 WHERE token_hash=$1',[hashSessionToken(ownerToken),randomUUID()])
+  await denied(await req(ownerPath,undefined,psych()),423,'SESSION_LOCKED')
+  await db.query('ROLLBACK TO SAVEPOINT intake_locked');await db.query('RELEASE SAVEPOINT intake_locked')
+  await db.query('SAVEPOINT immutable_intake')
+  await assert.rejects(db.query('UPDATE client_intakes SET revision=revision+1 WHERE membership_id=$1',[linked.membershipId]),{code:'23514'})
+  await db.query('ROLLBACK TO SAVEPOINT immutable_intake');await db.query('RELEASE SAVEPOINT immutable_intake')
 })

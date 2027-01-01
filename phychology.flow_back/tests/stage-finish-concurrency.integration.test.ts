@@ -10,6 +10,7 @@ import {clientCardRepository} from '../src/modules/client-cards/client-card.repo
 import {clientIdentityRepository} from '../src/modules/client-identity/client-identity.repository.js'
 import {assignmentService} from '../src/modules/test-assignments/assignment.service.js'
 import {attemptService} from '../src/modules/test-attempts/attempt.service.js'
+import {intakeService} from '../src/modules/intake/intake.service.js'
 import {stageTransitionService} from '../src/modules/client-cards/stage-transition.service.js'
 import {newSessionToken,hashSessionToken} from '../src/modules/auth/session.js'
 import {addCalendarDays} from '../src/modules/therapy-domain/series-schedule.js'
@@ -23,13 +24,13 @@ async function guard(db:PoolClient){
 }
 test('direct decision/attempt races wait for committed explicit closure and reject; no future occurrence or orphan closure',async()=>{
   const a=await pool.connect(),b=await pool.connect(),c=await pool.connect(),d=await pool.connect(),schema='stage_finish_race_'+randomUUID().replaceAll('-','')
-  const expectedTables=new Set(['client_test_continuations','users','auth_sessions','psychologist_settings','admin_accounts','admin_sessions','audit_logs','protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_external_historical_results','client_external_historical_result_releases','client_history_import_batches','client_history_import_items','client_card_stage_transitions','client_test_attempt_completion_context','psychologist_stage_recommendations','client_stage_transition_confirmations','client_test_assignment_finishes'])
+  const expectedTables=new Set(['client_intakes','client_test_continuations','users','auth_sessions','psychologist_settings','admin_accounts','admin_sessions','audit_logs','protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_external_historical_results','client_external_historical_result_releases','client_history_import_batches','client_history_import_items','client_card_stage_transitions','client_test_attempt_completion_context','psychologist_stage_recommendations','client_stage_transition_confirmations','client_test_assignment_finishes'])
   let created=false,waiting:Promise<unknown>[]=[]
   try{
     for(const db of [a,b,c,d])await guard(db)
     assert.match(schema,/^stage_finish_race_[a-f0-9]{32}$/);await a.query('CREATE SCHEMA "'+schema+'"');created=true
     for(const db of [a,b,c,d]){await db.query('SET search_path TO "'+schema+'"');assert.equal((await db.query('SELECT current_schema() schema')).rows[0].schema,schema)}
-    const files=readdirSync('migrations').filter(f=>f.endsWith('.mjs')).sort();assert.equal(files.length,24)
+    const files=readdirSync('migrations').filter(f=>f.endsWith('.mjs')).sort();assert.equal(files.length,26)
     for(const file of files){
       const migration=await import('../migrations/'+file) as {up(pgm:{sql(s:string):void}):void}
       const statements:string[]=[];migration.up({sql(s){statements.push(s)}})
@@ -89,6 +90,27 @@ test('direct decision/attempt races wait for committed explicit closure and reje
     await a.query('INSERT INTO client_test_assignment_finishes(assignment_id,transition_id) VALUES($1,$2)',[newAssignment,confirmed.transition.id])
     await assert.rejects(a.query('COMMIT'),{code:'23514',message:'Assignment finish requires confirmation receipt'})
     assert.equal((await a.query('SELECT count(*)::int n FROM client_test_assignment_finishes WHERE assignment_id=$1',[newAssignment])).rows[0].n,0)
+    // Intake uses the same real actor/membership but no assignment rows.
+    const answers={q1:'\u00a0Synthetic\u202f',q2:0,q3:100,q4:'NOT_APPLICABLE' as const,q5:'NOT_APPLICABLE' as const,q6:0,q7:'\u3000Neutral\u200a',q8:[' One ','\u1680Two\u2028','Three'] as [string,string,string]}
+    const intakeDraft=await intakeService(a).patch(token,clientId,membership,{schemaVersion:1,expectedRevision:0,position:8,answers})
+    assert.equal(intakeDraft.revision,1)
+    await assert.rejects(a.query("UPDATE client_intakes SET revision=2,answers=jsonb_set(answers,'{q5}','0'::jsonb) WHERE membership_id=$1",[membership]),{code:'23514'})
+    await assert.rejects(a.query("UPDATE client_intakes SET revision=2,status='SUBMITTED',answers=jsonb_set(canonical_intake_submission(answers),'{q2}','42'::jsonb) WHERE membership_id=$1",[membership]),{code:'23514'})
+    assert.equal((await intakeService(a).psych(ownerToken,owner.id,card)).answers,null)
+    await a.query('BEGIN');await b.query('BEGIN')
+    const receipt=await intakeService(a).submit(token,clientId,membership,1)
+    assert.equal(receipt.answers.q1,'Synthetic');assert.equal(receipt.answers.q7,'Neutral');assert.deepEqual(receipt.answers.q8,['One','Two','Three'])
+    const concurrent=intakeService(b).patch(token,clientId,membership,{schemaVersion:1,expectedRevision:1,position:1,answers});waiting=[concurrent];void concurrent.catch(()=>undefined)
+    let intakeBlocked=false
+    for(let i=0;i<80;i++){
+      await a.query('SELECT pg_stat_clear_snapshot()')
+      const row=(await a.query('SELECT wait_event_type FROM pg_stat_activity WHERE pid=$1',[pids[0]])).rows[0]
+      if(row?.wait_event_type==='Lock'){intakeBlocked=true;break}
+      await new Promise(resolve=>setTimeout(resolve,25))
+    }
+    assert.ok(intakeBlocked);await a.query('COMMIT');await assert.rejects(concurrent,{code:'INTAKE_CONFLICT'});waiting=[];await b.query('ROLLBACK')
+    await b.query('BEGIN');assert.deepEqual(await intakeService(b).submit(token,clientId,membership,1),receipt);await b.query('COMMIT')
+    assert.deepEqual((await intakeService(a).psych(ownerToken,owner.id,card)).answers,receipt.answers)
   }finally{
     await a.query('ROLLBACK');for(const p of waiting)await p.catch(()=>undefined);await b.query('ROLLBACK');await c.query('ROLLBACK');await d.query('ROLLBACK')
     for(const db of [a,b,c,d])await db.query('RESET search_path')

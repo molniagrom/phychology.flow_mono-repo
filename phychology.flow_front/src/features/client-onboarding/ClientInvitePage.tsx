@@ -39,7 +39,7 @@ function InviteFlow({token,language,copy}:{token:string;language:Language;copy:C
  function reset(branch:Branch){
   setBranch(branch);setCode('');setPrepared(null);setSaved(false);setAlias('');setPassword('');setLogin('');setExisting(null);setError('');setExpired(false)
  }
- function complete(){reset('choice');navigate(path('/client/account',language),{replace:true})}
+ function complete(){reset('choice');navigate(path('/client/account',language),{replace:true,state:{offerIntake:true}})}
  function prepare(e:FormEvent){
   e.preventDefault();if(!invitationCodeSchema.safeParse(code).success){setError(copy.invalid);return}
   setError('');setPrepared(null);setSaved(false);setPassword('');setExpired(false)

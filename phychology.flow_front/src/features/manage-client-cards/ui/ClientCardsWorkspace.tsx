@@ -16,6 +16,8 @@ import {ResultHistory,resultHistoryCopy} from '@/features/result-history'
 import {StageTransitionWorkspace} from '@/features/manage-stage-transition/ui/StageTransitionWorkspace'
 import {assignmentsCopy} from '@/features/manage-assignments/copy'
 import {clientCardsCopy,type ClientCardsCopy} from '../model/clientCardsCopy'
+import {IntakeWorkspace} from '@/features/client-intake/ui/IntakeWorkspace'
+import {intakeCopy} from '@/features/client-intake/model/copy'
 import '../clientCards.css'
 
 const boundary=(e:unknown):boolean=>e instanceof ApiError&&(e.status===401||e.status===403||(e.status===409&&e.code==='SESSION_CHANGED'))
@@ -42,9 +44,9 @@ function explain(copy:ClientCardsCopy,failure:Failure){
 }
 function date(language:Language,value:string){return new Intl.DateTimeFormat(language,{dateStyle:'medium',timeStyle:'short'}).format(new Date(value))}
 type Change={cardId:string;invitationId:string;kind:'revoke'|'reissue'}
-function CardRow({card,copy,language,disabled,confirm,choose,apply,cancel,openAssignments,openHistory,openStage}:{
+function CardRow({card,copy,language,disabled,confirm,choose,apply,cancel,openAssignments,openHistory,openStage,openIntake}:{
  card:ClientCard;copy:ClientCardsCopy;language:Language;disabled:boolean;confirm:Change|null;
- choose:(change:Change)=>void;apply:(change:Change)=>void;cancel:()=>void;openAssignments:()=>void;openHistory:()=>void;openStage:()=>void
+ choose:(change:Change)=>void;apply:(change:Change)=>void;cancel:()=>void;openAssignments:()=>void;openHistory:()=>void;openStage:()=>void;openIntake:()=>void
 }){
  const invitation=card.invitation
  const selected=confirm?.cardId===card.id&&confirm.invitationId===invitation.id?confirm:null
@@ -59,7 +61,7 @@ function CardRow({card,copy,language,disabled,confirm,choose,apply,cancel,openAs
    {invitation.revokedAt&&<div><dt>{copy.revokedAt}</dt><dd><time dateTime={invitation.revokedAt}>{date(language,invitation.revokedAt)}</time></dd></div>}
   </dl>
   <div className="client-cards-actions">
-   {invitation.status==="CONSUMED"&&<><button type="button" className="button button-gold" disabled={disabled||!!confirm} onClick={openAssignments}>{assignmentsCopy[language].open}</button><button type="button" className="button button-outline" disabled={disabled||!!confirm} onClick={openHistory}>{resultHistoryCopy[language].open}</button><button type="button" className="button button-outline" disabled={disabled||!!confirm} onClick={openStage}>{copy.changeStage}</button></>}
+   {invitation.status==="CONSUMED"&&<><button type="button" className="button button-gold" disabled={disabled||!!confirm} onClick={openAssignments}>{assignmentsCopy[language].open}</button><button type="button" className="button button-outline" disabled={disabled||!!confirm} onClick={openHistory}>{resultHistoryCopy[language].open}</button><button type="button" className="button button-outline" disabled={disabled||!!confirm} onClick={openStage}>{copy.changeStage}</button><button type="button" className="button button-outline" disabled={disabled||!!confirm} onClick={openIntake}>{intakeCopy[language].open}</button></>}
    {invitation.status==='ACTIVE'&&<button type="button" className="button button-outline" disabled={disabled||!!confirm} onClick={()=>choose({cardId:card.id,invitationId:invitation.id,kind:'revoke'})}>{copy.revoke}</button>}
 {invitation.status!=="CONSUMED"&&<button type="button" className="button button-outline" disabled={disabled||!!confirm} onClick={()=>choose({cardId:card.id,invitationId:invitation.id,kind:'reissue'})}>{copy.reissue}</button>}
   </div>
@@ -72,7 +74,7 @@ function CardRow({card,copy,language,disabled,confirm,choose,apply,cancel,openAs
 export function ClientCardsWorkspace({actorId,language,verified,retiring}:{actorId:string;language:Language;verified:boolean;retiring:boolean}){
  const copy=clientCardsCopy[language],client=useQueryClient()
  const [page,setPage]=useState(1),[epoch,setEpoch]=useState(0),[editor,setEditor]=useState(false)
- const [assignmentCard,setAssignmentCard]=useState<{id:string;number:number;view:'assignments'|'history'}|{id:string;number:number;view:'stage';protocolVersionId:string}|null>(null)
+ const [assignmentCard,setAssignmentCard]=useState<{id:string;number:number;view:'assignments'|'history'|'intake'}|{id:string;number:number;view:'stage';protocolVersionId:string}|null>(null)
  const [issued,setIssued]=useState<IssuedCard|null>(null),[confirm,setConfirm]=useState<Change|null>(null)
  const [pairBaseline,setPairBaseline]=useState({page:1,updatedAt:0})
  const [lastVerified,setLastVerified]=useState(verified),[pairCheckRequired,setPairCheckRequired]=useState(false)
@@ -208,10 +210,11 @@ export function ClientCardsWorkspace({actorId,language,verified,retiring}:{actor
   {assignmentCard?.view==='assignments'&&<PsychAssignments key={actorId+":"+assignmentCard.id} actorId={actorId} cardId={assignmentCard.id} cardNumber={assignmentCard.number} language={language} verified={ready&&!!currentAssignmentCard&&!retiring} close={()=>{setAssignmentCard(null);heading.current?.focus()}} accessBoundary={()=>void recheck()}/>}
   {assignmentCard?.view==='stage'&&<StageTransitionWorkspace key={actorId+':'+assignmentCard.id+':'+assignmentCard.protocolVersionId} scope={{actorId,cardId:assignmentCard.id,protocolVersionId:assignmentCard.protocolVersionId}} cardNumber={assignmentCard.number} language={language} verified={ready&&!!currentAssignmentCard&&!retiring} close={()=>{setAssignmentCard(null);refresh();heading.current?.focus()}} accessBoundary={()=>void recheck()}/>}
   {assignmentCard?.view==='history'&&ready&&currentAssignmentCard&&!retiring&&<ResultHistory key={actorId+':'+assignmentCard.id} scope={{role:'PSYCHOLOGIST',actorId,cardId:assignmentCard.id}} cardContext={'#'+currentAssignmentCard.number+(currentAssignmentCard.pseudonym?' · '+currentAssignmentCard.pseudonym:'')} language={language} verified close={()=>{setAssignmentCard(null);heading.current?.focus()}} accessBoundary={()=>void recheck()}/>}
+  {assignmentCard?.view==='intake'&&ready&&currentAssignmentCard&&!retiring&&<><p className="client-cards-meta">#{currentAssignmentCard.number} · {currentAssignmentCard.pseudonym}</p><IntakeWorkspace key={actorId+':'+assignmentCard.id+':intake'} scope={{role:'PSYCHOLOGIST',actorId,cardId:assignmentCard.id}} language={language} verified close={()=>{setAssignmentCard(null);heading.current?.focus()}} accessBoundary={()=>void recheck()}/></>}
   {data&&!assignmentCard&&<section className="client-cards-panel">
    <p className="client-cards-meta">{copy.total}: {data.total}</p>
    {data.items.length===0?<p>{copy.empty}</p>:<ul className="client-cards-list">
-    {data.items.map(card=><CardRow key={card.id} card={card} copy={copy} language={language} disabled={disabled} confirm={confirm} openAssignments={()=>{discardPair();setFailure(null);setNotice('');setAssignmentCard({id:card.id,number:card.number,view:'assignments'})}} openHistory={()=>{discardPair();setFailure(null);setNotice('');setAssignmentCard({id:card.id,number:card.number,view:'history'})}} openStage={()=>{discardPair();setFailure(null);setNotice('');setAssignmentCard({id:card.id,number:card.number,view:'stage',protocolVersionId:card.protocolVersionId})}} choose={chooseChange} apply={change=>void apply(change)} cancel={()=>{setConfirm(null);heading.current?.focus()}}/>)}
+    {data.items.map(card=><CardRow key={card.id} card={card} copy={copy} language={language} disabled={disabled} confirm={confirm} openAssignments={()=>{discardPair();setFailure(null);setNotice('');setAssignmentCard({id:card.id,number:card.number,view:'assignments'})}} openHistory={()=>{discardPair();setFailure(null);setNotice('');setAssignmentCard({id:card.id,number:card.number,view:'history'})}} openStage={()=>{discardPair();setFailure(null);setNotice('');setAssignmentCard({id:card.id,number:card.number,view:'stage',protocolVersionId:card.protocolVersionId})}} openIntake={()=>{discardPair();setFailure(null);setNotice('');setAssignmentCard({id:card.id,number:card.number,view:'intake'})}} choose={chooseChange} apply={change=>void apply(change)} cancel={()=>{setConfirm(null);heading.current?.focus()}}/>)}
    </ul>}
    <div className="client-cards-pagination" role="group" aria-label={copy.page}>
     <button type="button" className="button button-outline" disabled={page===1||busy||!!confirm||editor} onClick={()=>changePage(Math.max(1,page-1))}>{copy.previous}</button>
