@@ -1,3 +1,6 @@
+import {bundleService} from './bundle.service.js'
+import {catalogQueries} from '../external-test-catalog/catalog.repository.js'
+import {lockExternalUrl,externalUrlBlocked} from '../external-test-catalog/url-block.js'
 import {continuationService} from './continuation.service.js'
 import {continuationQueries} from './continuation.repository.js'
 import {AssignmentError} from './assignment.errors.js'
@@ -7,17 +10,18 @@ import type {Pool,PoolClient} from 'pg'
 import {clientIdentityRepository} from '../client-identity/client-identity.repository.js'
 import {externalHttpsUrl,draftContentSchema,publicationContent} from '../test-templates/test-template.schemas.js'
 import {assignmentQueries,runAssignmentTransaction,type AssignmentRow,type Availability} from './assignment.repository.js'
-import type {AssignmentInput,AssignmentPage,OccurrenceDecisionInput} from './assignment.schemas.js'
+import type {AssignmentInput,AssignmentCreateInput,AssignmentPage,OccurrenceDecisionInput} from './assignment.schemas.js'
 import {storedSchedule} from '../therapy-domain/series-row.js'
-import {seriesState,clientSeries,clientOccurrence,decisionDto} from '../therapy-domain/series-state.js'
+import {seriesState,decisionDto} from '../therapy-domain/series-state.js'
 import {openingWindow} from '../therapy-domain/series-schedule.js'
+import {clientSchedule,clientSeriesProjection,currentClientOccurrence,visibleOccurrence,type ClientSchedule} from './client-assignment.projection.js'
 
 type Schedule=AssignmentInput['schedule']&{opensOn:string;availability:Availability|'COMPLETED'|'ENDED_WITH_MISSES'|'PAUSED'|'FINISHED';finishedAt?:string;completed?:number;cancelled?:number;nextOccurrenceId?:string|null;nextPlannedDate?:string|null;nextOpensOn?:string|null}
 type BuiltInSource={kind:'BUILT_IN';title:string;versionId:string;versionNumber:number;resultVisibility:'FULL'|'AFTER_REVIEW'|'SCORES_ONLY'}
 type CompletedMetadata={templateKind?:'SCORED'|'UNSCORED';continuationUsed?:boolean}
-type ExternalSource={kind:'EXTERNAL';title:string;url:string;sourceNote:string;methodVersionId?:string;externalCompleted?:boolean}
+type ExternalSource={kind:'EXTERNAL';title:string;sourceNote:string;methodVersionId?:string;externalCompleted?:boolean;catalogVersionId?:string}&({url:string;linkStatus?:never}|{url?:never;linkStatus:'BLOCKED'})
 export type PsychAssignment={id:string;cardId:string;protocolVersionId:string;stageId:string;createdAt:string;schedule:Schedule;source:(BuiltInSource&CompletedMetadata)|ExternalSource}
-export type ClientAssignment={id:string;createdAt:string;schedule:Schedule;source:Omit<BuiltInSource,'resultVisibility'>|Pick<ExternalSource,'kind'|'title'|'methodVersionId'|'externalCompleted'>}
+export type ClientAssignment={id:string;createdAt:string;schedule:ClientSchedule;source:Omit<BuiltInSource,'resultVisibility'>|Pick<ExternalSource,'kind'|'title'|'methodVersionId'|'externalCompleted'>}
 
 export {AssignmentError} from './assignment.errors.js'
 export function assignmentState(r:AssignmentRow){return seriesState(storedSchedule(r),r.today,r.occurrences,r)}
@@ -32,21 +36,22 @@ function schedule(r:AssignmentRow):Schedule{
 export function psychDto(r:AssignmentRow):PsychAssignment{
   const source:PsychAssignment['source']=r.kind==='BUILT_IN'
     ?{kind:'BUILT_IN',versionId:r.versionId!,versionNumber:r.versionNumber!,title:r.versionTitle!,resultVisibility:r.resultVisibility!}
-    :{kind:'EXTERNAL',title:r.externalTitle!,url:r.externalUrl!,sourceNote:r.externalSourceNote!,...(r.externalMethodVersionId?{methodVersionId:r.externalMethodVersionId,externalCompleted:r.externalCompleted}:{})}
+    :{kind:'EXTERNAL',title:r.externalTitle!,...(r.externalBlocked?{linkStatus:'BLOCKED' as const}:{url:r.externalUrl!}),sourceNote:r.externalSourceNote!,...(r.externalCatalogVersionId?{catalogVersionId:r.externalCatalogVersionId}:{}),...(r.externalMethodVersionId?{methodVersionId:r.externalMethodVersionId,externalCompleted:r.externalCompleted}:{})}
   return {id:r.id,cardId:r.cardId,protocolVersionId:r.protocolVersionId,stageId:r.stageId,createdAt:new Date(r.createdAt).toISOString(),schedule:schedule(r),source}
 }
 function clientDto(r:AssignmentRow):ClientAssignment{
   const source:ClientAssignment['source']=r.kind==='BUILT_IN'
     ?{kind:'BUILT_IN',versionId:r.versionId!,versionNumber:r.versionNumber!,title:r.versionTitle!}
     :{kind:'EXTERNAL',title:r.externalTitle!,...(r.externalMethodVersionId?{methodVersionId:r.externalMethodVersionId,externalCompleted:r.externalCompleted}:{})}
-  return {id:r.id,createdAt:new Date(r.createdAt).toISOString(),schedule:schedule(r),source}
+  return {id:r.id,createdAt:new Date(r.createdAt).toISOString(),schedule:clientSchedule(r),source}
 }
-function matches(row:AssignmentRow,input:AssignmentInput){
+function matches(row:AssignmentRow,input:AssignmentCreateInput){
   const s=input.schedule
   if(row.firstDate!==s.firstDate||row.timeZone!==s.timeZone||row.earlyOpeningDays!==s.earlyOpeningDays||row.kind!==input.source.kind||row.mode!==s.mode||row.total!==s.total||row.intervalDays!==(s.mode==='single'?null:s.intervalDays)||row.missedPolicy!==(s.mode==='calendar'?s.missedPolicy:null))return false
   const src=input.source
   return src.kind==='BUILT_IN'?row.versionId===src.versionId&&row.resultVisibility===src.resultVisibility
-    :row.externalTitle===src.title&&row.externalUrl===src.url&&row.externalSourceNote===src.sourceNote&&row.externalMethodVersionId===(src.methodVersionId??null)
+    :row.externalMethodVersionId===(src.methodVersionId??null)&&('catalogVersionId' in src?row.externalCatalogVersionId===src.catalogVersionId
+      :!row.externalCatalogVersionId&&row.externalTitle===src.title&&row.externalUrl===src.url&&row.externalSourceNote===src.sourceNote)
 }
 /** Assignment application use cases. SQL operations and client identity checks share the same transaction. */
 export function assignmentService(db:PoolClient){
@@ -74,6 +79,8 @@ export function assignmentService(db:PoolClient){
           throw new AssignmentError('VALIDATION_ERROR')
       }else{
         if(!externalHttpsUrl(src.url))throw new AssignmentError('VALIDATION_ERROR')
+        await lockExternalUrl(db,src.url)
+        if(await externalUrlBlocked(db,src.url))throw new AssignmentError('EXTERNAL_URL_BLOCKED')
         if(src.methodVersionId&&!await queries.accessibleExternalMethod(owner,src.methodVersionId))throw new AssignmentError('NOT_FOUND')
       }
   }
@@ -90,11 +97,7 @@ export function assignmentService(db:PoolClient){
     }
     return items
   }
-  return {
-    ...continuationService(db,validate),
-    validate,
-    authorizePsych:(token:unknown,owner:string)=>authorizePsychSession(db,token,owner),
-    async create(owner:string,cardId:string,input:AssignmentInput){
+  async function create(owner:string,cardId:string,input:AssignmentCreateInput){
       // Lock owned card before replay checks/insert; no new transaction or release.
       const card=await requireOwnedLinkedCard(owner,cardId,true)
       const existing=await queries.findByRequest(owner,cardId,input.clientRequestId)
@@ -105,11 +108,24 @@ export function assignmentService(db:PoolClient){
         return {created:false,assignment:(await psychItems(owner,cardId,[existing]))[0],
           ...(original!==existing.total?{originalTotal:original}:{})}
       }
-      await validate(owner,input)
-      const row=await queries.insert(randomUUID(),owner,cardId,card,input)
+      let snapshot:AssignmentInput,catalogVersionId:string|null=null
+      if(input.source.kind==='EXTERNAL'&&'catalogVersionId' in input.source){
+        catalogVersionId=input.source.catalogVersionId
+        const version=await catalogQueries(db).activeVersion(catalogVersionId,true)
+        if(!version)throw new AssignmentError('CATALOG_CONFLICT')
+        snapshot={...input,source:{kind:'EXTERNAL',title:version.title,url:version.url,sourceNote:version.sourceNote,methodVersionId:input.source.methodVersionId}}
+      }else snapshot=input as AssignmentInput
+      await validate(owner,snapshot)
+      const row=await queries.insert(randomUUID(),owner,cardId,card,snapshot,catalogVersionId)
       if(!row)throw new Error('Inserted assignment is unavailable')
       return {created:true,assignment:psychDto(row)}
-    },
+    }
+  return {
+    ...continuationService(db,validate),
+    ...bundleService(db,create),
+    validate,
+    authorizePsych:(token:unknown,owner:string)=>authorizePsychSession(db,token,owner),
+    create,
     async listPsych(owner:string,cardId:string,page:AssignmentPage){
       await requireOwnedLinkedCard(owner,cardId)
       const result=await queries.listOwned(owner,cardId,page)
@@ -161,22 +177,19 @@ export function assignmentService(db:PoolClient){
       const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
       const row=await queries.findMembershipAssignment(cardId,membershipId,clientId,assignmentId)
       if(!row||row.mode==='single'||row.kind!=='BUILT_IN')throw new AssignmentError('NOT_FOUND')
-      return clientSeries(assignmentState(row))
+      return clientSeriesProjection(assignmentState(row))
     },
     async getOccurrenceContent(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string,occurrenceId:string){
       const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
       const row=await queries.findMembershipAssignment(cardId,membershipId,clientId,assignmentId)
       if(!row||row.mode==='single'||row.kind!=='BUILT_IN'||!row.versionId)throw new AssignmentError('NOT_FOUND')
-      if(row.finishedAt)throw new AssignmentError('ASSIGNMENT_FINISHED')
-      const occurrence=assignmentState(row).items.find(item=>item.id===occurrenceId)
-      if(!occurrence)throw new AssignmentError('NOT_FOUND')
-      if(occurrence.status==='PAUSED')throw new AssignmentError('OCCURRENCE_PAUSED')
+      const occurrence=currentClientOccurrence(assignmentState(row))
+      if(!occurrence||occurrence.id!==occurrenceId)throw new AssignmentError('NOT_FOUND')
       if(occurrence.status==='NOT_YET_OPEN')throw new AssignmentError('ASSIGNMENT_NOT_OPEN')
-      if(occurrence.status!=='AVAILABLE'&&occurrence.status!=='AVAILABLE_EARLY')throw new AssignmentError('OCCURRENCE_NOT_CURRENT')
       const version=await queries.findPublishedContent(row.versionId)
       const parsed=draftContentSchema.safeParse(version),content=parsed.success?publicationContent(parsed.data):null
       if(!content)throw new AssignmentError('NOT_FOUND')
-      return {...clientOccurrence(occurrence),content:{kind:'BUILT_IN' as const,title:content.title,instructions:content.instructions,questions:content.questions}}
+      return {...visibleOccurrence(occurrence)!,content:{kind:'BUILT_IN' as const,title:content.title,instructions:content.instructions,questions:content.questions}}
     },
     async getClient(token:unknown,expected:string|undefined,membershipId:string,assignmentId:string){
       const {cardId,clientId}=await requireClientMembership(token,expected,membershipId)
@@ -186,6 +199,7 @@ export function assignmentService(db:PoolClient){
       // Repository provides authoritative DB civil-date status; use case owns content access policy.
       if(row.availability==='NOT_YET_OPEN')throw new AssignmentError('ASSIGNMENT_NOT_OPEN')
       if(row.kind==='EXTERNAL'){
+        if(row.externalBlocked)return {...clientDto(row),content:{kind:'EXTERNAL' as const,title:row.externalTitle!,linkStatus:'BLOCKED' as const}}
         const url=row.externalUrl===null?null:externalHttpsUrl(row.externalUrl)
         if(!url)throw new AssignmentError('NOT_FOUND')
         return {...clientDto(row),content:{kind:'EXTERNAL' as const,title:row.externalTitle!,url}}

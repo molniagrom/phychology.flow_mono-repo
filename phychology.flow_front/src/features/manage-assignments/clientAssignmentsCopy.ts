@@ -1,0 +1,4 @@
+export const clientAssignmentsCopy={
+ ru:{availableNow:'Доступно сейчас',noAvailable:'Сейчас нет доступных прохождений.',completedResults:'Результаты прохождений',actualDate:'Дата прохождения',open:'Пройти тест',receipt:'Ответы отправлены',notYet:'Доступно с',neutralWait:'Пока нет доступного прохождения.',closed:'Сейчас нет доступных прохождений.',intro:'Вы можете открыть доступный тест в удобное время. Ваши отправленные ответы сохраняются.'},
+ en:{availableNow:'Available now',noAvailable:'No tests available right now.',completedResults:'Completed test results',actualDate:'Completed on',open:'Take test',receipt:'Answers submitted',notYet:'Available from',neutralWait:'No test available right now.',closed:'No tests available right now.',intro:'You can open an available test when convenient. Your submitted answers are saved.'}
+}

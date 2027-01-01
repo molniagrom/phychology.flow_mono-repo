@@ -32,7 +32,7 @@ function ResultPanel({language,scope,slotNo,accessBoundary}:Props){
     else heading.current?.focus()
     previous.current=kind
   },[kind])
-  const suffix = slotNo?' №'+slotNo:''
+  const suffix = scope.role==='PSYCHOLOGIST'&&slotNo?' №'+slotNo:''
   if(kind==='closed')return <button type="button" className="button button-outline" ref={trigger}
     aria-label={copy.open+suffix} onClick={model.read}>{copy.open}</button>
   if(kind==='retired')return <p role="status">{copy.auth}</p>

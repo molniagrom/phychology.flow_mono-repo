@@ -1,4 +1,5 @@
 const ru={
+ blockedLink:'Ссылка заблокирована. Удалите эту рекомендацию, чтобы сохранить изменения.',
  configureTitle:'Рекомендации этапа',
  configureNote:'Личный список рекомендаций для этого этапа и точной версии протокола. Сохранение списка не создаёт назначений у клиентов.',
  stage:'Этап',
@@ -84,6 +85,7 @@ const ru={
  invalid:'Заполните обязательные параметры и разрешите все конфликты.',
 } as const
 const en:Record<keyof typeof ru,string>={
+ blockedLink:'Link blocked. Remove this recommendation to save changes.',
  configureTitle:'Stage recommendations',
  configureNote:'Your personal recommendation list for this stage and exact protocol version. Saving the list does not create client assignments.',
  stage:'Stage',

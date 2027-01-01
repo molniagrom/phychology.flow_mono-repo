@@ -51,7 +51,7 @@ export function useClientAssignments({actorId,membershipId,language,accessBounda
  function clearDetail(){setSelected(null);setDetail(null);setDetailError(null)}
  function change(page:number){clearDetail();setState({kind:'loading'});setPage(page)}
  function refresh(){clearDetail();setState({kind:'loading'});setEpoch(n=>n+1)}
- function open(item:ClientAssignment){if(item.schedule.mode==='single'&&item.schedule.availability==='FINISHED')return;clearDetail();setSelected(item)}
+ function open(item:ClientAssignment){if(item.schedule.mode==='single'&&item.schedule.availability==='CLOSED'&&item.schedule.submittedAt===null&&!(item.source.kind==='EXTERNAL'&&item.source.externalCompleted))return;clearDetail();setSelected(item)}
  function closeDetail(){clearDetail()}
  return {page,state,selected,detail,detailError,change,refresh,open,closeDetail}
 }

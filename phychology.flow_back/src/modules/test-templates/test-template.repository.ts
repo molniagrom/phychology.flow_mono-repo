@@ -1,10 +1,15 @@
+import {deleteSavedDraft,DraftDeletionError,type DraftDeletionMetadata} from './draft-deletion.service.js'
+import {reviewedImportService} from './reviewed-import.service.js'
+import {blockedUrlProjection,externalUrlBlocked,lockExternalUrl} from '../external-test-catalog/url-block.js'
 import {authorizePsychSession} from '../auth/psych-lock.service.js'
+import {hashSessionToken,isSessionToken} from '../auth/session.js'
+import {AuthError} from '../auth/auth.errors.js'
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import type { ProtocolActor } from '../protocols/protocol.repository.js'
 import {
-  templateIdSchema,pageSchema,draftSaveSchema,revisionSchema,publicationContent,externalLinkSchema,
-  type PageInput,type SaveDraftInput,type Question,type DraftContent,type ExternalLinkInput,type ScoringPreviewInput,
+  templateIdSchema,pageSchema,draftSaveSchema,draftDeleteSchema,revisionSchema,publicationContent,externalLinkSchema,
+  type PageInput,type SaveDraftInput,type DeleteDraftInput,type ReviewedImportInput,type Question,type DraftContent,type ExternalLinkInput,type ScoringPreviewInput,
 } from './test-template.schemas.js'
 
 import {type DraftScoringPlan,type PublishedScoringPlan} from './scoring-authoring.schemas.js'
@@ -17,7 +22,7 @@ export type PublishedTestTemplate=Common & {versionId:string;versionNumber:numbe
 export type TestTemplateDraft=Common & {revision:number;baseVersionId:string|null;instructions:string;questions:Question[];updatedAt:string;scoringPlan?:DraftScoringPlan|null}
 export type PublishedSummary=Omit<PublishedTestTemplate,'instructions'|'questions'|'scoringPlan'> & {questionCount:number}
 export type DraftSummary=Omit<TestTemplateDraft,'instructions'|'questions'|'scoringPlan'> & {questionCount:number}
-export type ExternalTestLink={id:string;title:string;url:string;sourceNote:string;createdAt:string}
+export type ExternalTestLink={id:string;title:string;sourceNote:string;createdAt:string}&({url:string;linkStatus?:never}|{url?:never;linkStatus:'BLOCKED'})
 export type Page<T>={items:T[];page:number;limit:number;total:number}
 export type TemplateErrorCode='INVALID_INPUT'|'FORBIDDEN'|'NOT_FOUND'|'DRAFT_EXISTS'|'DRAFT_CONFLICT'|'VERSION_CONFLICT'|'SCORING_COPY_CONFIRMATION_REQUIRED'
 export class TemplateError extends Error {
@@ -27,11 +32,11 @@ export class TemplateError extends Error {
 type TimedRow<T,K extends keyof T>=Omit<T,K>&Record<K,Date|string>
 type PublishedRow=TimedRow<PublishedTestTemplate,'publishedAt'>&{scoringAuthor?:boolean}
 type DraftRow=TimedRow<TestTemplateDraft,'updatedAt'>&{scoringAuthor?:boolean}
-type ExternalRow=TimedRow<ExternalTestLink,'createdAt'>
+type ExternalRow={id:string;title:string;url:string;sourceNote:string;createdAt:Date|string;blocked:boolean}
 const iso=(value:Date|string)=>new Date(value).toISOString()
 const publishedDto=({scoringAuthor,scoringPlan,...row}:PublishedRow):PublishedTestTemplate=>({...row,publishedAt:iso(row.publishedAt),...(scoringAuthor?{scoringPlan:boundStoredPlan(scoringPlan??null,row.versionId,row.questions)}:{})})
 const draftDto=({scoringAuthor,scoringPlan,...row}:DraftRow):TestTemplateDraft=>({...row,updatedAt:iso(row.updatedAt),...(scoringAuthor?{scoringPlan:checkedPlan(scoringPlan??null,row.questions)}:{})})
-const externalDto=(row:ExternalRow):ExternalTestLink=>({...row,createdAt:iso(row.createdAt)})
+const externalDto=({blocked,url,...row}:ExternalRow):ExternalTestLink=>({...row,createdAt:iso(row.createdAt),...(blocked?{linkStatus:'BLOCKED' as const}:{url})})
 const pubSummaryDto=(row:TimedRow<PublishedSummary,'publishedAt'>):PublishedSummary=>({...row,publishedAt:iso(row.publishedAt)})
 const draftSummaryDto=(row:TimedRow<DraftSummary,'updatedAt'>):DraftSummary=>({...row,updatedAt:iso(row.updatedAt)})
 
@@ -114,6 +119,8 @@ export function testTemplateRepository(client:PoolClient){
   }
 
   async function insertDraft(id:string,baseVersionId:string|null,content:DraftContent,plan:DraftScoringPlan|null=null){
+    const floor=await client.query<{draft_revision_floor:number}>('SELECT draft_revision_floor FROM test_templates WHERE id=$1 FOR UPDATE',[id])
+    if(floor.rows[0]?.draft_revision_floor===2147483647)throw new TemplateError('DRAFT_CONFLICT')
     await client.query(`INSERT INTO test_template_drafts(template_id,base_version_id,title,author,instructions,questions,kind,scoring_plan)
       VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8::jsonb)`,[id,baseVersionId,content.title,content.author,content.instructions,JSON.stringify(content.questions),scoringKind(plan),plan===null?null:JSON.stringify(plan)])
   }
@@ -135,6 +142,15 @@ export function testTemplateRepository(client:PoolClient){
 
   return {
     authorizePsych:(token:unknown,owner:string)=>authorizePsychSession(client,token,owner),
+    async authorizeAdminDeletion(token:unknown,owner:string){
+      const denied=()=>new AuthError(401,'UNAUTHENTICATED','Authentication required')
+      if(!isSessionToken(token))throw denied()
+      const hash=hashSessionToken(token)
+      if(!(await client.query('SELECT id FROM admin_accounts WHERE id=$1 FOR SHARE',[owner])).rowCount)throw denied()
+      if(!(await client.query('SELECT id FROM admin_sessions WHERE admin_id=$1 AND token_hash=$2 FOR SHARE',[owner,hash])).rowCount)throw denied()
+      if(!(await client.query(`SELECT 1 FROM admin_sessions WHERE admin_id=$1 AND token_hash=$2
+        AND revoked_at IS NULL AND expires_at>clock_timestamp() AND last_activity_at>clock_timestamp()-interval '15 minutes'`,[owner,hash])).rowCount)throw denied()
+    },
     async listPublished(actor:TestTemplateActor,input:PageInput){
       await assertActor(actor)
       return pageOf(actor,input,`SELECT ${pubBase},jsonb_array_length(v.questions) AS "questionCount"
@@ -150,6 +166,14 @@ export function testTemplateRepository(client:PoolClient){
       await assertActor(actor)
       return pageOf(actor,input,`SELECT ${draftBase},jsonb_array_length(d.questions) AS "questionCount"
         FROM test_templates t JOIN test_template_drafts d ON d.template_id=t.id WHERE ${editable} AND (d.kind='UNSCORED' OR ${scoringAuthor})`,'templateId',draftSummaryDto)
+    },
+    async importReviewed(actor:TestTemplateActor,input:ReviewedImportInput){
+      await assertActor(actor)
+      return reviewedImportService(client,async(current,content)=>{
+        const id=await createIdentity(current,false,null)
+        await insertDraft(id,null,content)
+        return requiredDraft(current,id)
+      })(actor,input)
     },
     async createBlankDraft(actor:TestTemplateActor,copyAllowed?:boolean){
       await assertActor(actor)
@@ -180,13 +204,36 @@ export function testTemplateRepository(client:PoolClient){
       const saved=checked(draftSaveSchema,input)
       const id=await lockEditable(actor,templateId)
       const draft=await requiredDraft(actor,id)
-      if(draft.revision!==saved.expectedRevision||draft.baseVersionId!==saved.expectedBaseVersionId)throw new TemplateError('DRAFT_CONFLICT')
+      if(draft.revision>=2147483647||draft.revision!==saved.expectedRevision||draft.baseVersionId!==saved.expectedBaseVersionId)throw new TemplateError('DRAFT_CONFLICT')
       if(saved.scoringPlan!==undefined&&draft.scoringPlan===undefined)throw new TemplateError('FORBIDDEN')
       const plan=checkedPlan(saved.scoringPlan===undefined?draft.scoringPlan??null:saved.scoringPlan,saved.questions)
       const updated=await client.query(`UPDATE test_template_drafts SET revision=revision+1,title=$3,author=$4,instructions=$5,questions=$6::jsonb,kind=$7,scoring_plan=$8::jsonb
         WHERE template_id=$1 AND revision=$2`,[id,saved.expectedRevision,saved.title,saved.author,saved.instructions,JSON.stringify(saved.questions),scoringKind(plan),plan===null?null:JSON.stringify(plan)])
       if(updated.rowCount!==1)throw new TemplateError('DRAFT_CONFLICT')
       return requiredDraft(actor,id)
+    },
+    async deleteDraft(actor:TestTemplateActor,templateId:string,input:DeleteDraftInput){
+      await assertActor(actor)
+      const expected=checked(draftDeleteSchema,input)
+      try{
+        return await deleteSavedDraft({
+          lock:()=>lockEditable(actor,templateId),
+          read:async id=>{
+            const {rows}=await client.query<DraftDeletionMetadata>(`
+              SELECT d.revision,d.base_version_id AS "baseVersionId"
+              FROM test_template_drafts d JOIN test_templates t ON t.id=d.template_id
+              WHERE ${editable} AND t.id=$3 AND (d.kind='UNSCORED' OR ${scoringAuthor})
+            `,[actor.role,actor.id,id])
+            return rows[0]??null
+          },
+          remove:async(id,match)=>{
+            const {rows}=await client.query<{templateId:string;deletedRevision:number;baseVersionId:string|null}>(
+              'DELETE FROM test_template_drafts WHERE template_id=$1 AND revision=$2 AND base_version_id IS NOT DISTINCT FROM $3::uuid RETURNING template_id AS "templateId",revision AS "deletedRevision",base_version_id AS "baseVersionId"',
+              [id,match.expectedRevision,match.expectedBaseVersionId])
+            return rows[0]
+          }
+        },expected)
+      }catch(error){if(error instanceof DraftDeletionError)throw new TemplateError(error.code);throw error}
     },
     async previewScoring(actor:TestTemplateActor,templateId:string,input:ScoringPreviewInput){
       await assertActor(actor)
@@ -252,16 +299,18 @@ export function testTemplateRepository(client:PoolClient){
     async listExternalLinks(actor:TestTemplateActor,input:PageInput){
       await assertActor(actor)
       if(actor.role!=='PSYCHOLOGIST')throw new TemplateError('FORBIDDEN')
-      return pageOf(actor,input,`SELECT ${extBase} FROM external_test_links
+      return pageOf(actor,input,`SELECT ${extBase},${blockedUrlProjection('external_test_links.url')} AS blocked FROM external_test_links
         WHERE $1::text='PSYCHOLOGIST' AND owner_psychologist_id=$2::uuid`,'id',externalDto)
     },
     async createExternalLink(actor:TestTemplateActor,input:ExternalLinkInput){
       await assertActor(actor)
       if(actor.role!=='PSYCHOLOGIST')throw new TemplateError('FORBIDDEN')
       const link=checked(externalLinkSchema,input)
+      await lockExternalUrl(client,link.url)
+      if(await externalUrlBlocked(client,link.url))throw new AuthError(409,'EXTERNAL_URL_BLOCKED','External URL blocked')
       const {rows}=await client.query<ExternalRow>(`
         INSERT INTO external_test_links(id,owner_psychologist_id,title,url,source_note)
-        VALUES($1,$2,$3,$4,$5) RETURNING ${extBase}
+        VALUES($1,$2,$3,$4,$5) RETURNING ${extBase},false AS blocked
       `,[randomUUID(),actor.id,link.title,link.url,link.sourceNote])
       return externalDto(rows[0])
     },

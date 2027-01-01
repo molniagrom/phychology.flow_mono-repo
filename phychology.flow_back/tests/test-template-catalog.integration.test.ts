@@ -16,6 +16,7 @@ const origin=process.env.APP_ORIGIN??''
 type Fixture={id:string;token:string;role:'PSYCHOLOGIST'|'ADMIN'}
 let client:PoolClient|undefined,server:Server|undefined,realServer:Server|undefined,base='',realBase=''
 let admin:Fixture,admin2:Fixture,owner:Fixture,other:Fixture,shared:PublishedTestTemplate,sharedV2:PublishedTestTemplate,personal:PublishedTestTemplate,copied:TestTemplateDraft
+let deletionOwner:Fixture,deletionOther:Fixture,deletionAdmin:Fixture
 const fixtures:Fixture[]=[]
 let queue=Promise.resolve()
 const ids=new Set<string>()
@@ -60,6 +61,7 @@ before(async()=>{
   assert.deepEqual(counts.rows[0],{templates:0,links:0})
   await client.query('BEGIN')
   admin=await fixture(client,'ADMIN');admin2=await fixture(client,'ADMIN');owner=await fixture(client,'PSYCHOLOGIST');other=await fixture(client,'PSYCHOLOGIST')
+  deletionOwner=await fixture(client,'PSYCHOLOGIST');deletionOther=await fixture(client,'PSYCHOLOGIST');deletionAdmin=await fixture(client,'ADMIN')
   await client.query('COMMIT')
   await client.query('BEGIN')
   server=createServer(createApp(undefined,rollbackOnly));base=await listen(server)
@@ -188,7 +190,7 @@ test('personal ownership, revisions and ABA generation checks preserve old versi
   await denied(request(psychPath+'/versions/'+personal.versionId,other),404,'NOT_FOUND')
   await denied(request(adminPath+'/versions/'+personal.versionId,admin),404,'NOT_FOUND')
   const next=await draft(request(p,owner,'POST',{expectedVersionId:personal.versionId}),201)
-  assert.equal(next.revision,1);assert.equal(next.baseVersionId,personal.versionId);assert.deepEqual(next.questions,personal.questions)
+  assert.equal(next.revision,d.revision+1);assert.equal(next.baseVersionId,personal.versionId);assert.deepEqual(next.questions,personal.questions)
   await denied(request(p,owner,'PATCH',oldGen),409,'DRAFT_CONFLICT')
   await denied(request(p+'/publish',owner,'POST',{expectedRevision:1,expectedBaseVersionId:null}),409,'DRAFT_CONFLICT')
   assert.deepEqual(await draft(request(p,owner)),next)
@@ -370,6 +372,27 @@ test('concurrent draft saves serialize in PostgreSQL and reject the stale CAS af
     if(result.status==='rejected')assert.equal(result.reason.code,'DRAFT_CONFLICT')
     await second.query('ROLLBACK')
     assert.equal((await testTemplateRepository(coordinator).getDraft(actor,templateId)).title,'First writer')
+    const current=await testTemplateRepository(coordinator).getDraft(actor,templateId)
+    await first.query('BEGIN');await second.query('BEGIN')
+    await second.query("SET LOCAL lock_timeout='5s'")
+    const deleted=await testTemplateRepository(first).deleteDraft(actor,templateId,submitBody(current))
+    assert.equal(deleted.deletedRevision,current.revision)
+    pending=testTemplateRepository(second).saveDraft(actor,templateId,saveBody(current,{title:'Late writer after delete'})).then(
+      value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}),
+    )
+    waiting=false
+    for(let i=0;i<100;i++){
+      if((await coordinator.query('SELECT wait_event_type FROM pg_stat_activity WHERE pid=$1',[pid])).rows[0]?.wait_event_type==='Lock'){waiting=true;break}
+      await new Promise(resolve=>setTimeout(resolve,20))
+    }
+    assert.ok(waiting,'Late writer must wait for draft deletion')
+    await first.query('COMMIT')
+    const late=await pending
+    assert.equal(late.status,'rejected')
+    if(late.status==='rejected')assert.equal(late.reason.code,'NOT_FOUND')
+    await second.query('ROLLBACK')
+    assert.equal((await coordinator.query('SELECT draft_revision_floor FROM test_templates WHERE id=$1',[templateId])).rows[0].draft_revision_floor,current.revision)
+    await assert.rejects(testTemplateRepository(coordinator).getDraft(actor,templateId),{code:'NOT_FOUND'})
   }finally{
     try{
       await first.query('ROLLBACK');await pending;await second.query('ROLLBACK')
@@ -384,4 +407,54 @@ test('concurrent draft saves serialize in PostgreSQL and reject the stale CAS af
       }
     }finally{first.release();second.release();coordinator.release()}
   }
+})
+
+test('draft deletion is exact scoped CAS; same-base recreation cannot consume stale operations',async()=>{
+  const owner=deletionOwner,other=deletionOther,admin=deletionAdmin,admin2=deletionAdmin
+  let d=await draft(request(psychPath+'/drafts',owner,'POST',{}),201)
+  const p=psychPath+'/'+d.templateId+'/draft'
+  await denied(request(p,other,'DELETE',submitBody(d)),404,'NOT_FOUND')
+  await denied(request(adminPath+'/'+d.templateId+'/draft',admin,'DELETE',submitBody(d)),404,'NOT_FOUND')
+  await denied(request(p,owner,'DELETE',{...submitBody(d),unrelated:true}),422,'VALIDATION_ERROR')
+  await denied(request(p+'?delete=all',owner,'DELETE',submitBody(d)),422,'VALIDATION_ERROR')
+  await denied(request(p,owner,'DELETE',submitBody(d),owner.id,{origin:'https://foreign.example.org'}),403,'ORIGIN_FORBIDDEN')
+  const stale=d
+  d=await draft(request(p,owner,'PATCH',saveBody(d,{title:'Synthetic delete scope',questions:validQuestions()})))
+  await denied(request(p,owner,'DELETE',submitBody(stale)),409,'DRAFT_CONFLICT')
+  const v=await published(request(p+'/publish',owner,'POST',submitBody(d)),201)
+  const first=await draft(request(p,owner,'POST',{expectedVersionId:v.versionId}),201)
+  assert.equal(first.revision,d.revision+1)
+  const receipt=await response<{templateId:string;deletedRevision:number;baseVersionId:string|null;deleted:true}>(request(p,owner,'DELETE',submitBody(first)),200)
+  assert.deepEqual(receipt,{templateId:first.templateId,deletedRevision:first.revision,baseVersionId:v.versionId,deleted:true})
+  await denied(request(p,owner,'DELETE',submitBody(first)),404,'NOT_FOUND')
+  await denied(request(p,owner),404,'NOT_FOUND')
+  const next=await draft(request(p,owner,'POST',{expectedVersionId:v.versionId}),201)
+  assert.equal(next.baseVersionId,first.baseVersionId);assert.equal(next.revision,first.revision+1)
+  await denied(request(p,owner,'DELETE',submitBody(first)),409,'DRAFT_CONFLICT')
+  await denied(request(p,owner,'PATCH',saveBody(first,{title:'Stale delete-generation overwrite'})),409,'DRAFT_CONFLICT')
+  await denied(request(p+'/publish',owner,'POST',submitBody(first)),409,'DRAFT_CONFLICT')
+  await denied(request(p+'/scoring-preview',owner,'POST',{...submitBody(first),answers:[]}),409,'DRAFT_CONFLICT')
+  assert.deepEqual(await draft(request(p,owner)),next)
+  assert.deepEqual(await published(request(psychPath+'/versions/'+v.versionId,owner)),v)
+  assert.equal((await client!.query('SELECT draft_revision_floor FROM test_templates WHERE id=$1',[next.templateId])).rows[0].draft_revision_floor,next.revision)
+  await client!.query('SAVEPOINT direct_floor_insert')
+  await assert.rejects(client!.query("INSERT INTO test_templates(id,scope,owner_psychologist_id,draft_revision_floor) VALUES($1,'PERSONAL',$2,10)",[randomUUID(),owner.id]),{code:'23514',message:'New template draft revision floor must start at zero'})
+  await client!.query('ROLLBACK TO SAVEPOINT direct_floor_insert');await client!.query('RELEASE SAVEPOINT direct_floor_insert')
+  await client!.query('SAVEPOINT direct_floor_guard')
+  await assert.rejects(client!.query('UPDATE test_templates SET draft_revision_floor=draft_revision_floor+1 WHERE id=$1',[next.templateId]),{code:'23514',message:'Draft revision floor may advance only through draft reservation'})
+  await client!.query('ROLLBACK TO SAVEPOINT direct_floor_guard');await client!.query('RELEASE SAVEPOINT direct_floor_guard')
+  await client!.query('SAVEPOINT direct_floor_decrease')
+  await assert.rejects(client!.query('UPDATE test_templates SET draft_revision_floor=0 WHERE id=$1',[next.templateId]),{code:'23514'})
+  await client!.query('ROLLBACK TO SAVEPOINT direct_floor_decrease');await client!.query('RELEASE SAVEPOINT direct_floor_decrease')
+  await response(request(p,owner,'DELETE',submitBody(next)),200)
+  assert.equal((await client!.query('SELECT draft_revision_floor FROM test_templates WHERE id=$1',[next.templateId])).rows[0].draft_revision_floor,next.revision)
+  const blank=await draft(request(psychPath+'/drafts',other,'POST',{}),201)
+  await response(request(psychPath+'/'+blank.templateId+'/draft',other,'DELETE',submitBody(blank)),200)
+  assert.equal((await client!.query('SELECT count(*)::int n FROM test_templates WHERE id=$1',[blank.templateId])).rows[0].n,1)
+  assert.ok(!(await list(psychPath+'/drafts',other)).items.some(x=>x.templateId===blank.templateId))
+  assert.ok(!(await list(psychPath,other)).items.some(x=>x.templateId===blank.templateId))
+  const global=await draft(request(adminPath+'/drafts',admin2,'POST',{copyAllowed:false}),201)
+  const gp=adminPath+'/'+global.templateId+'/draft'
+  await denied(request(gp,owner,'DELETE',submitBody(global)),401,'UNAUTHENTICATED')
+  assert.deepEqual(await response(request(gp,admin2,'DELETE',submitBody(global)),200),{templateId:global.templateId,deletedRevision:global.revision,baseVersionId:null,deleted:true})
 })

@@ -2,7 +2,7 @@ import {z} from 'zod'
 import {ProtocolError,request} from '../../../shared/api/http.ts'
 import {decode} from '../../../shared/api/validation.ts'
 import {clientPrivateRead} from '../../client-session/index.ts'
-import {ASSIGNMENT_LIMIT,assignmentInputSchema,psychSchema,clientSchema,clientDetailSchema,type AssignmentInput} from '../model/schemas.ts'
+import {ASSIGNMENT_LIMIT,assignmentCreateInputSchema,psychSchema,clientSchema,clientDetailSchema,type AssignmentCreateInput} from '../model/schemas.ts'
 
 const uuid=z.uuid()
 const psychPath=(cardId:string)=>'/psychologist/client-cards/'+uuid.parse(cardId)+'/assignments'
@@ -19,15 +19,19 @@ export async function getPsychAssignments(actorId:string,cardId:string,page:numb
  if(result.items.some(a=>a.cardId!==cardId)||new Set(result.items.map(a=>a.id)).size!==result.items.length)throw new ProtocolError()
  return result
 }
-export async function createAssignment(actorId:string,cardId:string,input:AssignmentInput,signal?:AbortSignal){
- const checked=assignmentInputSchema.parse(input)
+export async function createAssignment(actorId:string,cardId:string,input:AssignmentCreateInput,signal?:AbortSignal){
+ const checked=assignmentCreateInputSchema.parse(input)
  const {assignment,originalTotal}=decode(z.strictObject({assignment:psychSchema,originalTotal:z.int().min(2).max(59).optional()}),await request(psychPath(cardId),{headers:psychHeaders(actorId),method:'POST',body:JSON.stringify(checked),signal,redirect:'error',referrerPolicy:'no-referrer'}))
  const s=assignment.schedule
  if(originalTotal!==undefined&&(assignment.source.kind!=='BUILT_IN'||s.mode==='single'||originalTotal>=s.total))throw new ProtocolError()
  if(assignment.cardId!==cardId||s.firstDate!==checked.schedule.firstDate||s.timeZone!==checked.schedule.timeZone||s.earlyOpeningDays!==checked.schedule.earlyOpeningDays||s.mode!==checked.schedule.mode||(originalTotal??s.total)!==checked.schedule.total||assignment.source.kind!==checked.source.kind)throw new ProtocolError()
  if(checked.schedule.mode!=='single'&&(s.mode==='single'||s.intervalDays!==checked.schedule.intervalDays)||checked.schedule.mode==='calendar'&&(s.mode!=='calendar'||s.missedPolicy!==checked.schedule.missedPolicy))throw new ProtocolError()
  if(checked.source.kind==='BUILT_IN'&&(assignment.source.kind!=='BUILT_IN'||assignment.source.versionId!==checked.source.versionId||assignment.source.resultVisibility!==checked.source.resultVisibility))throw new ProtocolError()
- if(checked.source.kind==='EXTERNAL'&&(assignment.source.kind!=='EXTERNAL'||assignment.source.title!==checked.source.title.trim()||assignment.source.url!==checked.source.url||assignment.source.sourceNote!==checked.source.sourceNote||assignment.source.methodVersionId!==checked.source.methodVersionId))throw new ProtocolError()
+ if(checked.source.kind==='EXTERNAL'){
+  if(assignment.source.kind!=='EXTERNAL'||assignment.source.methodVersionId!==checked.source.methodVersionId)throw new ProtocolError()
+  if('catalogVersionId' in checked.source){if(assignment.source.catalogVersionId!==checked.source.catalogVersionId)throw new ProtocolError()}
+  else if(assignment.source.catalogVersionId!==undefined||assignment.source.title!==checked.source.title.trim()||assignment.source.sourceNote!==checked.source.sourceNote||('url' in assignment.source&&assignment.source.url!==checked.source.url))throw new ProtocolError()
+ }
  return assignment
 }
 // Client endpoints remain same-origin, no redirect/referrer, no query cache for client private content.

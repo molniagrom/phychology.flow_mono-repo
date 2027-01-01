@@ -7,7 +7,7 @@ import {requireAdmin,requireAdminReadOnly} from '../admin/admin.middleware.js'
 import {AuthError} from '../auth/auth.errors.js'
 import {requireSameOrigin} from '../auth/request-origin.js'
 import {TemplateError,withTestTemplateTransaction,type TestTemplateActor,type TestTemplateRepository} from './test-template.repository.js'
-import {templateIdSchema,pageSchema,draftSaveSchema,expectedVersionSchema,publishDraftSchema,scoringPreviewSchema,copyPolicySchema,emptySchema,externalLinkSchema} from './test-template.schemas.js'
+import {templateIdSchema,pageSchema,draftSaveSchema,draftDeleteSchema,reviewedImportSchema,expectedVersionSchema,publishDraftSchema,scoringPreviewSchema,copyPolicySchema,emptySchema,externalLinkSchema} from './test-template.schemas.js'
 
 export type CatalogTransactionRunner=<T>(work:(repo:TestTemplateRepository)=>Promise<T>)=>Promise<T>
 const actualTransaction:CatalogTransactionRunner=work=>withTestTemplateTransaction(pool,work)
@@ -95,6 +95,15 @@ export function createTestTemplateRouter(role:Role,run:CatalogTransactionRunner=
     const actor=actorOf(role,res),page=pageQuery(req.originalUrl)
     res.json(await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.listDrafts(actor,page)))
   })
+  router.post('/import-reviewed',requireJson,json,async(req,res)=>{
+    if(req.originalUrl.includes('?'))throw validationError()
+    const actor=actorOf(role,res),input=validated(reviewedImportSchema,req.body)
+    const result=await operation(scoped(run,req.cookies?.pf_session,actor),async repo=>{
+      if(actor.role==='ADMIN')await repo.authorizeAdminDeletion(req.cookies?.pf_admin_session,actor.id)
+      return repo.importReviewed(actor,input)
+    })
+    res.status(result.created?201:200).json(result.receipt)
+  })
   router.post('/drafts',requireJson,json,async(req,res)=>{
     const actor=actorOf(role,res)
     let copyAllowed:boolean|undefined
@@ -115,6 +124,12 @@ export function createTestTemplateRouter(role:Role,run:CatalogTransactionRunner=
     const actor=actorOf(role,res),id=validated(templateIdSchema,req.params.templateId)
     const body=validated(draftSaveSchema,req.body)
     res.json({draft:await operation(scoped(run,req.cookies?.pf_session,actor),repo=>repo.saveDraft(actor,id,body))})
+  })
+  router.delete('/:templateId/draft',requireJson,express.json({limit:'16kb'}),async(req,res)=>{
+    if(req.originalUrl.includes('?'))throw validationError()
+    const actor=actorOf(role,res),id=validated(templateIdSchema,req.params.templateId)
+    const body=validated(draftDeleteSchema,req.body)
+    res.json(await operation(scoped(run,req.cookies?.pf_session,actor),async repo=>{if(actor.role==="ADMIN")await repo.authorizeAdminDeletion(req.cookies?.pf_admin_session,actor.id);return repo.deleteDraft(actor,id,body)}))
   })
   router.post('/:templateId/draft/scoring-preview',requireJson,json,async(req,res)=>{
     const actor=actorOf(role,res),id=validated(templateIdSchema,req.params.templateId)

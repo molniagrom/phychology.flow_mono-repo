@@ -45,7 +45,7 @@ function stableAnswers(row:AttemptRow,questions:Question[]){
   return answers
 }
 function clientDto(row:AttemptRow,questions:Question[],context:AssignmentAttemptContext,occurrence:OccurrenceDto){
-  return {id:row.id,assignmentId:row.assignmentId,...(context.mode==='single'?{}:{occurrenceId:occurrence.id,slotNo:occurrence.slotNo}),status:row.status,revision:row.revision,position:row.position,
+  return {id:row.id,assignmentId:row.assignmentId,...(context.mode==='single'?{}:{occurrenceId:occurrence.id}),status:row.status,revision:row.revision,position:row.position,
     startedAt:row.startedAt.toISOString(),updatedAt:row.updatedAt.toISOString(),submittedAt:row.submittedAt?.toISOString()??null,
     answers:row.status==='DRAFT'?stableAnswers(row,questions):[]}
 }
@@ -117,6 +117,10 @@ export function attemptService(db:PoolClient){
     if('failure' in authenticated)throw new AttemptError(authenticated.failure==='UNAUTHENTICATED'?'UNAUTHENTICATED':'SESSION_CHANGED')
     const context=requireBuiltIn(await queries.findClientAssignment(authenticated.id,membershipId,assignmentId,lock))
     const occurrence=occurrenceOf(context,occurrenceId)
+    if(context.mode!=='single'&&occurrence.status!=='SUBMITTED'){
+      const state=seriesState(storedSchedule(context),context.today,context.occurrences,context)
+      if(state.nextOccurrenceId!==occurrence.id||occurrence.status==='MISSED'||occurrence.status==='CANCELLED'||occurrence.status==='PAUSED'||occurrence.status==='FINISHED')throw new AttemptError('NOT_FOUND')
+    }
     if(context.finishedAt&&occurrence.status!=='SUBMITTED')throw new AttemptError('ASSIGNMENT_FINISHED')
     if(occurrence.status!=='SUBMITTED')requireCurrent(occurrence)
     return {context,occurrence,content:await contentOf(context)}

@@ -38,22 +38,32 @@ const noControls=(s:string)=>[...s].every(ch=>{const n=ch.charCodeAt(0);return n
 const externalSource=z.strictObject({kind:z.literal('EXTERNAL'),title:z.string().max(200).refine(noControls).transform(s=>s.trim()).pipe(z.string().min(1)),url:externalInputSchema.shape.url.transform(s=>new URL(s).href),sourceNote:z.string().max(500).refine(noControls),methodVersionId:uuid.optional()})
 export const assignmentInputSchema=z.strictObject({clientRequestId:uuid,schedule:scheduleInput,source:z.discriminatedUnion('kind',[builtInInput,externalSource])}).refine(a=>a.source.kind==='BUILT_IN'||a.schedule.mode==='single')
 export type AssignmentInput=z.infer<typeof assignmentInputSchema>
+const catalogAssignmentInputSchema=z.strictObject({clientRequestId:uuid,schedule:singleSchedule,source:z.strictObject({kind:z.literal('EXTERNAL'),catalogVersionId:uuid,methodVersionId:uuid.optional()})})
+export const assignmentCreateInputSchema=z.union([assignmentInputSchema,catalogAssignmentInputSchema])
+export type AssignmentCreateInput=z.infer<typeof assignmentCreateInputSchema>
 const builtInSummary=z.strictObject({kind:z.literal('BUILT_IN'),versionId:uuid,versionNumber:z.int().positive(),title})
 const pair=(s:{methodVersionId?:string;externalCompleted?:boolean})=>(s.methodVersionId!==undefined)===(s.externalCompleted!==undefined)
 const externalSummary=z.strictObject({kind:z.literal('EXTERNAL'),title,methodVersionId:uuid.optional(),externalCompleted:z.boolean().optional()}).refine(pair)
-const psychExternalSource=externalSource.extend({externalCompleted:z.boolean().optional()}).refine(pair)
-const psychSource=z.discriminatedUnion('kind',[builtInSummary.extend({
+const psychExternalSource=externalSource.extend({externalCompleted:z.boolean().optional(),catalogVersionId:uuid.optional()}).refine(pair)
+const blockedPsychExternalSource=z.strictObject({kind:z.literal('EXTERNAL'),title,sourceNote:z.string().max(500).refine(noControls),catalogVersionId:uuid.optional(),methodVersionId:uuid.optional(),externalCompleted:z.boolean().optional(),linkStatus:z.literal('BLOCKED')}).refine(pair)
+const psychSource=z.union([builtInSummary.extend({
  resultVisibility:visibility,
  templateKind:z.enum(['SCORED','UNSCORED']).optional(),
  continuationUsed:z.boolean().optional(),
-}),psychExternalSource])
+}),psychExternalSource,blockedPsychExternalSource])
 const base={id:uuid,schedule:scheduleSchema,createdAt:stamp}
 export const psychSchema=z.strictObject({...base,cardId:uuid,protocolVersionId:uuid,stageId:uuid,source:psychSource}).refine(({source,schedule})=>{
  if(source.kind==='EXTERNAL')return schedule.mode==='single'
  if(source.templateKind===undefined&&source.continuationUsed===undefined)return true
  return schedule.mode!=='single'&&schedule.availability==='COMPLETED'&&source.continuationUsed!==undefined&&availableVisibility(source.templateKind,source.resultVisibility)
 })
-export const clientSchema=z.strictObject({...base,source:z.discriminatedUnion('kind',[builtInSummary,externalSummary])})
+export const clientScheduleSchema=z.strictObject({mode:z.enum(['single','calendar','afterCompletion']),availability:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE','WAITING','CLOSED']),nextOccurrenceId:uuid.nullable(),nextPlannedDate:civil.nullable(),nextOpensOn:civil.nullable(),submittedAt:stamp.nullable()}).refine(s=>{
+ if(s.submittedAt!==null&&(s.mode!=='single'||s.availability!=='CLOSED'))return false
+ const inactive=s.availability==='WAITING'||s.availability==='CLOSED'
+ return inactive?s.nextOccurrenceId===null&&s.nextPlannedDate===null&&s.nextOpensOn===null:s.nextPlannedDate!==null&&s.nextOpensOn!==null&&s.nextOpensOn<=s.nextPlannedDate&&(s.mode==='single'?s.nextOccurrenceId===null:s.nextOccurrenceId!==null)
+})
+export type ClientAssignmentSchedule=z.infer<typeof clientScheduleSchema>
+export const clientSchema=z.strictObject({...base,schedule:clientScheduleSchema,source:z.discriminatedUnion('kind',[builtInSummary,externalSummary])}).refine(a=>a.source.kind==='BUILT_IN'||a.schedule.mode==='single')
 const text=(n:number)=>z.string().max(n).refine(s=>!s.includes('\u0000'))
 const questionBase={id:uuid,prompt:text(500).refine(s=>s.trim().length>0),required:z.boolean()}
 const bound=z.int().min(-1000000).max(1000000).nullable()
@@ -65,11 +75,12 @@ export const assignmentQuestionSchema=z.discriminatedUnion('type',[
 export const builtInAssignmentContentSchema=z.strictObject({kind:z.literal('BUILT_IN'),title,instructions:text(2000),questions:z.array(assignmentQuestionSchema).min(1).max(60).refine(q=>new Set(q.map(x=>x.id)).size===q.length)})
 export type AssignmentQuestion=z.infer<typeof assignmentQuestionSchema>
 export type BuiltInAssignmentContent=z.infer<typeof builtInAssignmentContentSchema>
-const contentSchema=z.discriminatedUnion('kind',[
+const contentSchema=z.union([
  builtInAssignmentContentSchema,
  z.strictObject({kind:z.literal('EXTERNAL'),title,url:externalInputSchema.shape.url}),
+ z.strictObject({kind:z.literal('EXTERNAL'),title,linkStatus:z.literal('BLOCKED')}),
 ])
-export const clientDetailSchema=clientSchema.extend({content:contentSchema}).refine(a=>a.source.kind===a.content.kind&&a.source.title===a.content.title&&a.schedule.mode==='single'&&a.schedule.availability!=='NOT_YET_OPEN'&&a.schedule.availability!=='FINISHED')
+export const clientDetailSchema=clientSchema.safeExtend({content:contentSchema}).refine(a=>a.source.kind===a.content.kind&&a.source.title===a.content.title&&a.schedule.mode==='single'&&a.schedule.availability!=='NOT_YET_OPEN'&&a.schedule.availability!=='WAITING'&&(a.schedule.availability!=='CLOSED'||a.schedule.submittedAt!==null||a.source.kind==='EXTERNAL'&&a.source.externalCompleted===true))
 export type PsychAssignment=z.infer<typeof psychSchema>
 export type ClientAssignment=z.infer<typeof clientSchema>
 export type ClientAssignmentDetail=z.infer<typeof clientDetailSchema>

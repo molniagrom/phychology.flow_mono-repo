@@ -34,7 +34,7 @@ export function publishable(content: DraftContent) {
 }
 const common = { templateId:uuid, scope:z.enum(['GLOBAL','PERSONAL']),sourceVersionId:uuid.nullable(),
   copyAllowed:z.boolean(), kind:z.enum(['UNSCORED','SCORED']), title:contentFields.title, author:contentFields.author }
-const draftBase = {...common,revision:z.int().positive(),baseVersionId:uuid.nullable(),updatedAt:z.iso.datetime()}
+const draftBase = {...common,revision:z.int().min(1).max(2_147_483_647),baseVersionId:uuid.nullable(),updatedAt:z.iso.datetime()}
 const publishedBase = {...common,versionId:uuid,versionNumber:z.int().positive(),publishedAt:z.iso.datetime()}
 const draftSchema = z.strictObject({...draftBase,instructions:contentFields.instructions,questions:contentFields.questions,scoringPlan:contentFields.scoringPlan}).refine(d=>(d.kind==='SCORED'?(!!d.scoringPlan):!d.scoringPlan)&&validScoringPlan(d.scoringPlan,d.questions))
 const templateSchema = z.strictObject({...publishedBase,instructions:contentFields.instructions,questions:contentFields.questions,scoringPlan:publishedScoringPlanSchema.nullable().optional()}).refine(t=>publishable({title:t.title,author:t.author,instructions:t.instructions,questions:t.questions})&&(t.scoringPlan===undefined||(t.kind==='UNSCORED'?t.scoringPlan===null:!!t.scoringPlan&&t.scoringPlan.templateVersionId===t.versionId&&validScoringPlan({schemaVersion:1,scales:t.scoringPlan.scales},t.questions))))
@@ -62,7 +62,8 @@ function safeExternalUrl(value: string) {
 }
 export const externalInputSchema = z.strictObject({title:text(200).refine(s=>s.trim().length>0),url:text(2048).refine(safeExternalUrl),sourceNote:text(500)})
 export type ExternalInput = z.infer<typeof externalInputSchema>
-const externalSchema = externalInputSchema.extend({id:uuid,createdAt:z.iso.datetime()})
+const availableExternalSchema = externalInputSchema.extend({id:uuid,createdAt:z.iso.datetime()})
+const externalSchema = z.union([availableExternalSchema,z.strictObject({id:uuid,title:externalInputSchema.shape.title,sourceNote:externalInputSchema.shape.sourceNote,createdAt:z.iso.datetime(),linkStatus:z.literal('BLOCKED')})])
 export type ExternalLink = z.infer<typeof externalSchema>
 
 const scopeFor = (actor: TemplateActor) => actor.role==='ADMIN'?'GLOBAL':'PERSONAL'
@@ -110,7 +111,8 @@ export async function createDraft(actor:TemplateActor,copyAllowed=false){
 }
 export async function startDraft(actor:TemplateActor,templateId:string,expectedVersionId:string){
   const d=checkDraft(actor,await endpoint(actor,'/'+uuid.parse(templateId)+'/draft',inputOptions('POST',{expectedVersionId:uuid.parse(expectedVersionId)})),templateId)
-  if(d.revision!==1||d.baseVersionId!==expectedVersionId)throw new ProtocolError()
+  // Reopening the same published base allocates a new monotonic lifetime revision.
+  if(d.baseVersionId!==expectedVersionId)throw new ProtocolError()
   return d
 }
 export async function saveDraft(actor:TemplateActor,templateId:string,expectedRevision:number,expectedBaseVersionId:string|null,content:DraftContent){
@@ -120,6 +122,15 @@ export async function saveDraft(actor:TemplateActor,templateId:string,expectedRe
 }
 export async function publishDraft(actor:TemplateActor,templateId:string,expectedRevision:number,expectedBaseVersionId:string|null,confirmScoringCopyAllowed?:true){
   return checkPublished(actor,await endpoint(actor,'/'+uuid.parse(templateId)+'/draft/publish',inputOptions('POST',{expectedRevision:z.int().min(1).max(2_147_483_647).parse(expectedRevision),expectedBaseVersionId:uuid.nullable().parse(expectedBaseVersionId),...(confirmScoringCopyAllowed===true?{confirmScoringCopyAllowed:true}:{})})),templateId,undefined,true)
+}
+const draftDeleteInputSchema=z.strictObject({expectedRevision:z.int().min(1).max(2_147_483_647),expectedBaseVersionId:uuid.nullable()})
+const draftDeleteReceiptSchema=z.strictObject({templateId:uuid,deletedRevision:z.int().min(1).max(2_147_483_647),baseVersionId:uuid.nullable(),deleted:z.literal(true)})
+export type DraftDeleteReceipt=z.infer<typeof draftDeleteReceiptSchema>
+export async function deleteDraft(actor:TemplateActor,templateId:string,expectedRevision:number,expectedBaseVersionId:string|null,signal?:AbortSignal):Promise<DraftDeleteReceipt>{
+  const id=uuid.parse(templateId),body=draftDeleteInputSchema.parse({expectedRevision,expectedBaseVersionId})
+  const receipt=decode(draftDeleteReceiptSchema,await endpoint(actor,'/'+id+'/draft',{method:'DELETE',body:JSON.stringify(body),signal,redirect:'error',referrerPolicy:'no-referrer'}))
+  if(receipt.templateId!==id||receipt.deletedRevision!==body.expectedRevision||receipt.baseVersionId!==body.expectedBaseVersionId)throw new ProtocolError()
+  return receipt
 }
 export {previewScoring,verifyTemplateActor} from './api/scoringApi.ts'
 export async function copyTemplate(actor:TemplateActor,versionId:string){
@@ -141,7 +152,7 @@ export async function getExternalLinks(actor:TemplateActor,page:number,signal?:A
 }
 export async function createExternalLink(actor:TemplateActor,input:ExternalInput){
   if(actor.role!=='PSYCHOLOGIST')throw new Error('External links require psychologist')
-  return decode(z.strictObject({link:externalSchema}),await request(externalPath,{...inputOptions('POST',externalInputSchema.parse(input)),headers:headers(actor)})).link
+  return decode(z.strictObject({link:availableExternalSchema}),await request(externalPath,{...inputOptions('POST',externalInputSchema.parse(input)),headers:headers(actor)})).link
 }
 export const templateKey=(actor:TemplateActor)=>[actor.role.toLowerCase(),'test-templates',actor.id] as const
 export type ListKind='published'|'drafts'|'external'

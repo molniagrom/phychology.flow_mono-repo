@@ -21,6 +21,8 @@ export const draftContentSchema = z.strictObject(contentFields)
 export const revisionSchema = z.number().int().min(1).max(2_147_483_647)
 export const draftSaveSchema = z.strictObject({...contentFields,scoringPlan:draftScoringPlanSchema.nullable().optional(),expectedRevision:revisionSchema,expectedBaseVersionId:templateIdSchema.nullable()})
   .refine(value=>Buffer.byteLength(JSON.stringify(value),'utf8')<=256*1024)
+export const draftDeleteSchema=z.strictObject({expectedRevision:revisionSchema,expectedBaseVersionId:templateIdSchema.nullable()})
+export type DeleteDraftInput=z.output<typeof draftDeleteSchema>
 export const expectedVersionSchema = z.strictObject({expectedVersionId:templateIdSchema})
 export const publishDraftSchema = z.strictObject({expectedRevision:revisionSchema,expectedBaseVersionId:templateIdSchema.nullable(),confirmScoringCopyAllowed:z.literal(true).optional()})
 export const scoringPreviewSchema=z.strictObject({expectedRevision:revisionSchema,expectedBaseVersionId:templateIdSchema.nullable(),answers:answersSchema.refine(items=>items.every(item=>item.type!=='TEXT'))})
@@ -29,6 +31,9 @@ export const copyPolicySchema = z.strictObject({copyAllowed:z.boolean()})
 export const emptySchema = z.strictObject({})
 export type Question = z.output<typeof questionSchema>
 export type DraftContent = z.output<typeof draftContentSchema>
+export const reviewedImportSchema=z.strictObject({...contentFields,clientRequestId:templateIdSchema.transform(id=>id.toLowerCase()),confirmed:z.literal(true)})
+  .refine(value=>Buffer.byteLength(JSON.stringify(value),'utf8')<=256*1024)
+export type ReviewedImportInput=z.output<typeof reviewedImportSchema>
 export type SaveDraftInput = z.output<typeof draftSaveSchema>
 
 export function publicationContent(input:DraftContent):DraftContent|null {

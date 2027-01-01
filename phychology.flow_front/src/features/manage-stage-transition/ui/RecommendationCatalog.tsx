@@ -7,7 +7,7 @@ import {recommendationCopy,type RecommendationCopy} from '../model/recommendatio
 export function RecommendationSourceLabel({source,copy}:{source:RecommendationSource;copy:RecommendationCopy}){
  return <div className="stage-rec-source"><strong>{source.title}</strong>
   <p className="stage-transition-muted">{source.kind==='BUILT_IN'?copy.builtIn:copy.external} · {copy.version} {source.versionNumber}</p>
-  {source.kind==='EXTERNAL'&&<><p className="stage-transition-muted">{source.url}</p>{source.sourceNote&&<p className="stage-transition-muted">{source.sourceNote}</p>}</>}
+  {source.kind==='EXTERNAL'&&<><p className="stage-transition-muted">{'url' in source?source.url:copy.blockedLink}</p>{source.sourceNote&&<p className="stage-transition-muted">{source.sourceNote}</p>}</>}
  </div>
 }
 

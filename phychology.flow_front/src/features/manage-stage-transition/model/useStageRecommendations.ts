@@ -5,13 +5,13 @@ import {getRecommendations,saveRecommendations} from '@/entities/stage-transitio
 import type {RecommendationSource} from '@/entities/stage-transition/model/recommendationSchemas'
 import type {PublishedProtocol} from '@/entities/protocol'
 import {ApiError} from '@/shared/api/http'
-import {sourceKey,sourceInput} from './recommendationDraft'
+import {sourceKey,sourceInput,isBlockedRecommendation} from './recommendationDraft'
 import {useRecommendationCatalog} from './useRecommendationCatalog'
 type State='idle'|'loading'|'ready'|'saving'|'error'|'retired'
 type ErrorKind='load'|'conflict'|'invalid'|'uncertain'|null
 type View={stageId:string;state:State;items:RecommendationSource[];baseline:RecommendationSource[];revision:number;error:ErrorKind}
 const blank=(state:State='idle',stageId='',error:ErrorKind=null):View=>({stageId,state,items:[],baseline:[],revision:0,error})
-const equal=(a:RecommendationSource[],b:RecommendationSource[])=>JSON.stringify(a.map(sourceInput))===JSON.stringify(b.map(sourceInput))
+const equal=(a:RecommendationSource[],b:RecommendationSource[])=>JSON.stringify(a)===JSON.stringify(b)
 export function useStageRecommendations(actorId:string,protocol:PublishedProtocol,verified:boolean,accessBoundary:()=>void,close:()=>void){
  const [view,setView]=useState<View>(()=>blank()),[previousVerified,setPreviousVerified]=useState(verified),latest=useRef(view),active=useRef<AbortController|null>(null),alive=useRef(false),epoch=useRef(0),boundaryRef=useRef(accessBoundary),verifiedRef=useRef(verified)
  if(previousVerified!==verified){setPreviousVerified(verified);if(!verified)setView(blank('retired'))}
@@ -51,7 +51,7 @@ export function useStageRecommendations(actorId:string,protocol:PublishedProtoco
  function onReset(){const current=latest.current;if(current.state==='ready')publish({...current,items:current.baseline,error:null})}
  async function save(){
   const current=latest.current
-  if(!verified||document.hidden||active.current||current.state!=='ready'||equal(current.items,current.baseline))return
+  if(!verified||document.hidden||active.current||current.state!=='ready'||current.items.some(isBlockedRecommendation)||equal(current.items,current.baseline))return
   const controller=new AbortController(),signal=AbortSignal.any([controller.signal,AbortSignal.timeout(20_000)]);active.current=controller;const token=++epoch.current
   publish({...current,state:'saving',error:null})
   let phase:'pre'|'write'|'post'='pre'

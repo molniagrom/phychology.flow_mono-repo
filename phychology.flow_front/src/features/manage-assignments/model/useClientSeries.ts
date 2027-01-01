@@ -1,14 +1,13 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {ApiError,ProtocolError} from '@/shared/api/http'
-import {compatiblePlan} from './seriesProgress'
 import {getClientSession} from '@/entities/client-session'
-import {getClientOccurrences,getClientOccurrence,type Occurrence,type OccurrenceDetail,type OccurrenceList} from '@/entities/occurrence'
+import {getClientOccurrences,getClientOccurrence,type ClientOccurrence,type OccurrenceDetail,type ClientOccurrenceList} from '@/entities/occurrence'
 
-type State={kind:'loading'}|{kind:'error'}|{kind:'retired'}|{kind:'ready';data:OccurrenceList}
+type State={kind:'loading'}|{kind:'error'}|{kind:'retired'}|{kind:'ready';data:ClientOccurrenceList}
 const boundary=(error:unknown)=>error instanceof ApiError&&(error.status===401||error.status===403||error.code==='SESSION_CHANGED')
-const available=(item:Occurrence)=>item.status==='AVAILABLE'||item.status==='AVAILABLE_EARLY'
-export function useClientSeries({actorId,membershipId,assignmentId,total,accessBoundary}:{actorId:string;membershipId:string;assignmentId:string;total:number;accessBoundary:()=>void}){
- const [state,setState]=useState<State>({kind:'loading'}),[epoch,setEpoch]=useState(0),[selected,setSelected]=useState<Occurrence|null>(null)
+const available=(item:ClientOccurrence)=>item.status==='AVAILABLE'||item.status==='AVAILABLE_EARLY'
+export function useClientSeries({actorId,membershipId,assignmentId,accessBoundary}:{actorId:string;membershipId:string;assignmentId:string;accessBoundary:()=>void}){
+ const [state,setState]=useState<State>({kind:'loading'}),[epoch,setEpoch]=useState(0),[selected,setSelected]=useState<ClientOccurrence|null>(null)
  const [detail,setDetail]=useState<OccurrenceDetail|null>(null),[detailError,setDetailError]=useState(false)
  const boundaryRef=useRef(accessBoundary),listRequest=useRef<AbortController|null>(null),detailRequest=useRef<AbortController|null>(null),retired=useRef(false)
  useLayoutEffect(()=>{boundaryRef.current=accessBoundary},[accessBoundary])
@@ -23,7 +22,6 @@ export function useClientSeries({actorId,membershipId,assignmentId,total,accessB
   void (async()=>{
    try{
     const data=await getClientOccurrences(actorId,membershipId,assignmentId,controller.signal)
-    if(!compatiblePlan(total,data))throw new ProtocolError()
     if(controller.signal.aborted)return
     if(!await owned(controller.signal)){if(!controller.signal.aborted)retire(true);return}
     if(!controller.signal.aborted&&!retired.current)setState({kind:'ready',data})
@@ -36,14 +34,14 @@ export function useClientSeries({actorId,membershipId,assignmentId,total,accessB
   return()=>{controller.abort();retired.current=true;detailRequest.current?.abort();window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',visible);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show)}
  // Scope is immutable while this actor/member/assignment panel is mounted.
  // eslint-disable-next-line react-hooks/exhaustive-deps
- },[actorId,membershipId,assignmentId,total,epoch])
+ },[actorId,membershipId,assignmentId,epoch])
  useEffect(()=>{
   if(!selected)return
   const controller=new AbortController();detailRequest.current=controller
   void (async()=>{
    try{
     const result=await getClientOccurrence(actorId,membershipId,assignmentId,selected.id,controller.signal)
-    if(result.slotNo!==selected.slotNo)throw new ProtocolError()
+    if(result.id!==selected.id)throw new ProtocolError()
     if(controller.signal.aborted)return
     if(!await owned(controller.signal)){if(!controller.signal.aborted)retire(true);return}
     if(!controller.signal.aborted&&!retired.current)setDetail(result)
@@ -53,8 +51,8 @@ export function useClientSeries({actorId,membershipId,assignmentId,total,accessB
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[actorId,membershipId,assignmentId,selected])
  function refresh(){detailRequest.current?.abort();setDetail(null);setSelected(null);setDetailError(false);setState({kind:'loading'});setEpoch(n=>n+1)}
- function open(item:Occurrence){
-  if(state.kind!=='ready'||retired.current||state.data.nextOccurrenceId!==item.id||!available(item)||!state.data.items.some(i=>i.id===item.id&&i.slotNo===item.slotNo&&available(i)))return
+ function open(item:ClientOccurrence){
+  if(state.kind!=='ready'||retired.current||state.data.nextOccurrenceId!==item.id||!available(item)||!state.data.items.some(i=>i.id===item.id&&available(i)))return
   setDetail(null);setDetailError(false);setSelected(item)
  }
  return {state,selected,detail,detailError,refresh,open,closeOccurrence:refresh}

@@ -33,6 +33,11 @@ const source=z.discriminatedUnion('kind',[
 ])
 export const assignmentCreate=z.strictObject({clientRequestId:assignmentId,schedule,source}).refine(value=>value.source.kind==='BUILT_IN'||value.schedule.mode==='single')
 export type AssignmentInput=z.output<typeof assignmentCreate>
+export const assignmentCreateWithCatalog=z.union([assignmentCreate,z.strictObject({
+  clientRequestId:assignmentId,schedule:schedule.refine(s=>s.mode==='single'),
+  source:z.strictObject({kind:z.literal('EXTERNAL'),catalogVersionId:assignmentId,methodVersionId:assignmentId.optional()})
+})])
+export type AssignmentCreateInput=z.output<typeof assignmentCreateWithCatalog>
 export type AssignmentPage=z.output<typeof assignmentPage>
 const expectedTotal=z.number().int().min(2).max(60)
 const extend={kind:z.literal('EXTEND'),expectedTotal,additionalSlots:z.number().int().min(1).max(58)}

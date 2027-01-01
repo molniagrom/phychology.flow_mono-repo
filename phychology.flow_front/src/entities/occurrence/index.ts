@@ -1,2 +1,2 @@
-export {occurrenceDecisionInputSchema,type Occurrence,type PsychOccurrence,type OccurrenceList,type PsychOccurrenceList,type OccurrenceDetail,type OccurrenceRef,type OccurrenceDecision,type OccurrenceDecisionInput} from './model/schemas.ts'
+export {occurrenceDecisionInputSchema,type Occurrence,type PsychOccurrence,type OccurrenceList,type PsychOccurrenceList,type OccurrenceDetail,type OccurrenceRef,type ClientOccurrenceRef,type ClientOccurrence,type ClientOccurrenceList,type OccurrenceDecision,type OccurrenceDecisionInput} from './model/schemas.ts'
 export {getClientOccurrences,getClientOccurrence,getPsychOccurrences,decideOccurrence} from './api/occurrenceApi.ts'

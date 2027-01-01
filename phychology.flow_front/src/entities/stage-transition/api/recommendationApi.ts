@@ -12,7 +12,7 @@ export async function getRecommendations(actorId:string,protocolVersionId:string
 export async function saveRecommendations(actorId:string,protocolVersionId:string,stageId:string,expectedRevision:number,items:RecommendationInput[],signal?:AbortSignal){
  const body=recommendationSaveSchema.parse({expectedRevision,items})
  const result=decode(recommendationSettingsSchema,await request(cfg(protocolVersionId,stageId),{...options(actorId,signal),method:'PUT',body:JSON.stringify(body)}))
- if(result.revision!==body.expectedRevision+1||result.items.length!==body.items.length||body.items.some(input=>!result.items.some(output=>input.kind===output.kind&&(input.kind==='BUILT_IN'&&output.kind==='BUILT_IN'?input.versionId===output.versionId:input.kind==='EXTERNAL'&&output.kind==='EXTERNAL'&&input.methodVersionId===output.methodVersionId&&input.title===output.title&&new URL(input.url).href===new URL(output.url).href&&input.sourceNote===output.sourceNote))))throw new ProtocolError()
+ if(result.revision!==body.expectedRevision+1||result.items.length!==body.items.length||body.items.some(input=>!result.items.some(output=>input.kind===output.kind&&(input.kind==='BUILT_IN'&&output.kind==='BUILT_IN'?input.versionId===output.versionId:input.kind==='EXTERNAL'&&output.kind==='EXTERNAL'&&input.methodVersionId===output.methodVersionId&&input.title===output.title&&'url' in output&&new URL(input.url).href===new URL(output.url).href&&input.sourceNote===output.sourceNote))))throw new ProtocolError()
  return result
 }
 export async function previewTransition(actorId:string,cardId:string,input:TransitionPreviewInput,signal?:AbortSignal){

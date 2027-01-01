@@ -24,13 +24,13 @@ async function guard(db:PoolClient){
 }
 test('direct decision/attempt races wait for committed explicit closure and reject; no future occurrence or orphan closure',async()=>{
   const a=await pool.connect(),b=await pool.connect(),c=await pool.connect(),d=await pool.connect(),schema='stage_finish_race_'+randomUUID().replaceAll('-','')
-  const expectedTables=new Set(['client_intakes','client_test_continuations','users','auth_sessions','psychologist_settings','admin_accounts','admin_sessions','audit_logs','protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_external_historical_results','client_external_historical_result_releases','client_history_import_batches','client_history_import_items','client_card_stage_transitions','client_test_attempt_completion_context','psychologist_stage_recommendations','client_stage_transition_confirmations','client_test_assignment_finishes'])
+  const expectedTables=new Set(['client_intakes','client_test_continuations','users','auth_sessions','psychologist_settings','admin_accounts','admin_sessions','audit_logs','protocol_templates','protocol_versions','protocol_stages','test_templates','test_template_versions','test_template_drafts','external_test_links','client_cards','client_invitations','client_accounts','client_login_reservations','client_memberships','client_sessions','client_invitation_setups','client_credential_throttles','client_test_assignments','client_test_attempts','client_test_occurrences','client_test_occurrence_decisions','client_test_results','client_test_result_releases','client_historical_results','client_historical_result_releases','external_methods','external_method_versions','client_external_results','client_external_result_corrections','client_external_historical_results','client_external_historical_result_releases','client_history_import_batches','client_history_import_items','client_card_stage_transitions','client_test_attempt_completion_context','psychologist_stage_recommendations','client_stage_transition_confirmations','client_test_assignment_finishes','external_catalog_tests','external_catalog_test_versions','external_catalog_test_drafts','external_catalog_blocked_urls','external_catalog_mutation_receipts','psychologist_saved_tests','test_template_import_receipts','client_test_bundle_receipts'])
   let created=false,waiting:Promise<unknown>[]=[]
   try{
     for(const db of [a,b,c,d])await guard(db)
     assert.match(schema,/^stage_finish_race_[a-f0-9]{32}$/);await a.query('CREATE SCHEMA "'+schema+'"');created=true
     for(const db of [a,b,c,d]){await db.query('SET search_path TO "'+schema+'"');assert.equal((await db.query('SELECT current_schema() schema')).rows[0].schema,schema)}
-    const files=readdirSync('migrations').filter(f=>f.endsWith('.mjs')).sort();assert.equal(files.length,26)
+    const files=readdirSync('migrations').filter(f=>f.endsWith('.mjs')).sort();assert.equal(files.length,30)
     for(const file of files){
       const migration=await import('../migrations/'+file) as {up(pgm:{sql(s:string):void}):void}
       const statements:string[]=[];migration.up({sql(s){statements.push(s)}})
@@ -51,7 +51,7 @@ test('direct decision/attempt races wait for committed explicit closure and reje
     const today=(await a.query("SELECT to_char((clock_timestamp() AT TIME ZONE 'UTC')::date,'YYYY-MM-DD') date")).rows[0].date
     const input:AssignmentInput={clientRequestId:randomUUID(),schedule:{mode:'calendar',total:3,firstDate:addCalendarDays(today,-7),timeZone:'UTC',earlyOpeningDays:0,intervalDays:7,missedPolicy:'continue'},source:{kind:'BUILT_IN',versionId:version.versionId,resultVisibility:'FULL'}}
     const assignment=(await assignmentService(a).create(owner.id,card,input)).assignment
-    const series=await assignmentService(a).listClientOccurrences(token,clientId,membership,assignment.id)
+    const series=await assignmentService(a).listPsychOccurrences(owner.id,card,assignment.id)
     const current=series.items[1]!,miss=series.items[0]!
     assert.equal(miss.status,'MISSED');assert.equal(current.status,'AVAILABLE')
     const attempt=await attemptService(a).start(token,clientId,membership,assignment.id,current.id)
@@ -83,7 +83,7 @@ test('direct decision/attempt races wait for committed explicit closure and reje
     assert.equal((await a.query('SELECT status FROM client_test_attempts WHERE id=$1',[attempt.attempt.id])).rows[0].status,'DRAFT')
     assert.equal((await a.query('SELECT count(*)::int n FROM client_test_occurrence_decisions WHERE assignment_id=$1',[assignment.id])).rows[0].n,0)
     await assert.rejects(a.query('INSERT INTO client_test_occurrences(assignment_id,slot_no,planned_date,opens_on) VALUES($1,4,$2::date,$2::date)',[assignment.id,today]),{code:'23514',message:'Assignment finished'})
-    await assert.rejects(attemptService(a).submit(token,clientId,membership,assignment.id,1,current.id),{code:'ASSIGNMENT_FINISHED'})
+    await assert.rejects(attemptService(a).submit(token,clientId,membership,assignment.id,1,current.id),{code:'NOT_FOUND'})
     // An orphan finish must be rejected at COMMIT even for privileged SQL.
     await a.query('BEGIN')
     const newAssignment=confirmed.createdAssignmentIds[0]!

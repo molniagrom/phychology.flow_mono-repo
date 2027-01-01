@@ -2,7 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {ApiError,ProtocolError} from '@/shared/api/http'
 import {getClientSession} from '@/entities/client-session'
 import type {BuiltInAssignmentContent} from '@/entities/assignment'
-import type {OccurrenceRef} from '@/entities/occurrence'
+import type {ClientOccurrenceRef} from '@/entities/occurrence'
 import {getClientAttempt,startClientAttempt,saveClientAttempt,submitClientAttempt,saveAttemptSchema,sameAnswers,validPinnedAnswers,type ClientAttempt,type SaveAttemptInput} from '@/entities/client-attempt'
 import {fieldsFromAnswers,snapshotFromFields,type AnswerFields} from './answerDraft'
 
@@ -14,7 +14,7 @@ const authBoundary=(error:unknown)=>error instanceof ApiError&&(error.status===4
 const unavailable=(error:unknown)=>error instanceof ApiError&&(error.status===404||error.code==='ASSIGNMENT_NOT_OPEN'||error.code==='ASSIGNMENT_FINISHED'||error.code==='OCCURRENCE_NOT_CURRENT'||error.code==='OCCURRENCE_PAUSED')
 const ambiguous=(error:unknown)=>!(error instanceof ApiError)||error.status>=500
 
-export function useClientAttempt({actorId,membershipId,assignmentId,content,occurrence,accessBoundary}:{actorId:string;membershipId:string;assignmentId:string;content:BuiltInAssignmentContent;occurrence?:OccurrenceRef;accessBoundary:()=>void}){
+export function useClientAttempt({actorId,membershipId,assignmentId,content,occurrence,accessBoundary}:{actorId:string;membershipId:string;assignmentId:string;content:BuiltInAssignmentContent;occurrence?:ClientOccurrenceRef;accessBoundary:()=>void}){
  const questions=content.questions
  const [state,setState]=useState<'loading'|'ready'|'error'|'retired'>('loading'),[attempt,setAttempt]=useState<ClientAttempt|null>(null)
  const [fields,setFields]=useState<AnswerFields>({}),[position,setPosition]=useState(0),[busy,setBusy]=useState<Busy>(null)
@@ -40,7 +40,7 @@ export function useClientAttempt({actorId,membershipId,assignmentId,content,occu
   if(notify)boundaryRef.current()
  }
  function validAttempt(value:ClientAttempt|null){
-  if(value&&(value.assignmentId!==assignmentId||occurrence&&(!("occurrenceId" in value)||value.occurrenceId!==occurrence.occurrenceId||value.slotNo!==occurrence.slotNo)||attempt&&value.id!==attempt.id||value.position>=questions.length||!validPinnedAnswers(value.answers,questions)))throw new ProtocolError()
+  if(value&&(value.assignmentId!==assignmentId||occurrence&&(!("occurrenceId" in value)||value.occurrenceId!==occurrence.occurrenceId)||attempt&&value.id!==attempt.id||value.position>=questions.length||!validPinnedAnswers(value.answers,questions)))throw new ProtocolError()
   return value
  }
  async function verify(signal:AbortSignal){
@@ -72,7 +72,7 @@ export function useClientAttempt({actorId,membershipId,assignmentId,content,occu
   return()=>{mounted.current=false;retired.current=true;active.current?.abort();active.current=null;window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show)}
  // The surrounding membership/assignment panel is keyed by actor + membership + assignment. It remounts on identity change.
  // eslint-disable-next-line react-hooks/exhaustive-deps
- },[actorId,membershipId,assignmentId,occurrence?.occurrenceId,occurrence?.slotNo])
+ },[actorId,membershipId,assignmentId,occurrence?.occurrenceId])
 
  /** A response may have committed server state even if it is lost. Always verify the current actor before using it. */
  async function run(phase:Exclude<Busy,null>,work:(signal:AbortSignal)=>Promise<ClientAttempt|null>,success:(result:ClientAttempt|null)=>void,failure:(error:unknown)=>void){

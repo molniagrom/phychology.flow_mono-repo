@@ -29,6 +29,8 @@ export function TemplateEditor({initial,copy,busy,ready,save,publish,reload,clos
  const [latest,setLatest]=useState<DraftTemplate|null>(null)
  const [notice,setNotice]=useState('')
  const [confirm,setConfirm]=useState(false),[copyConsent,setCopyConsent]=useState(false)
+ const [closeRequested,setCloseRequested]=useState(false)
+ const safeClose=useRef<HTMLButtonElement>(null),closeButton=useRef<HTMLButtonElement>(null)
  const lock=useRef(false)
  const focus=useRef<string|null>(null)
  const addQuestionButton=useRef<HTMLButtonElement>(null)
@@ -36,6 +38,7 @@ export function TemplateEditor({initial,copy,busy,ready,save,publish,reload,clos
  const optionFocus=useRef<string|null>(null)
  const optionInputs=useRef(new Map<string,HTMLInputElement>())
  useLayoutEffect(()=>{if(confirm)confirmButton.current?.focus()},[confirm])
+ useLayoutEffect(()=>{if(closeRequested)safeClose.current?.focus()},[closeRequested])
  const questionInputs=useRef(new Map<string,HTMLTextAreaElement>())
  useLayoutEffect(()=>{
   if(optionFocus.current){const k=optionFocus.current;optionFocus.current=null;optionInputs.current.get(k)?.focus();return}
@@ -46,6 +49,8 @@ export function TemplateEditor({initial,copy,busy,ready,save,publish,reload,clos
  const valid=canSaveDraft(ack.revision,ack.baseVersionId,draft)
  const canPublish=!dirty&&publishable(draft)
  const needsConsent=ack.scope==='GLOBAL'&&ack.copyAllowed&&!!ack.scoringPlan
+ function requestClose(){if(busy||lock.current)return;if(dirty||problem==='uncertain'||problem==='conflict'){setCloseRequested(true);setConfirm(false)}else close()}
+ function cancelClose(){setCloseRequested(false);requestAnimationFrame(()=>closeButton.current?.focus())}
  function changeField(key:'title'|'author'|'instructions',value:string){setDraft(d=>({...d,[key]:value}));setNotice('');setConfirm(false)}
  function changeQuestion(id:string,change:(q:TemplateQuestion)=>TemplateQuestion){
   setDraft(d=>{const before=d.questions.find(q=>q.id===id);if(!before)return d;const after=change(before);return {...d,questions:d.questions.map(q=>q.id===id?after:q),...('scoringPlan' in d?{scoringPlan:invalidateQuestion(d.scoringPlan,before,after)}:{})}});setNotice('');setConfirm(false)
@@ -89,7 +94,13 @@ export function TemplateEditor({initial,copy,busy,ready,save,publish,reload,clos
   }finally{lock.current=false}
  }
  return <section className="test-templates-panel test-templates-editor" aria-labelledby={baseId+'-heading'}>
-  <div className="test-templates-card-heading"><h2 id={baseId+'-heading'}>{copy.drafts}: {ack.title||copy.untitled}</h2><button type="button" className="button button-outline" disabled={busy} onClick={close}>{copy.close}</button></div>
+  <div className="test-templates-card-heading"><h2 id={baseId+'-heading'}>{copy.drafts}: {ack.title||copy.untitled}</h2><button ref={closeButton} type="button" className="button button-outline" disabled={busy||closeRequested} onClick={requestClose}>{copy.close}</button></div>
+  {closeRequested?<section className="test-templates-panel" aria-labelledby={baseId+'-close'} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();cancelClose()}}}>
+   <h3 id={baseId+'-close'}>{copy.closeDirty}</h3>
+   {dirty&&<p>{copy.closeDirtyNote}</p>}
+   {(problem==='uncertain'||problem==='conflict')&&<p role="alert" className="test-templates-error">{copy.closeUnknownNote}</p>}
+   <div className="test-templates-actions"><button ref={safeClose} type="button" className="button button-outline" onClick={cancelClose}>{copy.continueEditing}</button><button type="button" className="button button-outline" disabled={busy} onClick={close}>{copy.discardClose}</button></div>
+  </section>:<>
   <p className="test-templates-meta">{copy.revision} {ack.revision} · {draft.scoringPlan?copy.scored:copy.unscored}</p><p className="test-templates-muted">{copy.emptyDraft}</p>
   <form className="test-templates-form" noValidate onSubmit={e=>void saveLocal(e)} aria-busy={busy}>
    <label className="test-templates-field">{copy.name}<input autoFocus value={draft.title} maxLength={200} disabled={busy} onChange={e=>changeField('title',e.currentTarget.value)}/></label>
@@ -143,5 +154,6 @@ export function TemplateEditor({initial,copy,busy,ready,save,publish,reload,clos
   </form>
   {preview&&<TemplatePreview content={draft} copy={copy}/> }
   {ack.scoringPlan&&!dirty&&ready&&!busy&&!blocked&&<ScoringPreview key={ack.templateId+':'+ack.baseVersionId+':'+ack.revision} draft={ack} copy={copy} ready={ready} run={runPreview}/>}
+  </>}
  </section>
 }

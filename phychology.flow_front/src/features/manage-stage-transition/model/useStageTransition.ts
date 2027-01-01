@@ -86,7 +86,7 @@ export function useStageTransition({scope,verified,accessBoundary,close}:{scope:
  const catalog=useRecommendationCatalog(actorId,verified&&view.state==='ready'&&view.recommendationState==='ready',add,authBoundary)
  function onSelectRecommendation(source:RecommendationSource,selected:boolean){
   const current=latest.current;if(current.state!=='ready'||current.recommendationState!=='ready'||!current.recommendations.some(s=>sourceKey(s)===sourceKey(source)))return
-  if(selected){add(source);return}
+  if(selected){if(source.kind==='EXTERNAL'&&'linkStatus' in source)return;add(source);return}
   publish({...current,rows:current.rows.filter(r=>sourceKey(r.source)!==sourceKey(source))})
  }
  function onRemoveRow(id:string){const current=latest.current;if(current.state==='ready')publish({...current,rows:current.rows.filter(r=>r.id!==id),error:null})}

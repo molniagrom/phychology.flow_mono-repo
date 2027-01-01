@@ -210,7 +210,8 @@ test('real concurrent request replay serializes on linked card without duplicate
       const next=await import(path) as {up(pgm:{sql(s:string):void}):void}
       sql='';next.up({sql(s){sql=s}});assert.ok(sql);await a.query(sql)
     }
-    await a.query('ALTER TABLE client_test_assignments ADD COLUMN external_method_version_id uuid; CREATE TABLE client_external_results(assignment_id uuid PRIMARY KEY); CREATE TABLE client_test_assignment_finishes(assignment_id uuid PRIMARY KEY,finished_at timestamptz)')
+    await a.query('ALTER TABLE client_test_assignments ADD COLUMN external_method_version_id uuid,ADD COLUMN external_catalog_version_id uuid; CREATE TABLE external_catalog_blocked_urls(url text,released_at timestamptz); CREATE TABLE client_external_results(assignment_id uuid PRIMARY KEY); CREATE TABLE client_test_assignment_finishes(assignment_id uuid PRIMARY KEY,finished_at timestamptz)')
+    await a.query("CREATE FUNCTION lock_external_catalog_url(p_url text) RETURNS void LANGUAGE sql AS $$ SELECT pg_advisory_xact_lock(hashtextextended('external-catalog-url-v1:'||p_url,0)); $$")
     const actor=randomUUID(),card=randomUUID(),version=randomUUID(),stage=randomUUID(),invite=randomUUID()
     await a.query('INSERT INTO users VALUES($1)',[actor])
     await a.query('INSERT INTO protocol_stages VALUES($1,$2)',[version,stage])
@@ -220,7 +221,7 @@ test('real concurrent request replay serializes on linked card without duplicate
     const pid=(await b.query('SELECT pg_backend_pid() pid')).rows[0].pid
     await a.query('BEGIN ISOLATION LEVEL READ COMMITTED');await b.query('BEGIN ISOLATION LEVEL READ COMMITTED')
     await b.query("SET LOCAL lock_timeout='5s'")
-    const input=external()
+    const input=external();if(input.source.kind!=='EXTERNAL')throw new Error('Expected external fixture');input.source.url='https://example.org/'+name
     const first=await assignmentService(a).create(actor,card,input);assert.equal(first.created,true)
     const next=assignmentService(b).create(actor,card,input);pending=next;void next.catch(()=>undefined)
     let blocked=false
@@ -244,7 +245,7 @@ test('real concurrent request replay serializes on linked card without duplicate
     if(created){
       assert.match(name,/^assignment_race_[a-f0-9]{32}$/)
       const tables=(await a.query('SELECT tablename FROM pg_tables WHERE schemaname=$1',[name])).rows.map(r=>r.tablename)
-      assert.ok(tables.every(t=>['users','protocol_stages','client_cards','client_invitations','client_memberships','test_templates','test_template_versions','client_test_assignments','client_test_occurrences','client_test_attempts','client_test_occurrence_decisions','client_external_results','client_test_assignment_finishes'].includes(t)))
+      assert.ok(tables.every(t=>['users','protocol_stages','client_cards','client_invitations','client_memberships','test_templates','test_template_versions','client_test_assignments','client_test_occurrences','client_test_attempts','client_test_occurrence_decisions','client_external_results','client_test_assignment_finishes','external_catalog_blocked_urls'].includes(t)))
       await a.query('DROP SCHEMA "'+name+'" CASCADE')
       assert.equal((await a.query('SELECT to_regnamespace($1) schema',[name])).rows[0].schema,null)
     }

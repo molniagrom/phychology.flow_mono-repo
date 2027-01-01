@@ -45,7 +45,7 @@ test('manual history and trend never fake attempt identity, client excludes owne
 test('independent built-in and manual UUID namespaces do not collide in history or trend',()=>{
  const {visibility,released,...result}=record.result;void visibility;void released
  const manual={...record,result}
- const builtIn={source:'BUILT_IN',recordId:record.recordId,attemptId:record.recordId,assignmentId:id(),occurrenceId:id(),slotNo:1,mode:'single',date:record.date,submittedAt:record.enteredAt,protocol:record.protocol,stage:record.stage,test:record.test,result}
+ const builtIn={source:'BUILT_IN',recordId:record.recordId,attemptId:record.recordId,assignmentId:id(),occurrenceId:id(),mode:'single',date:record.date,submittedAt:record.enteredAt,protocol:record.protocol,stage:record.stage,test:record.test,result}
  assert.equal(clientHistorySchema.safeParse({items:[manual,builtIn],page:1,limit:20,total:2}).success,true)
  const point={recordId:record.recordId,date:record.date,status:'COMPLETE',value:'0.00'}
  assert.equal(trendSchema.safeParse({test:fields.test,scale:{scaleId,aggregation:'SUM'},items:[{...point,source:'BUILT_IN',attemptId:record.recordId,submittedAt:record.enteredAt},{...point,source:'MANUAL_HISTORY',enteredAt:record.enteredAt}],total:2,limit:200,truncated:false}).success,true)

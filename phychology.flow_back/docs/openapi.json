@@ -11,7 +11,10 @@
     }
   ],
   "tags": [
-    {"name":"Primary Intake","description":"Separate unscored optional membership questionnaire; no test assignments, results or scores"},
+    {
+      "name": "Primary Intake",
+      "description": "Separate unscored optional membership questionnaire; no test assignments, results or scores"
+    },
     {
       "name": "Health",
       "description": "Database-backed readiness check"
@@ -3190,7 +3193,7 @@
         ],
         "operationId": "startAdminTestDraft",
         "summary": "Open a persisted draft cloned from current published version",
-        "description": "Template lock checks expected version; existing draft is never overwritten. Noncreator admin cannot start a draft from SCORED.",
+        "description": "Template lock checks expected version; existing draft is never overwritten. Noncreator admin cannot start a draft from SCORED. Lifetime revision strictly increases across publication/deletion and recreation; only new identity starts at 1.",
         "parameters": [
           {
             "name": "X-Expected-Admin-Id",
@@ -3351,7 +3354,7 @@
         ],
         "operationId": "saveAdminTestDraft",
         "summary": "Save draft using revision and base generation preconditions",
-        "description": "Both expectedRevision and nullable expectedBaseVersionId must match. Empty/incomplete draft fields allowed; JSON ≤256KiB. Unsafe methods require configured Origin and actor-keyed local write limiter. Optional scoringPlan: omitted preserves, null clears; exact option/bounds snapshots validated. Explicit scoringPlan from nonauthor is forbidden (403); scored nonauthor draft access returns 404.",
+        "description": "Both expectedRevision and nullable expectedBaseVersionId must match. Empty/incomplete draft fields allowed; JSON ≤256KiB. Unsafe methods require configured Origin and actor-keyed local write limiter. Optional scoringPlan: omitted preserves, null clears; exact option/bounds snapshots validated. Explicit scoringPlan from nonauthor is forbidden (403); scored nonauthor draft access returns 404. Revision is lifetime-monotonic per stable template identity, never reset on draft recreation.",
         "parameters": [
           {
             "name": "X-Expected-Admin-Id",
@@ -3436,6 +3439,148 @@
                     "baseVersionId": null,
                     "updatedAt": "2026-12-30T10:00:00.000Z"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "Origin or author permission denied",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  },
+                  "DRAFT_CONFLICT": {
+                    "value": {
+                      "error": {
+                        "code": "DRAFT_CONFLICT",
+                        "message": "Черновик уже изменён. Загрузите текущую ревизию"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "deleteAdminTestDraft",
+        "summary": "Delete only the exact saved draft revision",
+        "description": "Explicit draft-only deletion. Requires matching expectedRevision and nullable expectedBaseVersionId, real scoped session and expected actor; no query; strict JSON ≤16KiB. Published versions, assignments, results and stable template identity remain intact. No blind automatic retry: already absent returns 404, stale revision/base returns 409 DRAFT_CONFLICT. Lifetime monotonic revision never resets on same-base draft recreation.",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteTestDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exact draft deleted",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteTestDraftReceipt"
                 }
               }
             }
@@ -4475,7 +4620,7 @@
         ],
         "operationId": "startPsychologistTestDraft",
         "summary": "Open a persisted draft cloned from current published version",
-        "description": "Template lock checks expected version; existing draft is never overwritten. Noncreator admin cannot start a draft from SCORED.",
+        "description": "Template lock checks expected version; existing draft is never overwritten. Noncreator admin cannot start a draft from SCORED. Lifetime revision strictly increases across publication/deletion and recreation; only new identity starts at 1.",
         "parameters": [
           {
             "name": "X-Expected-Psychologist-Id",
@@ -4639,7 +4784,7 @@
         ],
         "operationId": "savePsychologistTestDraft",
         "summary": "Save draft using revision and base generation preconditions",
-        "description": "Both expectedRevision and nullable expectedBaseVersionId must match. Empty/incomplete draft fields allowed; JSON ≤256KiB. Unsafe methods require configured Origin and actor-keyed local write limiter. Optional scoringPlan: omitted preserves, null clears; exact option/bounds snapshots validated. Explicit scoringPlan from nonauthor is forbidden (403); scored nonauthor draft access returns 404.",
+        "description": "Both expectedRevision and nullable expectedBaseVersionId must match. Empty/incomplete draft fields allowed; JSON ≤256KiB. Unsafe methods require configured Origin and actor-keyed local write limiter. Optional scoringPlan: omitted preserves, null clears; exact option/bounds snapshots validated. Explicit scoringPlan from nonauthor is forbidden (403); scored nonauthor draft access returns 404. Revision is lifetime-monotonic per stable template identity, never reset on draft recreation.",
         "parameters": [
           {
             "name": "X-Expected-Psychologist-Id",
@@ -4724,6 +4869,151 @@
                     "baseVersionId": null,
                     "updatedAt": "2026-12-30T10:00:00.000Z"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "Origin or author permission denied",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "Unmet session, draft or version precondition",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SESSION_CHANGED": {
+                    "value": {
+                      "error": {
+                        "code": "SESSION_CHANGED",
+                        "message": "Сессия изменилась. Обновите кабинет"
+                      }
+                    }
+                  },
+                  "DRAFT_CONFLICT": {
+                    "value": {
+                      "error": {
+                        "code": "DRAFT_CONFLICT",
+                        "message": "Черновик уже изменён. Загрузите текущую ревизию"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "operationId": "deletePsychologistTestDraft",
+        "summary": "Delete only the exact saved draft revision",
+        "description": "Explicit draft-only deletion. Requires matching expectedRevision and nullable expectedBaseVersionId, real scoped session and expected actor; no query; strict JSON ≤16KiB. Published versions, assignments, results and stable template identity remain intact. No blind automatic retry: already absent returns 404, stale revision/base returns 409 DRAFT_CONFLICT. Lifetime monotonic revision never resets on same-base draft recreation.",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteTestDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exact draft deleted",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteTestDraftReceipt"
                 }
               }
             }
@@ -5322,7 +5612,7 @@
             "$ref": "#/components/responses/OriginForbidden"
           },
           "409": {
-            "description": "Session changed",
+            "description": "Session changed; EXTERNAL_URL_BLOCKED for exact blocked source",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -5335,12 +5625,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "error": {
-                    "code": "SESSION_CHANGED",
-                    "message": "Сессия изменилась. Обновите кабинет"
-                  }
                 }
               }
             }
@@ -8321,7 +8605,7 @@
         ],
         "operationId": "createPsychAssignment",
         "summary": "Create one manually scheduled assignment",
-        "description": "Exact accessible published version or validated external HTTPS metadata, linked owner-only card with pinned protocol/stage. Single or built-in recurring calendar CONTINUE/PAUSE or afterCompletion. Explicit IANA zone, civil dates, total/interval/early days. External single only. Same canonical replay 200; mismatch409. No automatic replacement, extension, automatic assignment or clinical interpretations. Exact Origin and JSON <=16KiB. SCORED requires SCORES_ONLY or AFTER_REVIEW. UNSCORED requires FULL or AFTER_REVIEW. Mismatch returns 422.",
+        "description": "Exact accessible published version or validated external HTTPS metadata, linked owner-only card with pinned protocol/stage. Single or built-in recurring calendar CONTINUE/PAUSE or afterCompletion. Explicit IANA zone, civil dates, total/interval/early days. External single only. Same canonical replay 200; mismatch409. No automatic replacement, extension, automatic assignment or clinical interpretations. Exact Origin and JSON <=16KiB. SCORED requires SCORES_ONLY or AFTER_REVIEW. UNSCORED requires FULL or AFTER_REVIEW. Mismatch returns 422. External catalog source is exact current version only, server snapshot and one-way assignment; explicit URL block check. Existing direct EXTERNAL remains supported.",
         "security": [
           {
             "PfSession": []
@@ -8354,7 +8638,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AssignmentCreateRequest"
+                "$ref": "#/components/schemas/AssignmentCreateWithCatalogRequest"
               }
             }
           }
@@ -8514,7 +8798,7 @@
             }
           },
           "409": {
-            "description": "Stale actor or mismatched request replay",
+            "description": "Stale actor or mismatched request replay; EXTERNAL_URL_BLOCKED for exact blocked source",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -8550,7 +8834,8 @@
                           "type": "string",
                           "enum": [
                             "SESSION_CHANGED",
-                            "ASSIGNMENT_CONFLICT"
+                            "ASSIGNMENT_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED"
                           ]
                         },
                         "message": {
@@ -19217,7 +19502,7 @@
             }
           },
           "409": {
-            "description": "Actor, stage selection, replay or recommendation revision conflict",
+            "description": "Actor, stage selection, replay or recommendation revision conflict; EXTERNAL_URL_BLOCKED for exact blocked source",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -19254,7 +19539,8 @@
                           "enum": [
                             "SESSION_CHANGED",
                             "STAGE_TRANSITION_CONFLICT",
-                            "RECOMMENDATIONS_CONFLICT"
+                            "RECOMMENDATIONS_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED"
                           ]
                         },
                         "message": {
@@ -19417,7 +19703,7 @@
             }
           },
           "409": {
-            "description": "Actor, stage selection, replay or recommendation revision conflict",
+            "description": "Actor, stage selection, replay or recommendation revision conflict; EXTERNAL_URL_BLOCKED for exact blocked source",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -19454,7 +19740,8 @@
                           "enum": [
                             "SESSION_CHANGED",
                             "STAGE_TRANSITION_CONFLICT",
-                            "RECOMMENDATIONS_CONFLICT"
+                            "RECOMMENDATIONS_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED"
                           ]
                         },
                         "message": {
@@ -19641,7 +19928,7 @@
             }
           },
           "409": {
-            "description": "Actor, stage selection, replay or recommendation revision conflict",
+            "description": "Actor, stage selection, replay or recommendation revision conflict; EXTERNAL_URL_BLOCKED for exact blocked source",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -19678,7 +19965,8 @@
                           "enum": [
                             "SESSION_CHANGED",
                             "STAGE_TRANSITION_CONFLICT",
-                            "RECOMMENDATIONS_CONFLICT"
+                            "RECOMMENDATIONS_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED"
                           ]
                         },
                         "message": {
@@ -20093,6 +20381,2769 @@
             "$ref": "#/components/responses/InternalError"
           }
         }
+      }
+    },
+    "/api/v1/admin/external-test-catalog": {
+      "get": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "listAdminExternalCatalog",
+        "summary": "List global external catalog cards",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ALL",
+                "DRAFT",
+                "ACTIVE",
+                "ARCHIVED"
+              ],
+              "default": "ALL"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": ""
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful scoped operation",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCatalogCardPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "description": "Operator sees active, archived and drafts; blocked URL is non-clickable operator text. Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required."
+      }
+    },
+    "/api/v1/admin/external-test-catalog/drafts": {
+      "post": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "createExternalCatalogDraft",
+        "summary": "Create external catalog draft",
+        "description": "Admin mutation receipt scopes exact request UUID, operation, target and canonical payload. Exact replay returns original result at this endpoint status; mismatch/stale returns409. No publication or assignment. Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required.",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created or exact idempotent replay",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCatalogDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "Origin or author permission denied",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalCatalogDraftCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/external-test-catalog/{id}/draft": {
+      "get": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "getExternalCatalogDraft",
+        "summary": "Read catalog draft",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful scoped operation",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCatalogDraftResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "description": " Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required."
+      },
+      "patch": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "patchExternalCatalogDraft",
+        "summary": "Save exact draft revision and base",
+        "description": "Admin mutation receipt scopes exact request UUID, operation, target and canonical payload. Exact replay returns original result at this endpoint status; mismatch/stale returns409. Exact revision and base version prevent stale recreation. Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required.",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful scoped operation",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCatalogDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "Origin or author permission denied",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalCatalogDraftPatch"
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "startExternalCatalogDraft",
+        "summary": "Start next draft from exact published version",
+        "description": "Admin mutation receipt scopes exact request UUID, operation, target and canonical payload. Exact replay returns original result at this endpoint status; mismatch/stale returns409. No overwrite of existing draft. Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required.",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created or exact idempotent replay",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCatalogDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "Origin or author permission denied",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalCatalogDraftStart"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/external-test-catalog/{id}/publish": {
+      "post": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "publishExternalCatalogVersion",
+        "summary": "Publish immutable external catalog version",
+        "description": "Admin mutation receipt scopes exact request UUID, operation, target and canonical payload. Exact replay returns original result at this endpoint status; mismatch/stale returns409. Exact canonical URL block and duplicate check; no outbound fetch. Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required.",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful scoped operation",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCatalogCardResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "Origin or author permission denied",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalCatalogPublish"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/external-test-catalog/{id}/archive": {
+      "post": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "archiveExternalCatalogTest",
+        "summary": "Archive external catalog card",
+        "description": "Admin mutation receipt scopes exact request UUID, operation, target and canonical payload. Exact replay returns original result at this endpoint status; mismatch/stale returns409. No deletion of existing assignments or results. Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required.",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful scoped operation",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCatalogCardResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "Origin or author permission denied",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalCatalogArchive"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/external-test-catalog/blocks": {
+      "get": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "listExternalCatalogBlocks",
+        "summary": "List exact URL block registry",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": ""
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful scoped operation",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCatalogBlockPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "description": "Admin only; URL plain operator text. Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required."
+      },
+      "post": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "blockExternalCatalogUrl",
+        "summary": "Block exact canonical URL",
+        "description": "Admin mutation receipt scopes exact request UUID, operation, target and canonical payload. Exact replay returns original result at this endpoint status; mismatch/stale returns409. Retains history, suppresses URL in protected DTO projections. Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required.",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created or exact idempotent replay",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCatalogBlockResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "Origin or author permission denied",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalCatalogBlockCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/external-test-catalog/blocks/{id}/release": {
+      "post": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "releaseExternalCatalogUrlBlock",
+        "summary": "Release exact block revision",
+        "description": "Admin mutation receipt scopes exact request UUID, operation, target and canonical payload. Exact replay returns original result at this endpoint status; mismatch/stale returns409. Explicit operator decision. Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required.",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful scoped operation",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCatalogBlockResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "Origin or author permission denied",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/TestCatalogNotFound"
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalCatalogBlockRelease"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/external-test-catalog": {
+      "get": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "operationId": "listPsychExternalCatalog",
+        "summary": "List published global external versions",
+        "description": "Active current versions only; blocked metadata omits URL. Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": ""
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful scoped operation",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCatalogVersionPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/external-test-catalog/versions/{versionId}": {
+      "get": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "operationId": "getPsychExternalCatalogVersion",
+        "summary": "Read exact current global external version",
+        "description": "Archived/non-current unavailable; blocked metadata no URL. Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful scoped operation",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCatalogVersionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/saved-tests": {
+      "get": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "operationId": "listSavedTestReferences",
+        "summary": "List own saved global test references",
+        "description": "Logical catalog references, not copies; current versions, archived item null; no scoring keys. Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful scoped operation",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedTestPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/psychologist/saved-tests/{kind}/{id}": {
+      "put": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "operationId": "saveGlobalTestReference",
+        "summary": "Save own reference to a published global test",
+        "description": "Idempotent reference only, no copy/assignment. No request body. Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "BUILT_IN",
+                "EXTERNAL"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful scoped operation",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedTestState"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "External Test Catalog"
+        ],
+        "operationId": "removeGlobalTestReference",
+        "summary": "Remove own reference",
+        "description": "Idempotent removal of reference only, never source/assignment deletion. No request body. Exact session/expected actor, local 120 requests/min per actor and router, no-store/no-referrer; strict JSON ≤16KiB when required.",
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "description": "Session precondition: must match the psychologist ID returned by /api/v1/auth/me. Missing, malformed, repeated or mismatched value returns 409 SESSION_CHANGED. Authentication and authorization still use pf_session.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "fb9e4e22-c3fb-45ab-8a12-906cb94123aa"
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "BUILT_IN",
+                "EXTERNAL"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful scoped operation",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedTestState"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/RoleForbidden"
+          },
+          "404": {
+            "description": "Foreign, missing, or unlinked resource",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SESSION_CHANGED, CATALOG_CONFLICT, EXTERNAL_URL_BLOCKED or CATALOG_URL_DUPLICATE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "CATALOG_CONFLICT",
+                            "EXTERNAL_URL_BLOCKED",
+                            "CATALOG_URL_DUPLICATE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/test-templates/import-reviewed": {
+      "post": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "operationId": "importReviewedAdminTest",
+        "summary": "Atomically create reviewed imported built-in test draft",
+        "parameters": [
+          {
+            "name": "X-Expected-Admin-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewedTestImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exact request replay; no current draft data",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewedTestImportReplay"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New logical template, populated draft and receipt atomically committed",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewedTestImportCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "409": {
+            "description": "SESSION_CHANGED or IMPORT_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "IMPORT_CONFLICT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "description": "Only explicit confirmed reviewed structured content, no raw PDF or scoring rules. Creates GLOBAL draft with copyAllowed=false. Exact actor/session, Origin and lifetime revision. Actor-scoped UUID receipt, canonical content digest; first creates draft201, exact replay200 gives original identity/revision with null draft (never resurrect or overwrite), changed payload409 IMPORT_CONFLICT. Existing draft editor and separate publication. Strict JSON ≤256KiB, no query."
+      }
+    },
+    "/api/v1/psychologist/test-templates/import-reviewed": {
+      "post": {
+        "tags": [
+          "Test Template Catalog"
+        ],
+        "security": [
+          {
+            "PfSession": []
+          }
+        ],
+        "operationId": "importReviewedPsychologistTest",
+        "summary": "Atomically create reviewed imported built-in test draft",
+        "parameters": [
+          {
+            "name": "X-Expected-Psychologist-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Stale-session precondition; actual cookie actor must match. Missing/mismatch returns 409 SESSION_CHANGED. Header does not authenticate."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewedTestImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exact request replay; no current draft data",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewedTestImportReplay"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New logical template, populated draft and receipt atomically committed",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewedTestImportCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidJson"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginForbidden"
+          },
+          "409": {
+            "description": "SESSION_CHANGED or IMPORT_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "SESSION_CHANGED",
+                            "IMPORT_CONFLICT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "423": {
+            "$ref": "#/components/responses/PsychSessionLocked"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "description": "Only explicit confirmed reviewed structured content, no raw PDF or scoring rules. Creates own PERSONAL draft. Exact actor/session, Origin and lifetime revision. Actor-scoped UUID receipt, canonical content digest; first creates draft201, exact replay200 gives original identity/revision with null draft (never resurrect or overwrite), changed payload409 IMPORT_CONFLICT. Existing draft editor and separate publication. Strict JSON ≤256KiB, no query."
       }
     }
   },
@@ -21301,7 +24352,8 @@
           "revision": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 2147483647
+            "maximum": 2147483647,
+            "description": "Lifetime monotonic per stable template: a newly created identity begins at 1, later recreated drafts use a greater revision."
           },
           "baseVersionId": {
             "type": [
@@ -21399,7 +24451,8 @@
           "revision": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 2147483647
+            "maximum": 2147483647,
+            "description": "Lifetime monotonic per stable template: a newly created identity begins at 1, later recreated drafts use a greater revision."
           },
           "baseVersionId": {
             "type": [
@@ -21816,42 +24869,81 @@
         }
       },
       "ExternalTestLink": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "id",
-          "title",
-          "url",
-          "sourceNote",
-          "createdAt"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "url",
+              "sourceNote",
+              "createdAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "No NUL characters.",
+                "minLength": 1
+              },
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 2048,
+                "description": "Public-looking HTTPS DNS hostname; no credentials, local/private suffix, IP, query or custom non-default port. Fragment accepted. No server lookup/fetch."
+              },
+              "sourceNote": {
+                "type": "string",
+                "maxLength": 500,
+                "description": "No NUL characters."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
           },
-          "title": {
-            "type": "string",
-            "maxLength": 200,
-            "description": "No NUL characters.",
-            "minLength": 1
-          },
-          "url": {
-            "type": "string",
-            "format": "uri",
-            "maxLength": 2048,
-            "description": "Public-looking HTTPS DNS hostname; no credentials, local/private suffix, IP, query or custom non-default port. Fragment accepted. No server lookup/fetch."
-          },
-          "sourceNote": {
-            "type": "string",
-            "maxLength": 500,
-            "description": "No NUL characters."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "sourceNote",
+              "createdAt",
+              "linkStatus"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "No NUL characters.",
+                "minLength": 1
+              },
+              "sourceNote": {
+                "type": "string",
+                "maxLength": 500,
+                "description": "No NUL characters."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "linkStatus": {
+                "const": "BLOCKED"
+              }
+            }
           }
-        }
+        ]
       },
       "ExternalTestLinkCreateRequest": {
         "type": "object",
@@ -22638,6 +25730,51 @@
               "externalCompleted": {
                 "type": "boolean",
                 "description": "Present with exact methodVersionId only; terminal manual result exists."
+              },
+              "catalogVersionId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "title",
+              "sourceNote",
+              "linkStatus"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "EXTERNAL"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "sourceNote": {
+                "type": "string",
+                "maxLength": 500,
+                "default": ""
+              },
+              "methodVersionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "externalCompleted": {
+                "type": "boolean",
+                "description": "Present with exact methodVersionId only; terminal manual result exists."
+              },
+              "catalogVersionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "linkStatus": {
+                "const": "BLOCKED"
               }
             }
           }
@@ -22910,6 +26047,29 @@
                 "format": "uri",
                 "maxLength": 2048,
                 "description": "Validated public-looking HTTPS URL; no userinfo, query, IP/private/local host or outbound server fetch."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "title",
+              "linkStatus"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "EXTERNAL"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "linkStatus": {
+                "const": "BLOCKED"
               }
             }
           }
@@ -28651,6 +31811,43 @@
                 "minimum": 1
               }
             }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "methodVersionId",
+              "title",
+              "sourceNote",
+              "versionNumber",
+              "linkStatus"
+            ],
+            "properties": {
+              "kind": {
+                "const": "EXTERNAL"
+              },
+              "methodVersionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "sourceNote": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "versionNumber": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "linkStatus": {
+                "const": "BLOCKED"
+              }
+            }
           }
         ]
       },
@@ -29099,6 +32296,995 @@
             "type": "integer",
             "minimum": 2,
             "maximum": 60
+          }
+        }
+      },
+      "DeleteTestDraftRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedRevision",
+          "expectedBaseVersionId"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedBaseVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "DeleteTestDraftReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "templateId",
+          "deletedRevision",
+          "baseVersionId",
+          "deleted"
+        ],
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deletedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "baseVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "deleted": {
+            "const": true
+          }
+        }
+      },
+      "ExternalCatalogAdminVersion": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionNumber": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "sourceNote": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverKey": {
+            "const": "DEFAULT"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Canonical public-looking HTTPS URL, no query/userinfo/IP/local host; fragment retained; no server fetch."
+          },
+          "availability": {
+            "enum": [
+              "AVAILABLE",
+              "BLOCKED"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "versionId",
+          "versionNumber",
+          "title",
+          "sourceNote",
+          "publishedAt",
+          "coverKey",
+          "url",
+          "availability"
+        ]
+      },
+      "ExternalCatalogVersion": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "versionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "versionNumber": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              "sourceNote": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "publishedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "coverKey": {
+                "const": "DEFAULT"
+              },
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 2048,
+                "description": "Canonical public-looking HTTPS URL, no query/userinfo/IP/local host; fragment retained; no server fetch."
+              },
+              "availability": {
+                "const": "AVAILABLE"
+              }
+            },
+            "required": [
+              "id",
+              "versionId",
+              "versionNumber",
+              "title",
+              "sourceNote",
+              "publishedAt",
+              "coverKey",
+              "url",
+              "availability"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "versionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "versionNumber": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              "sourceNote": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "publishedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "coverKey": {
+                "const": "DEFAULT"
+              },
+              "availability": {
+                "const": "BLOCKED"
+              }
+            },
+            "required": [
+              "id",
+              "versionId",
+              "versionNumber",
+              "title",
+              "sourceNote",
+              "publishedAt",
+              "coverKey",
+              "availability"
+            ]
+          }
+        ]
+      },
+      "ExternalCatalogCard": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "ARCHIVED"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "currentVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "hasDraft": {
+            "type": "boolean"
+          },
+          "draftTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExternalCatalogAdminVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "revision",
+          "currentVersionId",
+          "hasDraft",
+          "draftTitle",
+          "version"
+        ]
+      },
+      "ExternalCatalogDraft": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "baseVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Canonical public-looking HTTPS URL, no query/userinfo/IP/local host; fragment retained; no server fetch."
+          },
+          "sourceNote": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "coverKey": {
+            "const": "DEFAULT"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "baseVersionId",
+          "title",
+          "url",
+          "sourceNote",
+          "coverKey"
+        ]
+      },
+      "ExternalCatalogBlock": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Canonical public-looking HTTPS URL, no query/userinfo/IP/local host; fragment retained; no server fetch."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "blockedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "releasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "reason",
+          "revision",
+          "blockedAt",
+          "releasedAt"
+        ]
+      },
+      "ExternalCatalogCardPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/ExternalCatalogCard"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ]
+      },
+      "ExternalCatalogVersionPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/ExternalCatalogVersion"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ]
+      },
+      "ExternalCatalogBlockPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/ExternalCatalogBlock"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ]
+      },
+      "ExternalCatalogDraftResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/ExternalCatalogDraft"
+          }
+        },
+        "required": [
+          "draft"
+        ]
+      },
+      "ExternalCatalogCardResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/ExternalCatalogCard"
+          }
+        },
+        "required": [
+          "card"
+        ]
+      },
+      "ExternalCatalogVersionResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ExternalCatalogVersion"
+          }
+        },
+        "required": [
+          "item"
+        ]
+      },
+      "ExternalCatalogBlockResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "block": {
+            "$ref": "#/components/schemas/ExternalCatalogBlock"
+          }
+        },
+        "required": [
+          "block"
+        ]
+      },
+      "ExternalCatalogDraftCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Canonical public-looking HTTPS URL, no query/userinfo/IP/local host; fragment retained; no server fetch."
+          },
+          "sourceNote": {
+            "type": "string",
+            "maxLength": 500,
+            "default": ""
+          }
+        },
+        "required": [
+          "clientRequestId",
+          "title",
+          "url"
+        ]
+      },
+      "ExternalCatalogDraftPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Canonical public-looking HTTPS URL, no query/userinfo/IP/local host; fragment retained; no server fetch."
+          },
+          "sourceNote": {
+            "type": "string",
+            "maxLength": 500,
+            "default": ""
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483646
+          },
+          "expectedBaseVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "clientRequestId",
+          "title",
+          "url",
+          "expectedRevision",
+          "expectedBaseVersionId"
+        ]
+      },
+      "ExternalCatalogDraftStart": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "clientRequestId",
+          "expectedVersionId"
+        ]
+      },
+      "ExternalCatalogPublish": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483646
+          },
+          "expectedBaseVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "clientRequestId",
+          "expectedRevision",
+          "expectedBaseVersionId"
+        ]
+      },
+      "ExternalCatalogArchive": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483646
+          }
+        },
+        "required": [
+          "clientRequestId",
+          "expectedRevision"
+        ]
+      },
+      "ExternalCatalogBlockCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Canonical public-looking HTTPS URL, no query/userinfo/IP/local host; fragment retained; no server fetch."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "clientRequestId",
+          "url",
+          "reason"
+        ]
+      },
+      "ExternalCatalogBlockRelease": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483646
+          }
+        },
+        "required": [
+          "clientRequestId",
+          "expectedRevision"
+        ]
+      },
+      "SavedTestReference": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "savedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "kind": {
+                "const": "BUILT_IN"
+              },
+              "availability": {
+                "const": "AVAILABLE"
+              },
+              "item": {
+                "$ref": "#/components/schemas/PublishedTestTemplateSummary"
+              }
+            },
+            "required": [
+              "id",
+              "savedAt",
+              "kind",
+              "availability",
+              "item"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "savedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "kind": {
+                "const": "EXTERNAL"
+              },
+              "availability": {
+                "enum": [
+                  "AVAILABLE",
+                  "BLOCKED"
+                ]
+              },
+              "item": {
+                "$ref": "#/components/schemas/ExternalCatalogVersion"
+              }
+            },
+            "required": [
+              "id",
+              "savedAt",
+              "kind",
+              "availability",
+              "item"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "savedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "kind": {
+                "enum": [
+                  "BUILT_IN",
+                  "EXTERNAL"
+                ]
+              },
+              "availability": {
+                "const": "UNAVAILABLE"
+              },
+              "item": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "id",
+              "savedAt",
+              "kind",
+              "availability",
+              "item"
+            ]
+          }
+        ]
+      },
+      "SavedTestPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/SavedTestReference"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ]
+      },
+      "SavedTestState": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "saved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "saved"
+        ]
+      },
+      "AssignmentCreateWithCatalogRequest": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AssignmentCreateRequest"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "clientRequestId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "schedule": {
+                "$ref": "#/components/schemas/SingleAssignmentScheduleInput"
+              },
+              "source": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "EXTERNAL"
+                  },
+                  "catalogVersionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "methodVersionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "catalogVersionId"
+                ]
+              }
+            },
+            "required": [
+              "clientRequestId",
+              "schedule",
+              "source"
+            ]
+          }
+        ]
+      },
+      "ReviewedTestImportRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "clientRequestId",
+          "confirmed",
+          "title",
+          "author",
+          "instructions",
+          "questions"
+        ],
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmed": {
+            "const": true
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "No NUL characters."
+          },
+          "author": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "No NUL characters."
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "No NUL characters."
+          },
+          "questions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 60,
+            "description": "Exactly reviewed unique question IDs, 1–60. Explicit question type and required flag; all question content must pass final generic publicationContent validation. No scoring plan or PDF bytes.",
+            "items": {
+              "$ref": "#/components/schemas/TestDraftQuestion"
+            }
+          }
+        }
+      },
+      "ReviewedTestImportCreated": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "templateId",
+          "draftRevision",
+          "draft"
+        ],
+        "properties": {
+          "status": {
+            "const": "CREATED"
+          },
+          "templateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "draftRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "draft": {
+            "$ref": "#/components/schemas/TestTemplateDraft"
+          }
+        }
+      },
+      "ReviewedTestImportReplay": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "templateId",
+          "draftRevision",
+          "draft"
+        ],
+        "properties": {
+          "status": {
+            "const": "REPLAY"
+          },
+          "templateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "draftRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "draft": {
+            "type": "null"
           }
         }
       }

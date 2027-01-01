@@ -1,3 +1,4 @@
+import {blockedUrlProjection} from '../external-test-catalog/url-block.js'
 import type {Pool,PoolClient} from 'pg'
 import type {AssignmentInput,AssignmentPage,OccurrenceDecisionInput} from './assignment.schemas.js'
 import type {DecisionRow} from '../therapy-domain/series-state.js'
@@ -9,7 +10,7 @@ export type AssignmentRow=SeriesRowFields&{
  id:string;cardId:string;protocolVersionId:string;stageId:string;createdAt:Date|string;
  firstDate:string;timeZone:string;earlyOpeningDays:number;opensOn:string;availability:Availability;
  kind:'BUILT_IN'|'EXTERNAL';versionId:string|null;versionNumber:number|null;versionTitle:string|null;
- resultVisibility:'FULL'|'AFTER_REVIEW'|'SCORES_ONLY'|null;externalTitle:string|null;externalUrl:string|null;externalSourceNote:string|null;externalMethodVersionId:string|null;externalCompleted:boolean;
+ resultVisibility:'FULL'|'AFTER_REVIEW'|'SCORES_ONLY'|null;externalTitle:string|null;externalUrl:string|null;externalSourceNote:string|null;externalMethodVersionId:string|null;externalCompleted:boolean;externalCatalogVersionId?:string|null;externalBlocked?:boolean;
 }
 export type LinkedCardRow={protocol_version_id:string;stage_id:string}
 const projection=`
@@ -19,7 +20,7 @@ const projection=`
     CASE WHEN (statement_timestamp() AT TIME ZONE a.time_zone)::date<a.opens_on THEN 'NOT_YET_OPEN'
          WHEN (statement_timestamp() AT TIME ZONE a.time_zone)::date<a.first_date THEN 'AVAILABLE_EARLY' ELSE 'AVAILABLE' END AS availability,
     a.kind,a.test_version_id AS "versionId",v.version_number AS "versionNumber",v.title AS "versionTitle",
-    a.result_visibility AS "resultVisibility",a.external_title AS "externalTitle",a.external_url AS "externalUrl",a.external_source_note AS "externalSourceNote",a.external_method_version_id AS "externalMethodVersionId",
+    a.result_visibility AS "resultVisibility",a.external_title AS "externalTitle",a.external_url AS "externalUrl",a.external_source_note AS "externalSourceNote",a.external_method_version_id AS "externalMethodVersionId",a.external_catalog_version_id AS "externalCatalogVersionId",${blockedUrlProjection('a.external_url')} AS "externalBlocked",
     EXISTS(SELECT 1 FROM client_external_results r WHERE r.assignment_id=a.id) AS "externalCompleted", ${seriesColumns}
   FROM client_test_assignments a LEFT JOIN test_template_versions v ON v.id=a.test_version_id
 `
@@ -70,15 +71,15 @@ export function assignmentQueries(db:PoolClient){
     async accessibleExternalMethod(owner:string,versionId:string){
       return Boolean((await db.query('SELECT 1 FROM external_method_versions v JOIN external_methods m ON m.id=v.method_id WHERE v.id=$1 AND m.owner_psychologist_id=$2',[versionId,owner])).rowCount)
     },
-    async insert(id:string,owner:string,cardId:string,card:LinkedCardRow,input:AssignmentInput){
+    async insert(id:string,owner:string,cardId:string,card:LinkedCardRow,input:AssignmentInput,catalogVersionId:string|null=null){
       const {schedule:s,source:src}=input
       await db.query(`INSERT INTO client_test_assignments(id,card_id,owner_psychologist_id,client_request_id,protocol_version_id,stage_id,kind,
-        test_version_id,result_visibility,external_title,external_url,external_source_note,first_date,time_zone,early_opening_days,schedule_mode,total_slots,interval_days,missed_policy,external_method_version_id)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::date,$14,$15,$16,$17,$18,$19,$20)`,[
+        test_version_id,result_visibility,external_title,external_url,external_source_note,first_date,time_zone,early_opening_days,schedule_mode,total_slots,interval_days,missed_policy,external_method_version_id,external_catalog_version_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::date,$14,$15,$16,$17,$18,$19,$20,$21)`,[
         id,cardId,owner,input.clientRequestId,card.protocol_version_id,card.stage_id,src.kind,
         src.kind==='BUILT_IN'?src.versionId:null,src.kind==='BUILT_IN'?src.resultVisibility:null,
         src.kind==='EXTERNAL'?src.title:null,src.kind==='EXTERNAL'?src.url:null,src.kind==='EXTERNAL'?src.sourceNote:null,
-        s.firstDate,s.timeZone,s.earlyOpeningDays,s.mode,s.total,s.mode==='single'?null:s.intervalDays,s.mode==='calendar'?s.missedPolicy:null,src.kind==='EXTERNAL'?src.methodVersionId??null:null])
+        s.firstDate,s.timeZone,s.earlyOpeningDays,s.mode,s.total,s.mode==='single'?null:s.intervalDays,s.mode==='calendar'?s.missedPolicy:null,src.kind==='EXTERNAL'?src.methodVersionId??null:null,catalogVersionId])
       return (await db.query<AssignmentRow>(projection+' WHERE a.id=$1 AND a.card_id=$2 AND a.owner_psychologist_id=$3',[id,cardId,owner])).rows[0]
     },
     listOwned(owner:string,cardId:string,page:AssignmentPage){

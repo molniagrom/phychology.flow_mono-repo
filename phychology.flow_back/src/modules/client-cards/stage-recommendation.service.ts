@@ -1,3 +1,4 @@
+import {lockExternalUrl,externalUrlBlocked} from '../external-test-catalog/url-block.js'
 import {createHash,randomUUID} from 'node:crypto'
 import type {PoolClient} from 'pg'
 import {z} from 'zod'
@@ -45,10 +46,14 @@ export function stageRecommendationService(db:PoolClient){
     if(!await queries.stage(owner,versionId,stageId))throw missing()
     const cfg=await queries.config(owner,versionId,stageId),parsed=storedItems.safeParse(cfg.items)
     if(!parsed.success)throw invalid()
-    return {revision:cfg.revision,items:(await describe(owner,parsed.data)).map(r=>r.item)}
+    const items=await Promise.all((await describe(owner,parsed.data)).map(async ({item})=>{
+      if(item.kind==='EXTERNAL'&&await externalUrlBlocked(db,item.url)){const {url:_url,...rest}=item;return {...rest,linkStatus:'BLOCKED' as const}}
+      return item
+    }))
+    return {revision:cfg.revision,items}
   }
   async function validate(owner:string,input:PlanInput['items'][number]){
-    try{await assignments.validate(owner,input)}catch(e){if(e instanceof AssignmentError){if(e.code==='NOT_FOUND')throw missing();throw invalid()}throw e}
+    try{await assignments.validate(owner,input)}catch(e){if(e instanceof AssignmentError){if(e.code==='NOT_FOUND')throw missing();if(e.code==='EXTERNAL_URL_BLOCKED')throw new AuthError(409,'EXTERNAL_URL_BLOCKED','External URL blocked');throw invalid()}throw e}
   }
   async function prepare(owner:string,cardId:string,input:PlanInput){
     const card=await stages.card(owner,cardId,true);if(!card)throw missing()
@@ -57,6 +62,7 @@ export function stageRecommendationService(db:PoolClient){
     await queries.lockConfig(owner,card.protocolVersionId,input.targetStageId)
     const cfg=await readConfig(owner,card.protocolVersionId,input.targetStageId)
     if(cfg.revision!==input.expectedRecommendationsRevision)throw configConflict()
+    for(const url of [...new Set(input.items.flatMap(item=>item.source.kind==='EXTERNAL'?[item.source.url]:[]))].sort())await lockExternalUrl(db,url)
     const ids=new Set<string>()
     for(const item of input.items){
       if(ids.has(item.clientRequestId))throw invalid();ids.add(item.clientRequestId)
@@ -94,6 +100,7 @@ export function stageRecommendationService(db:PoolClient){
       await queries.lockConfig(owner,versionId,stageId)
       if(!await queries.stage(owner,versionId,stageId))throw missing()
       const cfg=await queries.config(owner,versionId,stageId);if(cfg.revision!==input.expectedRevision||cfg.revision>=2147483647)throw configConflict()
+      for(const url of [...new Set(input.items.flatMap(item=>item.kind==='EXTERNAL'?[item.url]:[]))].sort()){await lockExternalUrl(db,url);if(await externalUrlBlocked(db,url))throw new AuthError(409,'EXTERNAL_URL_BLOCKED','External URL blocked')}
       const resolved=await describe(owner,input.items)
       const revision=await queries.save(owner,versionId,stageId,cfg.revision+1,input.items)
       return {revision,items:resolved.map(r=>r.item)}

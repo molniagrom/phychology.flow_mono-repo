@@ -15,8 +15,9 @@ const original=globalThis.fetch
 afterEach(()=>{globalThis.fetch=original})
 const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status})
 test('paused client projection distinguishes missed and blocked next without owner decision metadata',async()=>{
- globalThis.fetch=async()=>response(pausedList)
- const list=await getClientOccurrences(client,member,assignment);assert.equal(list.items[1].status,'PAUSED');assert.equal(list.cancelled,0)
+ globalThis.fetch=async()=>response({items:[],nextOccurrenceId:null})
+ const list=await getClientOccurrences(client,member,assignment);assert.deepEqual(list,{items:[],nextOccurrenceId:null})
+ globalThis.fetch=async()=>response(pausedList);await assert.rejects(getClientOccurrences(client,member,assignment),ProtocolError)
  globalThis.fetch=async()=>response(ownerPaused);await assert.rejects(getClientOccurrences(client,member,assignment),ProtocolError)
  assert.equal((await getPsychOccurrences(actor,card,assignment)).items[0].canCancel,true)
  globalThis.fetch=async()=>response({...ownerPaused,items:[owner({...missed,status:'AVAILABLE'},true),owner(paused)]});await assert.rejects(getPsychOccurrences(actor,card,assignment),ProtocolError)
@@ -60,7 +61,9 @@ test('assignment paused and administratively closed summaries preserve submitted
  const base={id:assignment,createdAt:now,source:{kind:'BUILT_IN',title:'Synthetic',versionId:version,versionNumber:1}}
  const schedule={mode:'calendar',total:2,firstDate:'2027-01-15',timeZone:'UTC',earlyOpeningDays:0,intervalDays:7,missedPolicy:'pause',opensOn:'2027-01-15',availability:'PAUSED',completed:0,cancelled:0,nextOccurrenceId:slot2,nextPlannedDate:'2027-01-22',nextOpensOn:'2027-01-22'}
  const page=(s:unknown)=>({items:[{...base,schedule:s}],page:1,limit:20,total:1})
- globalThis.fetch=async()=>response(page(schedule));assert.equal((await getClientAssignments(client,member,1)).items[0].schedule.availability,'PAUSED')
- globalThis.fetch=async()=>response(page({...schedule,availability:'ENDED_WITH_MISSES',completed:1,cancelled:1,nextOccurrenceId:null,nextPlannedDate:null,nextOpensOn:null}));assert.equal((await getClientAssignments(client,member,1)).items[0].schedule.availability,'ENDED_WITH_MISSES')
+ globalThis.fetch=async()=>response(page(schedule));await assert.rejects(getClientAssignments(client,member,1),ProtocolError)
+ const neutral={mode:'calendar',availability:'WAITING',nextOccurrenceId:null,nextPlannedDate:null,nextOpensOn:null,submittedAt:null}
+ globalThis.fetch=async()=>response(page(neutral));assert.equal((await getClientAssignments(client,member,1)).items[0].schedule.availability,'WAITING')
+ globalThis.fetch=async()=>response(page({...neutral,availability:'CLOSED'}));assert.equal((await getClientAssignments(client,member,1)).items[0].schedule.availability,'CLOSED')
  globalThis.fetch=async()=>response(page({...schedule,completed:2,cancelled:1,availability:'COMPLETED',nextOccurrenceId:null,nextPlannedDate:null,nextOpensOn:null}));await assert.rejects(getClientAssignments(client,member,1),ProtocolError)
 })

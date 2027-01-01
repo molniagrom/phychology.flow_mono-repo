@@ -2,30 +2,30 @@ import {z} from 'zod'
 import {ProtocolError,request} from '../../../shared/api/http.ts'
 import {decode} from '../../../shared/api/validation.ts'
 import {clientAttemptTransport} from '../../client-session/index.ts'
-import type {OccurrenceRef} from '../../occurrence/index.ts'
+import type {OccurrenceRef,ClientOccurrenceRef} from '../../occurrence/index.ts'
 import {clientAttemptSchema,recurringAttemptSchema,psychSubmittedSchema,recurringPsychSubmittedSchema,saveAttemptSchema,submitAttemptSchema,sameAnswers,validPinnedAnswers,type SaveAttemptInput,type ClientAttempt} from '../model/schemas.ts'
 
 const uuid=z.uuid()
-function checkedAttempt(value:unknown,assignmentId:string,occurrence?:OccurrenceRef):ClientAttempt|null{
+function checkedAttempt(value:unknown,assignmentId:string,occurrence?:ClientOccurrenceRef):ClientAttempt|null{
  const attempt=occurrence?decode(z.strictObject({attempt:recurringAttemptSchema.nullable()}),value).attempt:decode(z.strictObject({attempt:clientAttemptSchema.nullable()}),value).attempt
- if(attempt&&(attempt.assignmentId!==assignmentId||occurrence&&(!("occurrenceId" in attempt)||!("slotNo" in attempt)||attempt.occurrenceId!==occurrence.occurrenceId||attempt.slotNo!==occurrence.slotNo)))throw new ProtocolError()
+ if(attempt&&(attempt.assignmentId!==assignmentId||occurrence&&(!("occurrenceId" in attempt)||attempt.occurrenceId!==occurrence.occurrenceId)))throw new ProtocolError()
  return attempt
 }
-export async function getClientAttempt(actorId:string,membershipId:string,assignmentId:string,signal?:AbortSignal,occurrence?:OccurrenceRef){
+export async function getClientAttempt(actorId:string,membershipId:string,assignmentId:string,signal?:AbortSignal,occurrence?:ClientOccurrenceRef){
  return checkedAttempt(await clientAttemptTransport(actorId,membershipId,assignmentId,'read',undefined,signal,occurrence?.occurrenceId),assignmentId,occurrence)
 }
-export async function startClientAttempt(actorId:string,membershipId:string,assignmentId:string,signal?:AbortSignal,occurrence?:OccurrenceRef){
+export async function startClientAttempt(actorId:string,membershipId:string,assignmentId:string,signal?:AbortSignal,occurrence?:ClientOccurrenceRef){
  const attempt=checkedAttempt(await clientAttemptTransport(actorId,membershipId,assignmentId,'start',undefined,signal,occurrence?.occurrenceId),assignmentId,occurrence)
  if(!attempt)throw new ProtocolError()
  return attempt
 }
-export async function saveClientAttempt(actorId:string,membershipId:string,assignmentId:string,input:SaveAttemptInput,signal?:AbortSignal,occurrence?:OccurrenceRef){
+export async function saveClientAttempt(actorId:string,membershipId:string,assignmentId:string,input:SaveAttemptInput,signal?:AbortSignal,occurrence?:ClientOccurrenceRef){
  const checked=saveAttemptSchema.parse(input)
  const attempt=checkedAttempt(await clientAttemptTransport(actorId,membershipId,assignmentId,'save',checked,signal,occurrence?.occurrenceId),assignmentId,occurrence)
  if(!attempt||attempt.status!=='DRAFT'||(attempt.revision!==checked.expectedRevision&&attempt.revision!==checked.expectedRevision+1)||attempt.position!==checked.position||!sameAnswers(attempt.answers,checked.answers))throw new ProtocolError()
  return attempt
 }
-export async function submitClientAttempt(actorId:string,membershipId:string,assignmentId:string,expectedRevision:number,signal?:AbortSignal,occurrence?:OccurrenceRef){
+export async function submitClientAttempt(actorId:string,membershipId:string,assignmentId:string,expectedRevision:number,signal?:AbortSignal,occurrence?:ClientOccurrenceRef){
  const checked=submitAttemptSchema.parse({expectedRevision})
  const attempt=checkedAttempt(await clientAttemptTransport(actorId,membershipId,assignmentId,'submit',checked,signal,occurrence?.occurrenceId),assignmentId,occurrence)
  if(!attempt||attempt.status!=='SUBMITTED'||attempt.revision!==expectedRevision+1)throw new ProtocolError()

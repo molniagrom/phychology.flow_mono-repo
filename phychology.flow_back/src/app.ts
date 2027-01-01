@@ -27,10 +27,11 @@ import {createPsychHistoryRouter,createClientHistoryRouter,type HistoryTransacti
 import {createExternalMethodRouter,createPsychExternalResultRouter,createClientExternalResultRouter,type ExternalTransactionRunner} from './modules/external-results/external.routes.js'
 
 import {createClientIntakeRouter,createPsychIntakeRouter,type IntakeTransactionRunner} from './modules/intake/intake.routes.js'
+import {createAdminExternalCatalogRouter,createPsychExternalCatalogRouter,createSavedTestsRouter,type ExternalCatalogRunner} from './modules/external-test-catalog/catalog.routes.js'
 import {createDashboardRouter,type DashboardTransactionRunner} from './modules/dashboard/dashboard.routes.js'
 import {createStageTransitionRouter,createStageRecommendationRouter,type StageTransitionRunner} from './modules/client-cards/stage-transition.routes.js'
 
-export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner, runClientIdentityTransaction?: ClientIdentityTransactionRunner, runAssignmentTransaction?: AssignmentTransactionRunner, runAttemptTransaction?: AttemptTransactionRunner, runHistoryTransaction?: HistoryTransactionRunner, runExternalTransaction?: ExternalTransactionRunner, runDashboardTransaction?: DashboardTransactionRunner, runStageTransitionTransaction?: StageTransitionRunner,runIntakeTransaction?: IntakeTransactionRunner) {
+export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, runCatalogTransaction?: CatalogTransactionRunner, runCardTransaction?: CardTransactionRunner, runClientIdentityTransaction?: ClientIdentityTransactionRunner, runAssignmentTransaction?: AssignmentTransactionRunner, runAttemptTransaction?: AttemptTransactionRunner, runHistoryTransaction?: HistoryTransactionRunner, runExternalTransaction?: ExternalTransactionRunner, runDashboardTransaction?: DashboardTransactionRunner, runStageTransitionTransaction?: StageTransitionRunner,runIntakeTransaction?: IntakeTransactionRunner,runExternalCatalogTransaction?: ExternalCatalogRunner) {
   const app = express()
   app.disable('x-powered-by')
   app.use((_req, res, next) => {
@@ -97,6 +98,9 @@ export function createApp(runProtocolTransaction?: ProtocolTransactionRunner, ru
   app.use('/api/v1/auth',createPsychLockRouter())
   app.use('/api/v1/auth', cookieParser(), authRouter)
   app.use('/api/v1/psychologist/settings',createPsychSettingsRouter())
+  app.use('/api/v1/admin/external-test-catalog',createAdminExternalCatalogRouter(runExternalCatalogTransaction))
+  app.use('/api/v1/psychologist/external-test-catalog',createPsychExternalCatalogRouter(runExternalCatalogTransaction))
+  app.use('/api/v1/psychologist/saved-tests',createSavedTestsRouter(runExternalCatalogTransaction))
   app.use('/api/v1/admin/test-templates', createTestTemplateRouter('ADMIN', runCatalogTransaction))
   app.use('/api/v1/psychologist/test-templates', createTestTemplateRouter('PSYCHOLOGIST', runCatalogTransaction))
   app.use('/api/v1/psychologist/external-test-links', createExternalTestLinkRouter(runCatalogTransaction))

@@ -1,13 +1,13 @@
 import {useId,useLayoutEffect,useRef} from 'react'
 import type {BuiltInAssignmentContent} from '@/entities/assignment'
-import type {OccurrenceRef} from '@/entities/occurrence'
+import type {ClientOccurrenceRef} from '@/entities/occurrence'
 import type {Language} from '@/shared/i18n'
 import {attemptCopy} from '../copy'
 import {useClientAttempt} from '../model/useClientAttempt'
 import {AttemptResult} from './AttemptResult'
 import './clientAttempt.css'
 
-export function ClientAttempt({actorId,membershipId,assignmentId,content,language,occurrence,onExit,accessBoundary}:{actorId:string;membershipId:string;assignmentId:string;content:BuiltInAssignmentContent;language:Language;occurrence?:OccurrenceRef;onExit:()=>void;accessBoundary:()=>void}){
+export function ClientAttempt({actorId,membershipId,assignmentId,content,language,occurrence,onExit,accessBoundary}:{actorId:string;membershipId:string;assignmentId:string;content:BuiltInAssignmentContent;language:Language;occurrence?:ClientOccurrenceRef;onExit:()=>void;accessBoundary:()=>void}){
  const copy=attemptCopy[language],model=useClientAttempt({actorId,membershipId,assignmentId,content,occurrence,accessBoundary}),heading=useRef<HTMLHeadingElement>(null),questionHeading=useRef<HTMLHeadingElement>(null),id=useId()
  const q=content.questions[model.position],value=q?model.fields[q.id]??'':''
  useLayoutEffect(()=>{if(model.state==='ready'&&model.attempt?.status==='DRAFT'&&!model.review&&!model.confirm)questionHeading.current?.focus();else heading.current?.focus()},[model.position,model.review,model.confirm,model.state,model.attempt?.status])
@@ -18,7 +18,6 @@ export function ClientAttempt({actorId,membershipId,assignmentId,content,languag
  const draft=attempt?.status==='DRAFT',complete=attempt?.status==='SUBMITTED'
  return <section className="client-attempt">
   <div className="client-attempt-heading"><h4 tabIndex={-1} ref={heading}>{complete?copy.completed:confirm?copy.confirmTitle:review?copy.reviewTitle:copy.title}</h4></div>
-  {occurrence&&<p className="client-attempt-status">{copy.occurrence} №{occurrence.slotNo}</p>}
   <p className="client-attempt-warning">{copy.warning}</p>
   {model.state==='retired'?<p role="status" className="client-attempt-status">{copy.auth}</p>:<>
    {error&&<p className="client-attempt-error" role="alert">{errorText}</p>}
@@ -27,7 +26,7 @@ export function ClientAttempt({actorId,membershipId,assignmentId,content,languag
    {model.state==='error'&&<div className="client-attempt-actions">{error!=='unavailable'&&<button type="button" className="button button-outline" disabled={!!busy} onClick={model.reload}>{copy.retry}</button>}<button type="button" className="button button-outline" onClick={onExit}>{occurrence?copy.backOccurrences:copy.back}</button></div>}
    {model.state==='ready'&&!attempt&&!pending&&<><p className="client-attempt-muted">{copy.intro}</p>{content.instructions&&<p>{content.instructions}</p>}<div className="client-attempt-actions"><button type="button" className="button button-gold" disabled={!!busy} onClick={model.start}>{copy.start}</button><button type="button" className="button button-outline" disabled={!!busy} onClick={onExit}>{occurrence?copy.backOccurrences:copy.back}</button></div></>}
    {complete&&<><p role="status" className="client-attempt-status">{copy.progress}: 1 / 1</p><p>{copy.completionHint}</p><p>{copy.completedAt}: <time dateTime={attempt.submittedAt}>{new Intl.DateTimeFormat(language,{dateStyle:'medium',timeStyle:'short'}).format(new Date(attempt.submittedAt))}</time></p>
-    <AttemptResult scope={{role:'CLIENT',actorId,membershipId,assignmentId,occurrenceId:occurrence?.occurrenceId}} slotNo={occurrence?.slotNo} language={language} accessBoundary={accessBoundary}/>
+    <AttemptResult scope={{role:'CLIENT',actorId,membershipId,assignmentId,occurrenceId:occurrence?.occurrenceId}} language={language} accessBoundary={accessBoundary}/>
     <button type="button" className="button button-outline" onClick={onExit}>{occurrence?copy.backOccurrences:copy.back}</button></>}
    {draft&&model.state==='ready'&&<>
     <p className="client-attempt-muted">{copy.intro} {copy.resumeHint} {copy.exitHint}</p>

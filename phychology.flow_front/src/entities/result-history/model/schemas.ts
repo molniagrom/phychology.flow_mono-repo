@@ -17,7 +17,9 @@ const clientResult=z.union([clientResultSchema.options[1],clientResultSchema.opt
 const ownerResult=z.union([psychResultSchema.options[0],psychResultSchema.options[1].extend({visibility:z.enum(['SCORES_ONLY','AFTER_REVIEW'])}).refine(r=>r.visibility==='AFTER_REVIEW'||!r.released)])
 export const ownerManualResultSchema=psychResultSchema.options[1].extend({visibility:z.enum(['OWNER_ONLY','CLIENT_VISIBLE'])}).refine(r=>r.visibility==='OWNER_ONLY'||!r.released)
 export const ownerManualRowSchema=z.strictObject({...manual,result:ownerManualResultSchema})
-const clientRow=z.union([z.strictObject({...builtIn,result:clientResult}).refine(r=>r.recordId===r.attemptId&&(r.mode!=='single'||r.slotNo===1)),z.strictObject({...manual,result:clientResultSchema.options[2]}),externalHistoryRowSchema,clientExternalHistoricalRowSchema])
+const clientBuiltIn=z.strictObject({...builtIn,result:clientResult}).omit({slotNo:true}).refine(r=>r.recordId===r.attemptId)
+const clientExternalHistory=externalHistoryRowSchema.omit({slotNo:true})
+const clientRow=z.union([clientBuiltIn,z.strictObject({...manual,result:clientResultSchema.options[2]}),clientExternalHistory,clientExternalHistoricalRowSchema])
 const ownerRow=z.union([z.strictObject({...builtIn,result:ownerResult}).refine(r=>r.recordId===r.attemptId&&(r.mode!=='single'||r.slotNo===1)),ownerManualRowSchema,externalHistoryRowSchema,ownerExternalHistoricalRowSchema])
 export const RESULT_HISTORY_LIMIT=20
 const pageBase={page:z.int().min(1).max(10000),limit:z.int().min(1).max(50),total:z.int().nonnegative()}

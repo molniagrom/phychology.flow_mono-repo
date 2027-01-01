@@ -1,0 +1,17 @@
+# Клиентский кабинет без давления · checkpoint
+
+[План](client-no-pressure-plan.md), [решения Юлии](psychologist-decisions-2026-12-31.md). Реализация и финальная проверка завершены в local dev (предыдущие #27–29 изменения сохранены). Без отдельной миграции в этом потоке.
+
+## Что фактически изменено
+
+- Раздельная клиентская проекция на сервере: test-assignments/client-assignment.projection.ts + assignment.service.ts. Узкий ClientSchedule: mode, availability (NOT_YET_OPEN / AVAILABLE_EARLY / AVAILABLE / WAITING / CLOSED), nextOccurrenceId/nextPlannedDate/nextOpensOn nullable, submittedAt nullable (факт одиночного built-in). CLOSED нейтрален, не означает выполнено. Список occurrences возвращает только реальные SUBMITTED (actual dates, нет planned dates) и один current при допустимом открытии; сортировка фактов actual submittedAt/id, без общего знаменателя/пропусков/cancelled/номинальных дат/slotNo. Пагинация считает карточки назначений, не пропущенные слоты. WAITING/CLOSED не выдают скрытую причину или счётчик.
+- Client attempt/result/T0 contract и представление отделены от psychologist: без gap-ordinal, actual receipt остаётся даже при AFTER_REVIEW (баллы по прежней visibility). Собственный текущий draft доступен только разрешённому exact attempt endpoint; устаревшие недоступные occurrence нейтрально отклоняются. External completed — только реальный внесённый результат, blocked URL не раскрывается. Сохраняем реальную историю, результаты/исправления, все внутренние schedule/decision/finish строки и owner operational statuses. Нет автоматических напоминаний и forced repeat, вопрос о будущем plan/fact психолога не закрыт.
+- FE: entities/assignment, features/manage-assignments, client-attempt, result-history: отдельные schema/DAL/model/UI для клиента и owner. Opaque occurrence IDs сохранены; не подменять реальную запись новым номером.
+
+## Итог проверок
+
+Финальная общая проверка двух потоков: backend 164/164 (0 fail/cancel/skip, 138,5 с), typecheck, test typecheck, build exit0; frontend 143/143, lint/TS/build exit0. Actual Chromium→Vite→Express→isolated PG ledger30: у психолога MISSED остаётся виден, клиенту не показаны факт/счётчик/ordinal пропуска, реальные submitted receipts сохранены, включая single AFTER_REVIEW; configured external 0.00 correction сохранена. Owner 1440, client 320; ноль external requests/page errors. Independent reviewer/AppSec approved latest; тестовая БД 52 app tables, 51 scoped zero + audit71 unchanged, no temp schemas. Никакой real patient pilot, production/deploy/main/push. На этапе проверки обычная local dev была ledger29; №30 относится только к соседнему потоку. Последующий отдельно согласованный rollout ниже.
+
+## Обычный локальный rollout #30 завершён
+
+Алина отдельно разрешила применение №30. Backend подтвердил atomic rollout в phychology_flow_dev (flow_app, loopback PostgreSQL 5432): ledger29→30, 51→52 таблицы приложения; все прежние 51 per-table counts сохранены, aggregate248, новая client_test_bundle_receipts пуста. Независимая read-only проверка той же БД подтвердила ledger30 и точное последнее имя миграции, 52 таблицы/248 строк суммарно, ноль receipts, восемь колонок, три CHECK и два FK валидированы, PK/unique валидированы, trigger client_test_bundle_receipt_guard включён. Перед rollout сохранён локальный schema-only backup (185615 байт): только структура, не копия записей пациентов. Тестовая и production БД в этом rollout не менялись; рестарт, commit, push/deploy не выполнялись.

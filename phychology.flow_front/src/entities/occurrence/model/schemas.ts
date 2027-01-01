@@ -36,7 +36,11 @@ function validList(list:{items:z.infer<typeof occurrenceSchema>[];completed:numb
 }
 export const occurrenceListSchema=z.strictObject({...commonList,items:z.array(occurrenceSchema).min(1).max(60)}).refine(validList)
 export const psychOccurrenceListSchema=z.strictObject({...commonList,items:z.array(psychOccurrenceSchema).min(1).max(60)}).refine(validList)
-export const occurrenceDetailSchema=occurrenceBase.extend({content:builtInAssignmentContentSchema}).refine(item=>validOccurrence(item)&&(item.status==='AVAILABLE'||item.status==='AVAILABLE_EARLY'))
+const clientCurrent=z.strictObject({id:uuid,status:z.enum(['NOT_YET_OPEN','AVAILABLE_EARLY','AVAILABLE']),plannedDate:civil,opensOn:civil,submittedAt:z.null(),completedOn:z.null()}).refine(i=>i.opensOn<=i.plannedDate)
+const clientSubmitted=z.strictObject({id:uuid,status:z.literal('SUBMITTED'),plannedDate:z.null(),opensOn:z.null(),submittedAt:z.iso.datetime(),completedOn:civil})
+export const clientOccurrenceSchema=z.union([clientCurrent,clientSubmitted])
+export const clientOccurrenceListSchema=z.strictObject({items:z.array(clientOccurrenceSchema).max(60),nextOccurrenceId:uuid.nullable()}).refine(v=>new Set(v.items.map(i=>i.id)).size===v.items.length&&v.items.filter(i=>i.status!=='SUBMITTED').length===(v.nextOccurrenceId===null?0:1)&&v.items.every(i=>i.status==='SUBMITTED'||i.id===v.nextOccurrenceId)&&!v.items.some(i=>i.status==='SUBMITTED'&&i.id===v.nextOccurrenceId))
+export const occurrenceDetailSchema=clientCurrent.safeExtend({content:builtInAssignmentContentSchema}).refine(i=>i.status==='AVAILABLE'||i.status==='AVAILABLE_EARLY')
 export const occurrenceDecisionInputSchema=z.discriminatedUnion('kind',[
  z.strictObject({expectedRevision:revision,clientRequestId:uuid,kind:z.literal('CANCEL')}),
  z.strictObject({expectedRevision:revision,clientRequestId:uuid,kind:z.literal('TRANSFER'),plannedDate:civil}),
@@ -48,3 +52,6 @@ export type OccurrenceList=z.infer<typeof occurrenceListSchema>
 export type PsychOccurrenceList=z.infer<typeof psychOccurrenceListSchema>
 export type OccurrenceDetail=z.infer<typeof occurrenceDetailSchema>
 export type OccurrenceRef={occurrenceId:string;slotNo:number}
+export type ClientOccurrenceRef={occurrenceId:string}
+export type ClientOccurrence=z.infer<typeof clientOccurrenceSchema>
+export type ClientOccurrenceList=z.infer<typeof clientOccurrenceListSchema>

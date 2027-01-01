@@ -6,8 +6,9 @@ export type CatalogDetails={title:string;url:string;sourceNote:string}
 export type CatalogVM={kind:CatalogKind;page:number;total:number;items:CatalogItem[];status:'loading'|'ready'|'error';onKindChange:(kind:CatalogKind)=>void;onPageChange:(page:number)=>void;onRetry:()=>void;onAdd:(versionId:string,details?:CatalogDetails)=>boolean}
 export const sourceKey=(source:RecommendationSource)=>source.kind==='BUILT_IN'?'BUILT_IN:'+source.versionId:'EXTERNAL:'+source.methodVersionId
 export const sourceVersion=(source:RecommendationSource)=>source.kind==='BUILT_IN'?source.versionId:source.methodVersionId
+export const isBlockedRecommendation=(source:RecommendationSource)=>source.kind==='EXTERNAL'&&'linkStatus'in source
 export function sourceInput(source:RecommendationSource):RecommendationInput {
- return recommendationInputSchema.parse(source.kind==='BUILT_IN'?{kind:source.kind,versionId:source.versionId}:{kind:source.kind,methodVersionId:source.methodVersionId,title:source.title,url:source.url,sourceNote:source.sourceNote})
+ return recommendationInputSchema.parse(source.kind==='BUILT_IN'?{kind:source.kind,versionId:source.versionId}:{kind:source.kind,methodVersionId:source.methodVersionId,title:source.title,url:'url' in source?source.url:undefined,sourceNote:source.sourceNote})
 }
 export function catalogSource(item:CatalogItem,details?:CatalogDetails):RecommendationSource|null{
  if(item.kind==='BUILT_IN'&&item.templateKind)return {kind:item.kind,versionId:item.versionId,title:item.title,versionNumber:item.versionNumber,templateKind:item.templateKind}
@@ -22,6 +23,7 @@ export function createDraftRow(source:RecommendationSource):TransitionDraftRow{
  return {id:crypto.randomUUID(),source,firstDate:'',timeZone:'',earlyOpeningDays:'',total:source.kind==='EXTERNAL'?'1':'',mode:'',intervalDays:'',missedPolicy:'',resultVisibility:''}
 }
 export function rowInput(row:TransitionDraftRow):AssignmentInput|null{
+ if(isBlockedRecommendation(row.source))return null
  const n=(s:string)=>s.trim()===''?NaN:Number(s)
  const total=row.source.kind==='EXTERNAL'?1:n(row.total)
  const common={firstDate:row.firstDate,timeZone:row.timeZone,earlyOpeningDays:n(row.earlyOpeningDays),total}

@@ -1,3 +1,4 @@
+import {bundleCreate} from './bundle.schemas.js'
 import cookieParser from 'cookie-parser'
 import express,{Router,type RequestHandler,type Response} from 'express'
 import {rateLimit} from 'express-rate-limit'
@@ -6,7 +7,7 @@ import {requirePsychologist} from '../auth/auth.controller.js'
 import {AuthError} from '../auth/auth.errors.js'
 import {requireSameOrigin} from '../auth/request-origin.js'
 import {COOKIE_NAME} from '../client-identity/client-identity.repository.js'
-import {continuationPreview,continuationConfirm,assignmentId,assignmentCreate,assignmentPage,occurrenceDecision} from './assignment.schemas.js'
+import {continuationPreview,continuationConfirm,assignmentId,assignmentCreateWithCatalog,assignmentPage,occurrenceDecision} from './assignment.schemas.js'
 import {AssignmentError,withAssignmentTransaction,type AssignmentService} from './assignment.service.js'
 
 export type AssignmentTransactionRunner=<T>(work:(service:AssignmentService)=>Promise<T>)=>Promise<T>
@@ -44,6 +45,8 @@ async function operation<T>(run:AssignmentTransactionRunner,work:(service:Assign
       case 'VALIDATION_ERROR':throw invalid()
       case 'UNAUTHENTICATED':throw new AuthError(401,'UNAUTHENTICATED','Необходимо войти')
       case 'SESSION_CHANGED':throw new AuthError(409,'SESSION_CHANGED','Сессия изменилась. Обновите страницу')
+      case 'CATALOG_CONFLICT':throw new AuthError(409,'CATALOG_CONFLICT','Catalog version changed')
+      case 'EXTERNAL_URL_BLOCKED':throw new AuthError(409,'EXTERNAL_URL_BLOCKED','External URL blocked')
       case 'ASSIGNMENT_CONFLICT':throw new AuthError(409,'ASSIGNMENT_CONFLICT','Запрос назначения уже использован с другими данными')
       case 'OCCURRENCE_PAUSED':throw new AuthError(409,'OCCURRENCE_PAUSED','Психолог уточняет расписание')
       case 'OCCURRENCE_DECISION_CONFLICT':throw new AuthError(409,'OCCURRENCE_DECISION_CONFLICT','Решение или прохождение изменилось')
@@ -90,9 +93,15 @@ export function createPsychAssignmentRouter(run:AssignmentTransactionRunner=actu
     const result=await operation(scoped(run,req.cookies?.pf_session,owner(res)), service =>service.decideOccurrence(owner(res),cardId,id,occurrenceId,input))
     res.status(result.created?201:200).json({decision:result.decision,series:result.series})
   })
+  router.post<{cardId:string}>('/bundle',requireJson,express.json({limit:'128kb'}),async(req,res)=>{
+    requireNoQuery(req.originalUrl)
+    const id=parse(assignmentId,req.params.cardId),input=parse(bundleCreate,req.body)
+    const result=await operation(scoped(run,req.cookies?.pf_session,owner(res)),service=>service.createBundle(owner(res),id,input))
+    res.status(result.created?201:200).json(result.receipt)
+  })
   router.post<{cardId:string}>('/',requireJson,express.json({limit:'16kb'}),async(req,res)=>{
     requireNoQuery(req.originalUrl)
-    const id=parse(assignmentId,req.params.cardId),input=parse(assignmentCreate,req.body)
+    const id=parse(assignmentId,req.params.cardId),input=parse(assignmentCreateWithCatalog,req.body)
     const result=await operation(scoped(run,req.cookies?.pf_session,owner(res)), service =>service.create(owner(res),id,input))
     res.status(result.created?201:200).json({assignment:result.assignment,
       ...('originalTotal' in result?{originalTotal:result.originalTotal}:{})})

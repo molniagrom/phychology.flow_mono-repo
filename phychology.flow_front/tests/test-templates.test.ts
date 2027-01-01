@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { afterEach,test } from 'node:test'
 import { QueryClient } from '@tanstack/react-query'
 import { ApiError,ProtocolError } from '../src/shared/api/http.ts'
-import { createDraft,startDraft,getTemplateDraft,saveDraft,publishDraft,copyTemplate,changeCopyPolicy,
+import { createDraft,startDraft,getTemplateDraft,saveDraft,deleteDraft,publishDraft,copyTemplate,changeCopyPolicy,
  getPublishedTemplates,getDraftTemplates,getTemplateVersion,getExternalLinks,createExternalLink,
  draftContentSchema,canSaveDraft,publishable,externalInputSchema,templateKey,type TemplateActor,type DraftTemplate,type PublishedTemplate,type DraftContent } from '../src/entities/test-template/index.ts'
 import { clearTemplateCache } from '../src/entities/test-template/templateCache.ts'
@@ -136,4 +136,63 @@ test('content-only published decode is independent from exact PATCH CAS envelope
  assert.equal(publishable(c),true)
  globalThis.fetch=async()=>response({template:{...published,...c}})
  assert.equal((await getTemplateVersion(psych,version)).questions.length,60)
+})
+
+test('reopened draft accepts a new monotonic revision but never the wrong base',async()=>{
+ globalThis.fetch=async(_url,init)=>{
+  assert.deepEqual(JSON.parse(String(init?.body)),{expectedVersionId:version})
+  return response({draft:{...draft,baseVersionId:version,revision:27}})
+ }
+ const reopened=await startDraft(psych,id,version)
+ assert.equal(reopened.revision,27)
+ globalThis.fetch=async()=>response({draft:{...draft,baseVersionId:base,revision:28}})
+ await assert.rejects(startDraft(psych,id,version),ProtocolError)
+ globalThis.fetch=async()=>response({draft:{...draft,baseVersionId:version,revision:0}})
+ await assert.rejects(startDraft(psych,id,version),ProtocolError)
+ globalThis.fetch=async()=>response({draft:{...draft,baseVersionId:version,revision:2_147_483_648}})
+ await assert.rejects(startDraft(psych,id,version),ProtocolError)
+})
+
+test('delete draft sends exact role, id, revision and nullable published base; requires exact receipt',async()=>{
+ for(const [actor,expectedBase] of [[psych,null],[admin,base]] as const){
+  let calls=0
+  const controller=new AbortController()
+  globalThis.fetch=async(url,init)=>{
+   calls++
+   assert.equal(String(url),'/api/v1/'+actor.role.toLowerCase()+'/test-templates/'+id+'/draft')
+   assert.equal(init?.method,'DELETE')
+   assert.equal(init?.signal,controller.signal)
+   assert.equal(init?.redirect,'error')
+   assert.equal(init?.referrerPolicy,'no-referrer')
+   assert.equal(init?.credentials,'include')
+   assert.equal(init?.cache,'no-store')
+   assert.equal(new Headers(init?.headers).get(actor.role==='ADMIN'?'X-Expected-Admin-Id':'X-Expected-Psychologist-Id'),actor.id)
+   assert.deepEqual(JSON.parse(String(init?.body)),{expectedRevision:27,expectedBaseVersionId:expectedBase})
+   return response({templateId:id,deletedRevision:27,baseVersionId:expectedBase,deleted:true})
+  }
+  assert.deepEqual(await deleteDraft(actor,id,27,expectedBase,controller.signal),{templateId:id,deletedRevision:27,baseVersionId:expectedBase,deleted:true})
+  assert.equal(calls,1)
+ }
+})
+
+test('wrong or extra deletion receipt, unknown outcome, stale conflict and invalid CAS never yield success or auto retry',async()=>{
+ const good={templateId:id,deletedRevision:27,baseVersionId:base,deleted:true}
+ for(const wrong of [{...good,templateId:randomUUID()},{...good,deletedRevision:28},{...good,baseVersionId:null},{...good,deleted:false},{...good,extra:'unexpected'}]){
+  let calls=0
+  globalThis.fetch=async()=>{calls++;return response(wrong)}
+  await assert.rejects(deleteDraft(psych,id,27,base),ProtocolError)
+  assert.equal(calls,1)
+ }
+ for(const [status,code] of [[409,'DRAFT_CONFLICT'],[404,'NOT_FOUND'],[423,'SESSION_LOCKED'],[429,'RATE_LIMITED'],[503,'UNAVAILABLE']] as const){
+  let calls=0
+  globalThis.fetch=async()=>{calls++;return response({error:{code}},status)}
+  await assert.rejects(deleteDraft(psych,id,27,base),e=>e instanceof ApiError&&e.status===status&&e.code===code)
+  assert.equal(calls,1)
+ }
+ let calls=0
+ globalThis.fetch=async()=>{calls++;return response(good)}
+ await assert.rejects(deleteDraft(psych,id,0,base))
+ await assert.rejects(deleteDraft(psych,id,2_147_483_648,base))
+ await assert.rejects(deleteDraft(psych,id,27,'not-uuid'))
+ assert.equal(calls,0)
 })

@@ -31,10 +31,10 @@ export function historyService(db:PoolClient){
     if(!data.allowed)throw new HistoryError('NOT_FOUND')
     const items=data.items.map(({kind,visibility,released,snapshot,eventAt,externalFields,authorRole,revision,entrySource,...row})=>{
       const common={source:row.source,recordId:row.recordId,date:row.date,protocol:row.protocol,stage:row.stage,test:row.test}
-      if(row.source==='EXTERNAL_ASSIGNMENT')return {...common,source:'EXTERNAL_ASSIGNMENT' as const,assignmentId:row.assignmentId!,occurrenceId:row.occurrenceId!,slotNo:1,mode:'single' as const,enteredAt:new Date(row.enteredAt!).toISOString(),authorRole:authorRole!,revision:revision!,result:{status:'SCORED' as const,scales:externalScales(externalFields,snapshot)}}
+      if(row.source==='EXTERNAL_ASSIGNMENT')return {...common,source:'EXTERNAL_ASSIGNMENT' as const,assignmentId:row.assignmentId!,occurrenceId:row.occurrenceId!,...('owner' in scope?{slotNo:1}:{}),mode:'single' as const,enteredAt:new Date(row.enteredAt!).toISOString(),authorRole:authorRole!,revision:revision!,result:{status:'SCORED' as const,scales:externalScales(externalFields,snapshot)}}
       if(row.source==='EXTERNAL_HISTORY')return {...common,source:'EXTERNAL_HISTORY' as const,entrySource:entrySource!,enteredAt:new Date(row.enteredAt!).toISOString(),authorRole:'PSYCHOLOGIST' as const,result:{status:'SCORED' as const,scales:externalScales(externalFields,snapshot),...('owner' in scope?{visibility,released}:{})}}
       const base=row.source==='MANUAL_HISTORY'?{...common,source:'MANUAL_HISTORY' as const,entrySource:entrySource!,enteredAt:new Date(row.enteredAt!).toISOString()}:
-        {...common,source:'BUILT_IN' as const,attemptId:row.attemptId!,assignmentId:row.assignmentId!,occurrenceId:row.occurrenceId!,slotNo:row.slotNo!,mode:row.mode!,submittedAt:new Date(row.submittedAt!).toISOString()}
+        {...common,source:'BUILT_IN' as const,attemptId:row.attemptId!,assignmentId:row.assignmentId!,occurrenceId:row.occurrenceId!,...('owner' in scope?{slotNo:row.slotNo!}:{}),mode:row.mode!,submittedAt:new Date(row.submittedAt!).toISOString()}
       if(kind==='UNSCORED')return {...base,result:{status:'UNSCORED' as const}}
       const decoded=resultSnapshot.safeParse(snapshot)
       if(!decoded.success||visibility==='FULL')throw new HistoryError('NOT_FOUND')

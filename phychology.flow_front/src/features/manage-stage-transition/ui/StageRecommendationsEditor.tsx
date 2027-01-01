@@ -1,6 +1,6 @@
 import {useLayoutEffect,useRef} from 'react'
 import type {Language} from '@/shared/i18n'
-import {sourceKey,type CatalogVM} from '../model/recommendationDraft'
+import {sourceKey,isBlockedRecommendation,type CatalogVM} from '../model/recommendationDraft'
 import type {RecommendationSource} from '@/entities/stage-transition/model/recommendationSchemas'
 import {recommendationCopy} from '../model/recommendationCopy'
 import {RecommendationCatalog,RecommendationSourceLabel} from './RecommendationCatalog'
@@ -54,7 +54,7 @@ export function StageRecommendationsEditor({language,protocolTitle,protocolVersi
    <p className="stage-transition-muted" role="status">{copy.selected}: {items.length} / 20. {copy.maxItems}</p>
    <RecommendationCatalog key={stageId} catalog={catalog} language={language} disabled={!ready||items.length>=20}/>
    <div className="stage-rec-actions">
-    <button className="button button-gold" type="button" disabled={!ready||!dirty} onClick={onSave}>{state==='saving'?copy.saving:copy.save}</button>
+    <button className="button button-gold" type="button" disabled={!ready||!dirty||items.some(isBlockedRecommendation)} onClick={onSave}>{state==='saving'?copy.saving:copy.save}</button>
     <button className="button button-outline" type="button" disabled={!ready||!dirty} onClick={onReset}>{copy.cancel}</button>
    </div>
    {!dirty&&ready&&<p role="status" className="stage-transition-muted">{copy.unchanged}</p>}

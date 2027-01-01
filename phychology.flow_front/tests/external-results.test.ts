@@ -57,7 +57,7 @@ test('external result actor scope and idempotent replay allows newest corrected 
 })
 test('external T0 and trend use separate source, manual labels, no fake attempt or built-in mixing',async()=>{
  const test={versionId,templateId:methodId,versionNumber,title},scale={scaleId:method.fields[0].id,label:method.fields[0].label,aggregation:'MANUAL'},point={source:'EXTERNAL_ASSIGNMENT',recordId:record.recordId,date:record.date,enteredAt:record.enteredAt,status:'COMPLETE',value:'0.00'}
- const row={source:'EXTERNAL_ASSIGNMENT',recordId:record.recordId,assignmentId,occurrenceId:id(),slotNo:1,mode:'single',date:record.date,enteredAt:record.enteredAt,authorRole:record.authorRole,revision:1,protocol:record.protocol,stage:record.stage,test,result:{status:'SCORED',scales:[{...scale,status:'COMPLETE',value:'0.00'}]}}
+ const row={source:'EXTERNAL_ASSIGNMENT',recordId:record.recordId,assignmentId,occurrenceId:id(),mode:'single',date:record.date,enteredAt:record.enteredAt,authorRole:record.authorRole,revision:1,protocol:record.protocol,stage:record.stage,test,result:{status:'SCORED',scales:[{...scale,status:'COMPLETE',value:'0.00'}]}}
  assert.equal(clientHistorySchema.safeParse({items:[row],page:1,limit:20,total:1}).success,true)
  assert.equal(clientHistorySchema.safeParse({items:[{...row,attemptId:id()}],page:1,limit:20,total:1}).success,false)
  const trend={test,scale,items:[point],total:1,limit:200,truncated:false}

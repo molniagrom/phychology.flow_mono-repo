@@ -5,19 +5,14 @@ export type DecisionRow={id:string;revision:number;kind:'CANCEL'|'TRANSFER';prev
 export type DecisionDto=Omit<DecisionRow,'deadlineDate'|'boundaryOccurrenceId'>
 export type OccurrenceRow={id:string;slotNo:number;plannedDate:string;opensOn:string;submittedAt:string|null;completedOn:string|null;decisions:DecisionRow[]}
 export type OccurrenceStatus='NOT_YET_OPEN'|'AVAILABLE_EARLY'|'AVAILABLE'|'MISSED'|'SUBMITTED'|'PAUSED'|'CANCELLED'|'FINISHED'
-export type ClientOccurrenceDto={id:string;slotNo:number;nominalPlannedDate:string;nominalOpensOn:string;plannedDate:string;opensOn:string;
+type InternalOccurrenceFields={id:string;slotNo:number;nominalPlannedDate:string;nominalOpensOn:string;plannedDate:string;opensOn:string;
   submittedAt:string|null;completedOn:string|null;status:OccurrenceStatus}
-export type OccurrenceDto=ClientOccurrenceDto&{decisionRevision:number;decisions:DecisionDto[];canCancel:boolean;transferWindow:{earliestDate:string;latestDate:string}|null}
+export type OccurrenceDto=InternalOccurrenceFields&{decisionRevision:number;decisions:DecisionDto[];canCancel:boolean;transferWindow:{earliestDate:string;latestDate:string}|null}
 export type SeriesState={items:OccurrenceDto[];completed:number;total:number;cancelled:number;nextOccurrenceId:string|null;finishedAt?:string}
 export function decisionDto(row:DecisionRow):DecisionDto{
   return {id:row.id,revision:row.revision,kind:row.kind,previousPlannedDate:row.previousPlannedDate,previousOpensOn:row.previousOpensOn,
     plannedDate:row.plannedDate,opensOn:row.opensOn,createdAt:new Date(row.createdAt).toISOString()}
 }
-export function clientOccurrence(item:OccurrenceDto):ClientOccurrenceDto{
-  return {id:item.id,slotNo:item.slotNo,nominalPlannedDate:item.nominalPlannedDate,nominalOpensOn:item.nominalOpensOn,
-    plannedDate:item.plannedDate,opensOn:item.opensOn,submittedAt:item.submittedAt,completedOn:item.completedOn,status:item.status}
-}
-export function clientSeries(state:SeriesState){return {...state,items:state.items.map(clientOccurrence)}}
 export function seriesState(schedule:SeriesSchedule,today:string,rows:OccurrenceRow[],finish?:{finishedAt?:string|null;finishedDate?:string|null}):SeriesState{
   const closed=!!finish?.finishedAt;if(closed&&finish?.finishedDate)today=finish.finishedDate
   const ordered=[...rows].sort((a,b)=>a.slotNo-b.slotNo)

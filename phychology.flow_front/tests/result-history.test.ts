@@ -8,7 +8,8 @@ const uid=()=>randomUUID(),actorId=uid(),cardId=uid(),membershipId=uid()
 const attemptId=uid()
 const base={source:'BUILT_IN',recordId:attemptId,attemptId,assignmentId:uid(),occurrenceId:uid(),slotNo:1,mode:'single',date:'2026-12-29',submittedAt:'2026-12-30T00:00:00Z',protocol:{versionId:uid(),title:'Synthetic protocol'},stage:{id:uid(),title:'Synthetic stage'},test:{versionId:uid(),templateId:uid(),versionNumber:2,title:'Synthetic form'}}
 const scales=[{scaleId:uid(),aggregation:'SUM',status:'COMPLETE',value:'0.00'},{scaleId:uid(),aggregation:'PERCENT',status:'INCOMPLETE',value:null}]
-const client={...base,result:{status:'SCORED',scales}}
+const {slotNo:ownerSlot,...clientBase}=base;void ownerSlot
+const client={...clientBase,result:{status:'SCORED',scales}}
 const owner={...base,result:{status:'SCORED',scales,released:false,visibility:'AFTER_REVIEW'}}
 const page=(items:unknown[])=>({items,page:1,limit:20,total:items.length})
 const original=globalThis.fetch
@@ -18,7 +19,7 @@ test('strict role-specific history distinguishes zero/incomplete/unscored and re
  assert.equal(ownerHistorySchema.safeParse(page([owner])).success,true)
  assert.equal(clientHistorySchema.safeParse(page([owner])).success,false)
  assert.equal(clientHistorySchema.safeParse(page([{...base,result:{status:'AWAITING_REVIEW'}}])).success,false)
- assert.equal(clientHistorySchema.safeParse(page([{...base,result:{status:'UNSCORED'}}])).success,true)
+ assert.equal(clientHistorySchema.safeParse(page([{...clientBase,result:{status:'UNSCORED'}}])).success,true)
  assert.equal(clientHistorySchema.safeParse(page([{...client,answers:[]}])).success,false)
  assert.equal(clientHistorySchema.safeParse(page([client,client])).success,false)
  assert.equal(clientHistorySchema.safeParse(page([{...client,slotNo:2}])).success,false)

@@ -58,7 +58,7 @@ export function TransitionRecommendations({language,recommendations,recommendati
    {!recommendations.length?<p className="stage-transition-muted">{copy.emptyRecommendations}</p>:<ul className="stage-rec-list">
     {recommendations.map(source=><li className="stage-rec-row" key={sourceKey(source)}>
      <RecommendationSourceLabel source={source} copy={copy}/>
-     <label className="stage-rec-choice"><input type="checkbox" checked={chosen.has(sourceKey(source))} disabled={!chosen.has(sourceKey(source))&&rows.length>=20} onChange={e=>onSelectRecommendation(source,e.currentTarget.checked)}/><span>{copy.select}: {source.title}</span></label>
+     <label className="stage-rec-choice"><input type="checkbox" checked={chosen.has(sourceKey(source))} disabled={source.kind==='EXTERNAL'&&'linkStatus' in source||!chosen.has(sourceKey(source))&&rows.length>=20} onChange={e=>onSelectRecommendation(source,e.currentTarget.checked)}/><span>{copy.select}: {source.title}</span></label>
     </li>)}
    </ul>}
    <RecommendationCatalog catalog={catalog} language={language} disabled={rows.length>=20}/>
